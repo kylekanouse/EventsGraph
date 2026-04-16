@@ -41,11 +41,13 @@ class EventsGraphDataRepo implements IEventsGraphDataRepo {
    */
 
   constructor() {
-    this._repo = new Map([
+    const entries: [string, IEventsGraphCollection][] = [
       [Twitter.getID(), Twitter],
       [BasicNetwork.getID(), BasicNetwork],
-      [DummyData.getID(), DummyData]
-    ])
+      [DummyData.getID(), DummyData],
+    ]
+
+    this._repo = new Map(entries)
   }
 
   /**
