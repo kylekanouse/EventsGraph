@@ -6,7 +6,6 @@ import Twitter from './oracles/Twitter'
 import BasicNetwork from './oracles/BasicNetwork'
 import DummyData from './oracles/DummyData'
 import { isStreamable } from '../Utils'
-import { logger } from '../logger'
 import IUpdateGraphDataCallback from '../../domain/IUpdateGraphDataCallback'
 
 const ERROR_NO_COLLECTION_PREFIX: string = 'Unable to find collection'
