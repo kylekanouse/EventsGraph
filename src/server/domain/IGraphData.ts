@@ -1,15 +1,5 @@
-import IGraphNode from "./IGraphNode";
-import IGraphLink from "./IGraphLink";
+import { GraphDataV1 } from '../../contract'
 
-/**
- * IGraphData
- *
- * @description Main data structure for containg graph data
- * @interface
- *
- */
+type IGraphData = GraphDataV1
 
-export default interface IGraphData {
-  nodes: any[],
-  links: any[]
-}
+export default IGraphData

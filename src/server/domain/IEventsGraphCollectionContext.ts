@@ -1,6 +1,7 @@
 import IEventsGraphCollectionContextRequest from "./IEventsGraphCollectionContextRequest";
 import IEventsGraphCollectionContextResponse from "./IEventsGraphCollectionContextResponse";
 import IEventsGraphDataService from "./IEventsGraphDataService";
+import { ManifestContext } from "../../contract";
 
 /**
  * IEventsGraphRepoContext
@@ -26,4 +27,5 @@ export default interface IEventsGraphCollectionContext extends IEventsGraphDataS
    */
 
   isStreamable(): boolean
+  describe(): ManifestContext
 }

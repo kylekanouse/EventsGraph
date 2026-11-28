@@ -4,6 +4,8 @@ export type Id = string
 
 export type NodeState = 'default' | 'active' | 'dimmed' | 'hidden'
 
+export type Attrs = Record<string, string | number | boolean>
+
 export interface SceneNode {
   id: Id
   label?: string
@@ -14,6 +16,7 @@ export interface SceneNode {
   icon?: string
   desc?: string
   url?: string
+  attrs?: Attrs
 }
 
 export interface SceneLink {
@@ -22,6 +25,7 @@ export interface SceneLink {
   label?: string
   kind?: string
   val?: number
+  attrs?: Attrs
 }
 
 // A message from a feed carries a seq that increases per feed; anything at or below the last applied seq is stale.
@@ -50,6 +54,8 @@ export interface SceneActivity {
   node?: Id
   magnitude?: number
   label?: string
+  durationMs?: number
+  attrs?: Attrs
 }
 
 export interface ChangeSet {

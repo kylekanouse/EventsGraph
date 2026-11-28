@@ -1,5 +1,5 @@
   /// <reference path='../types/index.d.ts' />
-import IEventsGraphCollectionContextRequest from "../../server/domain/IEventsGraphCollectionContextRequest"
+import { ContextRequest as IEventsGraphCollectionContextRequest } from "../../contract"
 import { constants } from '../../server/constants'
 
 /**

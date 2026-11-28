@@ -1,14 +1,7 @@
+import { ResponseMetaV1 } from '../../contract'
 
-export declare type ResponseStatus = "pending" | "error" | "completed"
+export declare type ResponseStatus = NonNullable<ResponseMetaV1['status']>
 
-/**
- * IResponseMeta
- *
- * @interface
- */
+type IResponseMeta = ResponseMetaV1
 
-export default interface IResponseMeta {
-  status?: ResponseStatus,
-  progress?: number,
-  timeSent: string
-}
+export default IResponseMeta

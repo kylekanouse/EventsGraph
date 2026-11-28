@@ -1,5 +1,6 @@
 import IEventsGraphCollectionContext from "./IEventsGraphCollectionContext"
 import IEventsGraphDataService from "./IEventsGraphDataService"
+import { Manifest } from "../../contract"
 
 /**
  * IEventsGraphCollection
@@ -41,4 +42,5 @@ export default interface IEventsGraphCollection extends IEventsGraphDataService 
    */
 
   findContextByID(id: string): IEventsGraphCollectionContext | undefined;
+  getManifest(): Manifest;
 }

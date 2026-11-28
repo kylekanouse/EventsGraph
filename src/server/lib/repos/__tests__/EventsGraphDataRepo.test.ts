@@ -18,6 +18,19 @@ describe('EventsGraphDataRepo', () => {
     })
   })
 
+  // ── getCollectionContextIDs ───────────────────────────────────
+
+  describe('getCollectionContextIDs', () => {
+    it('returns the context IDs of a known collection', () => {
+      expect(EventsGraphDataRepo.getCollectionContextIDs('dummydata')).toEqual(['dummydata-basic'])
+      expect(EventsGraphDataRepo.getCollectionContextIDs('basicnetwork')).toContain('basicnetwork-operations')
+    })
+
+    it('returns undefined for an unknown collection', () => {
+      expect(EventsGraphDataRepo.getCollectionContextIDs('nonexistent')).toBeUndefined()
+    })
+  })
+
   // ── findCollectionByID ────────────────────────────────────────
 
   describe('findCollectionByID', () => {

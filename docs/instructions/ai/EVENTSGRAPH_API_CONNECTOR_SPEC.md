@@ -210,6 +210,7 @@ Data flows into EventsGraph as **Nodes**, **Links**, and **Events**. These are m
 
 ```typescript
 interface IEventsGraphCollectionContextResponse {
+  contractVersion?: '1'         // set by the server's buildResponse
   id: string                    // UUID — unique response identifier
   collection: string            // echoes the requested collection ID
   context: string               // echoes the requested context ID
@@ -581,7 +582,25 @@ For real-time data visualization (live events, monitoring, IoT data), implement 
 
 ### Streaming with New Nodes
 
-Streaming can also add new nodes to the graph. When `graphData` is present in a stream message, the nodes and links are **merged** into the existing graph. The system automatically creates a link from the new data's first node to the last-added node, forming an expanding graph.
+Streaming can also add new nodes to the graph. When `graphData` is present in a stream message, the nodes and links are **merged** into the existing graph. The system automatically creates a link from the new data's first node to the last-added node, forming an expanding graph. Contract v2 feeds below do not do this: they send their own links.
+
+### Contract v2 feeds (in-process contexts only)
+
+An in-process context can stream contract v2 instead: a `snapshot`, then `delta` messages that add, update and
+remove nodes and links, and `activity` messages on a link or on a node. Each message carries `contractVersion: '2'`,
+a `feed` id and a `seq` that increases by one per feed; the renderer ignores stale ones. The schemas are in
+`src/contract/v2.ts`, and the server validates every message before it reaches the browser.
+
+- The client requests a v2 context with `contractVersion: '2'` in the request, over the `getGraphFeed` socket event,
+  and receives messages on `graphMessage`.
+- A context speaks v2 by implementing `openFeed(request, send)` (`src/server/domain/IFeedContext.ts`) and returning a
+  function that stops the feed.
+- `GET /api/oracles` lists each oracle's manifest (`src/contract/manifest.ts`): its contexts, which contract each
+  speaks, and an optional encoding profile (`src/contract/encoding.ts`) that maps kinds and attributes to size,
+  colour, charge, link distance, particles, pulses and sound. Profile URLs must be paths on this app.
+- `basicnetwork/basicnetwork-live` is the example.
+
+Remote sources over HTTP and server-sent events are not built yet, so an external endpoint still speaks v1.
 
 ---
 
@@ -794,11 +813,12 @@ Streaming can also add new nodes to the graph. When `graphData` is present in a 
 
 ### Event Validation
 
-- `source` and `target`: Must match source/target of an existing link. If no matching link exists, the event is silently ignored.
+- `source` and `target`: Must match source/target of an existing link. If no matching link exists, the renderer rejects the event and counts it in its stats; nothing is drawn.
 - `action`: Required non-empty string.
 
 ### Response Validation
 
+- The Zod schemas in `src/contract/v1.ts` are the reference for these shapes. In v1, nodes, links and events may carry keys the schemas do not name; the renderer ignores them.
 - `id`: Must be a non-empty string (UUID recommended).
 - `collection` and `context`: Must echo the requested values.
 - `meta.timeSent`: Must be a string representation of a timestamp (e.g., `Date.now().toString()`).

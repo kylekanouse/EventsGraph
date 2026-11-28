@@ -7,6 +7,9 @@ import BasicNetwork from './oracles/BasicNetwork'
 import DummyData from './oracles/DummyData'
 import { isStreamable } from '../Utils'
 import IUpdateGraphDataCallback from '../../domain/IUpdateGraphDataCallback'
+import { CloseFeed, FeedSend } from '../../domain/IFeedContext'
+import { Manifest } from '../../../contract'
+import Oracle from './oracles/Oracle'
 
 const ERROR_NO_COLLECTION_PREFIX: string = 'Unable to find collection'
 const ERROR_NO_STREAM_COLLECTION: string = ERROR_NO_COLLECTION_PREFIX.concat('', 'that is streamable')
@@ -80,7 +83,7 @@ class EventsGraphDataRepo implements IEventsGraphDataRepo {
    */
 
   public getCollectionContextIDs(collectionID: string) : string[] | void {
-    return this._repo.forEach( (collection) => { if (collection.getID() === collectionID) { return collection.getContextIDs() }})
+    return this._repo.get(collectionID)?.getContextIDs()
   }
 
   /**
@@ -89,6 +92,20 @@ class EventsGraphDataRepo implements IEventsGraphDataRepo {
    * @param id {string}
    * @returns {IEventsGraphCollection | undefined}
    */
+
+  public getManifests(): Manifest[] {
+    return [...this._repo.values()].map((collection) => collection.getManifest())
+  }
+
+  // Throws when the context is unknown or does not speak contract v2.
+  public openFeed(request: IEventsGraphCollectionContextRequest, send: FeedSend): CloseFeed {
+    const collection = this.findCollectionByID(this._getCollectionIDfromRequest(request))
+    const context = (collection instanceof Oracle) ? collection.findFeedContext(request) : undefined
+    if (!context) {
+      throw new Error(`No contract v2 feed for ${request.collection}/${request.context}`)
+    }
+    return context.openFeed(request, send)
+  }
 
   public findCollectionByID(id: string): IEventsGraphCollection | undefined {
     return this._repo.get( id )

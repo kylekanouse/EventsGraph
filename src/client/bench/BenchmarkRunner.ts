@@ -1,5 +1,4 @@
-import IGraphData from '../../server/domain/IGraphData'
-import IEventData from '../../server/domain/IEventData'
+import { EventDataV1 as IEventData, GraphDataV1 as IGraphData } from '../../contract'
 import { BenchParams, createActivityPicker, createDelta, createFixture } from './fixtures'
 import { FrameSummary, summarizeFrames } from './stats'
 

@@ -1,7 +1,6 @@
-import IGraphData from '../../server/domain/IGraphData'
-import IGraphNode from '../../server/domain/IGraphNode'
-import IGraphLink from '../../server/domain/IGraphLink'
-import IEventData from '../../server/domain/IEventData'
+import { EventDataV1 as IEventData, GraphDataV1 as IGraphData, GraphLinkV1 as IGraphLink, GraphNodeV1 } from '../../contract'
+
+type IGraphNode = GraphNodeV1 & { id: string }
 
 export type FixtureKind = 'scalefree' | 'clustered'
 
@@ -163,7 +162,7 @@ export const createDelta = (base: IGraphData, count: number, seed: number): IGra
   for (let i = 0; i < count; i++) {
     const node = createNode(i, 9, random, 'd')
     nodes.push(node)
-    const target = base.nodes[Math.floor(random() * base.nodes.length)].id
+    const target = String(base.nodes[Math.floor(random() * base.nodes.length)].id)
     addLink(links, seen, node.id, target)
   }
 

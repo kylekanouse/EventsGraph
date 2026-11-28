@@ -1,7 +1,6 @@
 /// <reference path='../types/index.d.ts' />
 import { Scene, Camera, WebGLRenderer, Group } from 'three'
-import IGraphData from "../../server/domain/IGraphData"
-import IEventData from "../../server/domain/IEventData"
+import { EncodingProfile, EventDataV1 as IEventData, GraphDataV1 as IGraphData, Message, MessageSchema } from '../../contract'
 import Node from './Node'
 import ThreeMeshUI from 'three-mesh-ui'
 import VRControlsUI from './VRControlsUI'
@@ -19,7 +18,11 @@ import KeysController from './KeysController'
 import Entity from './Entity'
 import Stats from 'stats.js'
 import { Id, SceneRenderer } from '../engine/scene/SceneRenderer'
-import { LinearAssociation, activityFromV1, deltaFromV1, snapshotFromV1 } from '../engine/scene/ContractAdapter'
+import {
+  LinearAssociation, activityFromV1, activityFromV2, deltaFromV1, deltaFromV2, snapshotFromV1, snapshotFromV2,
+} from '../engine/scene/ContractAdapter'
+import { createProfileEncoding } from '../encoding/encode'
+import { createDefaultEncoding } from '../engine/render/defaultEncoding'
 import LegacyForceGraphRenderer from '../engine/legacy/LegacyForceGraphRenderer'
 import LegacyEntityBridge from '../engine/legacy/LegacyEntityBridge'
 import AFramePointerSource from '../engine/host/AFramePointerSource'
@@ -531,6 +534,59 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
       console.warn('EventsGraph | graph update rejected: ' + result.reason)
     }
 
+    return this
+  }
+
+  /**
+   * applyMessage
+   *
+   * @description applies one contract v2 message; v2 sources send their own links, so nothing is chained
+   * @param {Message} message
+   * @returns {EventsGraph}
+   */
+
+  applyMessage(message: Message): EventsGraph {
+
+    const checked = MessageSchema.safeParse(message)
+    if (!checked.success) {
+      console.warn('EventsGraph | message outside the contract ignored', checked.error.issues)
+      return this
+    }
+
+    const valid = checked.data
+
+    switch (valid.type) {
+      case 'snapshot':
+        this._beforeData()
+        this._renderer.applySnapshot(snapshotFromV2(valid))
+        break
+      case 'delta': {
+        this._beforeData()
+        const result = this._renderer.applyDelta(deltaFromV2(valid))
+        if (!result.ok) { console.warn('EventsGraph | delta rejected: ' + result.reason) }
+        break
+      }
+      case 'activity':
+        this._renderer.emitActivity(activityFromV2(valid.activity))
+        break
+      case 'progress':
+        this.updateProgressText(valid.progress)
+        break
+      case 'complete':
+        this.hideLoader()
+        break
+      case 'error':
+        console.warn(`EventsGraph | feed ${valid.feed} error ${valid.code}: ${valid.message}`)
+        this.hideLoader()
+        break
+    }
+
+    return this
+  }
+
+  // No profile restores today's look.
+  setEncodingProfile(profile?: EncodingProfile): EventsGraph {
+    this._renderer.setEncoding(profile ? createProfileEncoding(profile) : createDefaultEncoding())
     return this
   }
 

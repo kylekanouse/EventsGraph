@@ -2,8 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { runBenchmark, BenchTarget, FrameSampler } from '../BenchmarkRunner'
 import { BenchParams } from '../fixtures'
-import IGraphData from '../../../server/domain/IGraphData'
-import IEventData from '../../../server/domain/IEventData'
+import { EventDataV1 as IEventData, GraphDataV1 as IGraphData } from '../../../contract'
 
 const params = (overrides: Partial<BenchParams> = {}): BenchParams => ({
   kind: 'scalefree', nodes: 200, seed: 1, rate: 50, seconds: 1, delta: 10, renderer: 'legacy', ...overrides,

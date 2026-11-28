@@ -1,12 +1,5 @@
-/**
- * IGraphLink
- *
- * @interface
- */
-export default interface IGraphLink {
-  source: string,
-  target: string,
-  label?: string,
-  val?: number,
-  type?: string
-}
+import { GraphLinkV1 } from '../../contract'
+
+type IGraphLink = GraphLinkV1
+
+export default IGraphLink

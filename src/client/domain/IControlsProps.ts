@@ -1,4 +1,4 @@
-import IEventsGraphCollectionContextRequest from '../../server/domain/IEventsGraphCollectionContextRequest'
+import { ContextRequest as IEventsGraphCollectionContextRequest } from '../../contract'
 
 /**
  * IControlsProps

@@ -1,10 +1,6 @@
 import { z } from 'zod'
+import { ContextRequestSchema } from '../../contract'
 
-export const GraphDataRequestSchema = z.object({
-  collection: z.string().min(1).max(100),
-  context: z.string().min(1).max(100),
-  isStream: z.boolean().optional().default(false),
-  params: z.record(z.unknown()).optional().default({}),
-})
+export const GraphDataRequestSchema = ContextRequestSchema
 
 export type ValidatedGraphDataRequest = z.infer<typeof GraphDataRequestSchema>

@@ -5,6 +5,9 @@ function path(url: string): IPathRoute {
         "/graphdata": {
             methods: ["GET"]
         },
+        "/oracles": {
+            methods: ["GET"]
+        },
         "/extra": {
             methods: ["POST", "GET", "PUT"]
         }

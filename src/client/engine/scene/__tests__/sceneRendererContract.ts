@@ -22,15 +22,23 @@ const snapshot = (): SceneSnapshot => ({
 
 const rayAt = (point: Vector3): Ray => new Ray(point.clone().add(new Vector3(0, 0, 500)), new Vector3(0, 0, -1))
 
-// A ray that reaches the node before any other: it arrives from the side away from the other nodes.
+// A ray that reaches the node before any other: of a few directions, the first with no other node between the
+// ray's origin and the target.
 const rayToward = (renderer: SceneRenderer, id: string): Ray => {
   const target = renderer.node(id)?.position() as Vector3,
-        others = [...renderer.nodes()].filter((n) => n.id !== id).map((n) => n.position() as Vector3),
-        centroid = others.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(Math.max(1, others.length)),
-        away = target.clone().sub(centroid)
-  if (away.lengthSq() < 1e-6) { away.set(0, 0, 1) }
-  away.normalize()
-  return new Ray(target.clone().addScaledVector(away, 500), away.negate())
+        others = [...renderer.nodes()].filter((n) => n.id !== id).map((n) => ({ p: n.position() as Vector3, r: n.radius() })),
+        centroid = others.reduce((sum, o) => sum.add(o.p), new Vector3()).divideScalar(Math.max(1, others.length)),
+        away = target.clone().sub(centroid),
+        candidates = [away, new Vector3(0, 0, 1), new Vector3(0, 0, -1), new Vector3(1, 0, 0), new Vector3(-1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, -1, 0)]
+          .filter((d) => d.lengthSq() > 1e-6).map((d) => d.clone().normalize())
+
+  const clear = (d: Vector3): boolean => others.every(({ p, r }) => {
+    const v = p.clone().sub(target), along = v.dot(d)
+    return along <= 0 || v.sub(d.clone().multiplyScalar(along)).length() > r + 1
+  })
+
+  const d = candidates.find(clear) || candidates[0]
+  return new Ray(target.clone().addScaledVector(d, 500), d.clone().negate())
 }
 
 // Every SceneRenderer adapter must pass this suite.

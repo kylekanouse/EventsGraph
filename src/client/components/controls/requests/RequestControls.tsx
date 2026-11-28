@@ -1,12 +1,13 @@
 import React from "react"
 import { Box, Grid, Typography, FormLabel, FormControl, Select, MenuItem, SelectChangeEvent } from "@mui/material"
-import IEventsGraphCollectionContextRequest from "../../../../server/domain/IEventsGraphCollectionContextRequest"
+import { ContextRequest as IEventsGraphCollectionContextRequest } from "../../../../contract"
 import IControlProps from "../../../domain/IControlsProps"
 import RequestTweetFilterStreamControls, { ControlsID as RequestTweetFilterStreamControlsID  } from "./twitter/RequestTweetFilterStreamControls"
 import RequestTweetSearchControls, { ControlsID as RequestTweetSearchControlsID } from './twitter/RequestTweetSearchControls'
 import RequestTwitterUserControls, { ControlsID as RequestTwitterUserControlsID} from './twitter/RequestTwitterUserControls'
 import RequestTweetsLookupControls, { ControlsID as RequestTweetsLookupControlsID} from './twitter/RequestTweetsLookupControls'
 import RequestBasicNetworkOperations, { ControlsID as RequestBasicNetworkOperationsControlsID } from './basicnetwork/RequestBasicNetworkOperations'
+import RequestBasicNetworkLive, { ControlsID as RequestBasicNetworkLiveControlsID } from './basicnetwork/RequestBasicNetworkLive'
 import RequestDummyData, { ControlsID as RequestDummyDataBasicControlsID } from './dummydata/RequestDummyData'
 import FocusManager from '../../../lib/FocusManager'
 
@@ -28,6 +29,7 @@ interface IRequestControlsState {
 const controlOptions = [
   { value: RequestDummyDataBasicControlsID, text: 'Dummy Data Basic' },
   { value: RequestBasicNetworkOperationsControlsID, text: 'BasicNetwork Operations' },
+  { value: RequestBasicNetworkLiveControlsID, text: 'BasicNetwork Live (v2)' },
   { value: RequestTweetFilterStreamControlsID, text: 'Twitter Filtered Stream' },
   { value: RequestTweetSearchControlsID, text: 'Twitter Search Tweets' },
   { value: RequestTweetsLookupControlsID, text: 'Twitter Tweets Lookup' },
@@ -109,6 +111,9 @@ export default class RequestControls extends React.Component<IControlProps, IReq
           }
           {this.state.controlType === RequestBasicNetworkOperationsControlsID &&
             <RequestBasicNetworkOperations onControlsUpdate={this.handleControlsUpdate}></RequestBasicNetworkOperations> 
+          }
+          {this.state.controlType === RequestBasicNetworkLiveControlsID &&
+            <RequestBasicNetworkLive onControlsUpdate={this.handleControlsUpdate}></RequestBasicNetworkLive>
           }
           {this.state.controlType === RequestTweetSearchControlsID &&
             <RequestTweetSearchControls onControlsUpdate={this.handleControlsUpdate}></RequestTweetSearchControls>

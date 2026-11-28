@@ -3,6 +3,8 @@ import IEventsGraphCollectionContextRequest from '../../../domain/IEventsGraphCo
 import IEventsGraphCollectionContext from '../../../domain/IEventsGraphCollectionContext'
 import IUpdateGraphDataCallback from '../../../domain/IUpdateGraphDataCallback'
 import IEventsGraphCollection from '../../../domain/IEventsGraphCollection'
+import IFeedContext, { isFeedContext } from '../../../domain/IFeedContext'
+import { CONTRACT_VERSION, Manifest } from '../../../../contract'
 
 /**
  * Oracle
@@ -19,14 +21,17 @@ import IEventsGraphCollection from '../../../domain/IEventsGraphCollection'
 
   private _id: string
 
+  private _label: string
+
   /**
    * constructor
    *
    * @param id {string}
    */
 
-  constructor(id: string, contexts: IEventsGraphCollectionContext[]) {
+  constructor(id: string, contexts: IEventsGraphCollectionContext[], label?: string) {
     this._id            = id
+    this._label         = label || id
     this._contexts      = contexts
   }
 
@@ -72,6 +77,20 @@ import IEventsGraphCollection from '../../../domain/IEventsGraphCollection'
    * @abstract
    * @returns {string[]}
    */
+
+  public getManifest(): Manifest {
+    return {
+      contractVersion: CONTRACT_VERSION,
+      oracle: { id: this._id, label: this._label },
+      contexts: this._contexts.map((context) => context.describe()),
+    }
+  }
+
+  // Undefined when the context does not exist or does not speak contract v2.
+  public findFeedContext(request: IEventsGraphCollectionContextRequest): IFeedContext | undefined {
+    const context = this.findContextByID(this._getContextfromRequest(request))
+    return isFeedContext(context) ? context : undefined
+  }
 
   public getContextIDs(): string[] {
     return this._contexts.map(c => c.getID())

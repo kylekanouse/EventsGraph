@@ -6,8 +6,9 @@
     "src/client"
   ],
   "watch": [
-    "src/server"
+    "src/server",
+    "src/contract"
   ],
-  "exec": "tsc -p tsconfig.server.json && node server",
+  "exec": "tsc -p tsconfig.server.json && node server/server",
   "ext": "ts"
 }

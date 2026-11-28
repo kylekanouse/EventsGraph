@@ -28,6 +28,7 @@ const DEFAULT_NODE_VALUE: number = constants.DEFAULT_NODE_VALUE
 const buildResponse = ( request: IEventsGraphCollectionContextRequest, graphData?: IGraphData, eventData?: IEventData, rootNodeID?: string, id?: string, status?: ResponseStatus, progress: number = 1): IEventsGraphCollectionContextResponse => {
 
   return {
+    "contractVersion": "1",
     "id": (id) ? id : uuidv4(),
     "collection": (request.collection) ? request.collection : '',
     "context": (request.context) ? request.context : '',

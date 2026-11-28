@@ -2,6 +2,8 @@ import IEventsGraphCollectionContext from "../../domain/IEventsGraphCollectionCo
 import IEventsGraphCollectionContextRequest from "../../domain/IEventsGraphCollectionContextRequest"
 import IEventsGraphCollectionContextResponse from "../../domain/IEventsGraphCollectionContextResponse"
 import IUpdateGraphDataCallback from "../../domain/IUpdateGraphDataCallback"
+import { isFeedContext } from "../../domain/IFeedContext"
+import { EncodingProfile, ManifestContext } from "../../../contract"
 
 /**
  * Context
@@ -13,6 +15,10 @@ import IUpdateGraphDataCallback from "../../domain/IUpdateGraphDataCallback"
 export abstract class Context implements IEventsGraphCollectionContext {
 
   protected abstract _id: string
+
+  protected _label: string | undefined
+
+  protected _encoding: EncodingProfile | undefined
 
   /**
    * getID
@@ -31,6 +37,18 @@ export abstract class Context implements IEventsGraphCollectionContext {
    */
 
   abstract isStreamable(): boolean
+
+  public describe(): ManifestContext {
+    const description: ManifestContext = {
+      id: this._id,
+      label: this._label || this._id,
+      streamable: this.isStreamable(),
+      contractVersion: isFeedContext(this) ? '2' : '1',
+      params: {},
+    }
+    if (this._encoding) { description.encoding = this._encoding }
+    return description
+  }
 
   /**
    * getData

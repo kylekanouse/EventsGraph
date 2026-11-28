@@ -1,5 +1,5 @@
 import { constants } from "../../server/constants"
-import IEventData from '../../server/domain/IEventData'
+import { EventDataV1 as IEventData } from '../../contract'
 
 const ID_PREFIX: string = 'egevent',
       SEP: string = constants.SEP

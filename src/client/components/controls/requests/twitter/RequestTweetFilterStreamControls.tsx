@@ -1,7 +1,7 @@
 import React, { ChangeEvent, FormEvent } from 'react'
 import { Container, TextField, Button, Box } from '@mui/material'
 import { constants } from '../../../../../server/constants'
-import IEventsGraphCollectionContextRequest from '../../../../../server/domain/IEventsGraphCollectionContextRequest'
+import { ContextRequest as IEventsGraphCollectionContextRequest } from '../../../../../contract'
 import IControlProps from '../../../../domain/IControlsProps'
 import FocusManager from '../../../../lib/FocusManager'
 

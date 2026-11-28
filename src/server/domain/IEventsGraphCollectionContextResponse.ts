@@ -1,20 +1,5 @@
-import IEventData from "./IEventData"
-import IGraphData from "./IGraphData"
-import IResponseMeta from './IResponseMeta'
+import { ContextResponseV1 } from '../../contract'
 
-/**
- * IEventsGraphCollectionContextResponse
- *
- * @description interface for response from a collection context call
- * @interface
- */
+type IEventsGraphCollectionContextResponse = ContextResponseV1
 
-export default interface IEventsGraphCollectionContextResponse {
-  id: string,
-  collection: string,
-  context: string,
-  rootNodeID?: string,
-  graphData?: IGraphData,
-  eventData?: IEventData
-  meta: IResponseMeta
-}
+export default IEventsGraphCollectionContextResponse

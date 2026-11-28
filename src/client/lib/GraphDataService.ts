@@ -1,11 +1,9 @@
 import { Socket } from 'socket.io-client'
-import IEventsGraphCollectionContextRequest from "../../server/domain/IEventsGraphCollectionContextRequest"
-import IEventsGraphCollectionContextResponse from "../../server/domain/IEventsGraphCollectionContextResponse"
-import IGraphData from "../../server/domain/IGraphData"
-import IEventData from "../../server/domain/IEventData"
-import IResponseMeta from "../../server/domain/IResponseMeta"
+import { ContextRequest as IEventsGraphCollectionContextRequest, ContextResponseV1 as IEventsGraphCollectionContextResponse, EventDataV1 as IEventData, GraphDataV1 as IGraphData, Manifest, ManifestSchema, Message, ResponseMetaV1 as IResponseMeta } from '../../contract'
 
 type GraphDataCallback = (response: IEventsGraphCollectionContextResponse) => void
+
+type GraphMessageCallback = (message: Message) => void
 
 /**
  * GraphDataService
@@ -71,7 +69,7 @@ export default class GraphDataService {
     onBeforeEmit: (progress: number | undefined) => void
   ): void {
 
-    const emitEvent: string = 'getGraphData' + ((request.isStream) ? 'Stream' : '')
+    const emitEvent: string = (request.contractVersion === '2') ? 'getGraphFeed' : 'getGraphData' + ((request.isStream) ? 'Stream' : '')
     const progress: number | undefined = (request.isStream) ? 0 : undefined
 
     if (this._isStreaming) {
@@ -87,7 +85,7 @@ export default class GraphDataService {
       this._socket.emit(emitEvent, JSON.stringify(request))
     }
 
-    this._isStreaming = request.isStream
+    this._isStreaming = request.isStream || request.contractVersion === '2'
   }
 
   /**
@@ -96,8 +94,25 @@ export default class GraphDataService {
    * @description Clean up socket listeners
    */
 
+  onGraphMessage(callback: GraphMessageCallback): GraphDataService {
+    this._socket.on("graphMessage", callback)
+    return this
+  }
+
+  // Manifests that fail validation are left out.
+  async fetchManifests(): Promise<Manifest[]> {
+    const response = await fetch('/api/oracles')
+    if (!response.ok) { throw new Error(`GET /api/oracles: ${response.status}`) }
+    const body = await response.json() as { oracles?: unknown[] }
+    return (body.oracles || []).flatMap((manifest) => {
+      const checked = ManifestSchema.safeParse(manifest)
+      return checked.success ? [checked.data] : []
+    })
+  }
+
   dispose(): void {
     this._socket.off("graphData")
     this._socket.off("graphStream")
+    this._socket.off("graphMessage")
   }
 }

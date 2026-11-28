@@ -10,7 +10,7 @@ import MenuItem from '@mui/material/MenuItem'
 import DummyDataType from '../../../../../server/lib/repos/oracles/dummydata/data/DummyDataType'
 import IControlProps from "../../../../domain/IControlsProps"
 import DummyRequests from '../../../../data/mock.twitter.tweet-looup.request'
-import IEventsGraphCollectionContextRequest from "../../../../../server/domain/IEventsGraphCollectionContextRequest"
+import { ContextRequest as IEventsGraphCollectionContextRequest } from "../../../../../contract"
 import FocusManager from '../../../../lib/FocusManager'
 
 /**

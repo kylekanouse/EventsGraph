@@ -9,6 +9,8 @@ import { throttle } from "./lib/Throttler"
 import IStreamCallback from "./domain/IStreamCallback"
 import { GraphDataRequestSchema } from './domain/schemas'
 import { logger } from './lib/logger'
+import EventsGraphDataRepo from './lib/repos/EventsGraphDataRepo'
+import { CONTRACT_VERSION, Message, MessageSchema } from '../contract'
 
 let socket: Socket | Server | undefined
 let limiter: RateLimiter
@@ -152,6 +154,47 @@ export default (io: Server): void => {
 
       // Get Stream data from service
       EventsGraphService.getDataStream(contextRequest, graphStreamUpdate)
+    })
+
+    // A contract v2 feed. Every outbound message is validated, so a faulty source cannot send the browser anything
+    // outside the contract.
+    socket.on("getGraphFeed", (request: any): void => {
+
+      let parsed: any
+      try {
+        parsed = JSON.parse(request)
+      } catch {
+        socket?.emit('error', { message: 'Invalid JSON' })
+        return
+      }
+
+      const parseResult = GraphDataRequestSchema.safeParse(parsed)
+      if (!parseResult.success) {
+        socket?.emit('error', { message: 'Invalid request', errors: parseResult.error.issues })
+        return
+      }
+
+      currentCloseStream()
+
+      const send = (message: Message): void => {
+        const checked = MessageSchema.safeParse(message)
+        if (checked.success) {
+          socket?.emit("graphMessage", checked.data)
+          return
+        }
+        logger.error({ issues: checked.error.issues }, 'SOCKET: feed sent a message outside the contract')
+        socket?.emit("graphMessage", {
+          contractVersion: CONTRACT_VERSION, feed: message.feed, seq: message.seq, type: 'error',
+          code: 'invalid-message', message: 'The source sent a message outside the contract',
+        })
+      }
+
+      try {
+        currentCloseStream = EventsGraphDataRepo.openFeed(parseResult.data as IEventsGraphCollectionContextRequest, send)
+      } catch (err) {
+        logger.error({ err }, 'SOCKET: getGraphFeed')
+        socket?.emit('error', { message: (err as Error).message })
+      }
     })
 
     /**

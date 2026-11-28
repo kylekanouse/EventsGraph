@@ -1,5 +1,5 @@
 import React from "react"
-import IEventsGraphCollectionContextRequest from "../../../server/domain/IEventsGraphCollectionContextRequest"
+import { ContextRequest as IEventsGraphCollectionContextRequest } from "../../../contract"
 import IHUDProps from "../../domain/IHUDProps"
 import RequestControls from './requests/RequestControls'
 import Button from '../form/EGCircularButton'
