@@ -3,7 +3,6 @@ import { NodesOnStage } from "../../types/NodesOnStage"
 import { NodesOnStageMessage } from "../../types/NodesOnStageMessage"
 import { EntityOnStageMessage } from "../../types/EntityOnStageMessage"
 import ICallback from "../../domain/ICallback"
-import { Object3Ds } from "../../types/Object3Ds"
 import ObserverController from "../ObserverController"
 import Node from '../Node'
 
@@ -28,8 +27,6 @@ export default abstract class NodesOnStageObserved {
 
   private static _observer            : Observer<NodesOnStage>           = ObserverController.addObserved<NodesOnStage>( new Observer<NodesOnStage>(ID, new Map()) )
 
-  private static _objsOnStage         : Object3Ds                   = new Map()
-
   private static _callbacks           : Set<ICallback>                   = new Set()
 
   private static _isMessagePending  : boolean                             = false
@@ -51,9 +48,6 @@ export default abstract class NodesOnStageObserved {
 
     if (obj && !NodesOnStageObserved._observer.props.get(id)) {
       NodesOnStageObserved._observer.props.set(id, obj)
-      if (obj.object3D) {
-        NodesOnStageObserved._objsOnStage.set(id, obj.object3D)
-      }
     }
   }
 
@@ -71,7 +65,6 @@ export default abstract class NodesOnStageObserved {
     const id = obj.id.toString()
     if (obj) {
       NodesOnStageObserved._observer.props.delete(id)
-      NodesOnStageObserved._objsOnStage.delete(id)
     }
   }
 
@@ -83,7 +76,6 @@ export default abstract class NodesOnStageObserved {
 
   private static _clear(): void {
     NodesOnStageObserved._observer.props.clear()
-    NodesOnStageObserved._objsOnStage.clear()
   }
 
   /**
@@ -133,15 +125,6 @@ export default abstract class NodesOnStageObserved {
    */
 
   public static get nodesOnStage(): NodesOnStage { return NodesOnStageObserved._observer.props }
-
-  /**
-   * objsOnStage
-   * 
-   * @description getter for retreiving map of object3d objects associated to entities on stage
-   * @returns {Object3Ds}
-   */
-
-  public static get objsOnStage(): Object3Ds { return NodesOnStageObserved._objsOnStage }
 
   /**
    * init

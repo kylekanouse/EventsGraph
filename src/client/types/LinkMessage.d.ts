@@ -1,4 +1,3 @@
-import Link from '../lib/Link'
 
 /**
  * LinkMessage
@@ -7,5 +6,5 @@ import Link from '../lib/Link'
  */
 
 export type LinkMessage = {
-  link?: Link
+  linkId?: string
 }

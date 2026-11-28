@@ -184,20 +184,13 @@ export default class VRControlsUI {
 
   activate(node: Node): VRControlsUI {
 
-    if (!node.object3D) { return this }
+    const nodePosition = node.position()
 
-    // Assign current node to local reference
+    if (!nodePosition) { return this }
+
     this._currentNode = node
 
-    // Get controls position based on node
-    const controlsPos = {
-      x: node.object3D.position.x,
-      y: node.object3D.position.y - 20,
-      z: node.object3D.position.z + 18,
-    }
-  
-    // Set controls position
-    this._container.position.set(controlsPos.x, controlsPos.y, controlsPos.z)
+    this._container.position.set(nodePosition.x, nodePosition.y - 20, nodePosition.z + 18)
 
     // Show controls if not already being displayed
     if (!this._isActive) {

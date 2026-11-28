@@ -1,5 +1,6 @@
-import { Object3D } from "three"
 import Entity from "./Entity"
+import EntityOnStageObserved from "./observers/EntityOnStageObserved"
+import { EntityAddedToStageMessage } from "../types/EntityAddedToStageMessage"
 import IGraphEntity from "../domain/IGraphEntity"
 
 /**
@@ -15,20 +16,13 @@ export default abstract class GraphEntity<T, DataObj> extends Entity<T> implemen
   /**
    * constructor
    *
-   * @param {Object3D} object3D
    * @param {id | undefined} id
    */
 
-  constructor(object3D?: Object3D, id?: string | number) {
+  constructor(id?: string | number) {
 
-    if (object3D) {
-      object3D.userData['type'] = 'graphEntity'
-    }
+    super(undefined, id)
 
-    // Call Super
-    super(object3D, id)
-
-    // set onstage true due to being a graph entity that is already on stage
     this._isOnStage = true
   }
 
@@ -48,15 +42,21 @@ export default abstract class GraphEntity<T, DataObj> extends Entity<T> implemen
 
   /**
    * OVERRIDES
-   * 
-   * @description 3DForceGraph manages the Object3D for graph entities so disable certain functionality
+   *
+   * @description The scene renderer draws graph entities, so stage changes only notify observers
    */
 
-   addToStage(): GraphEntity<T, DataObj> {
-     return this
-   }
-
-   removeFromStage(): GraphEntity<T, DataObj> {
+  addToStage(): GraphEntity<T, DataObj> {
     return this
-   }
+  }
+
+  removeFromStage(): GraphEntity<T, DataObj> {
+
+    if (this._isOnStage) {
+      this._isOnStage = false
+      EntityOnStageObserved.send({action: "removed", entity: this } as EntityAddedToStageMessage)
+    }
+
+    return this
+  }
 }

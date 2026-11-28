@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { Mesh, MeshBasicMaterial, PlaneGeometry, Ray, Vector3 } from 'three'
 
-// Mock InteractionModeManager before importing NodeInteractionManager
 let mockMode: InteractionMode = 'scene-focus'
 vi.mock('../InteractionModeManager', () => ({
   default: {
@@ -9,33 +9,6 @@ vi.mock('../InteractionModeManager', () => ({
   }
 }))
 
-// Hoist mock fns so they're accessible inside vi.mock factory
-const { mockIntersectObject, mockSetFromCamera } = vi.hoisted(() => ({
-  mockIntersectObject: vi.fn().mockReturnValue([]),
-  mockSetFromCamera: vi.fn(),
-}))
-
-// Mock Raycaster at the three module level
-vi.mock('three', () => {
-  function MockRaycaster(this: any) {
-    this.intersectObject = mockIntersectObject
-    this.setFromCamera = mockSetFromCamera
-    this.camera = null
-  }
-  function MockVector2(this: any) {
-    this.x = 0
-    this.y = 0
-  }
-  function MockCamera() {}
-  return {
-    Raycaster: MockRaycaster,
-    Vector2: MockVector2,
-    Camera: MockCamera,
-    Intersection: {},
-  }
-})
-
-// Mock Cursor
 vi.mock('../Cursor', () => {
   function MockCursor(this: any) {
     this.activate = vi.fn()
@@ -44,101 +17,190 @@ vi.mock('../Cursor', () => {
   return { default: MockCursor }
 })
 
-// Mock observers
+const { stage } = vi.hoisted(() => ({
+  stage: { objs: new Map<string, any>(), entitiesOnStage: new Map<string, any>(), version: 0 },
+}))
+
 vi.mock('../observers/EntitiesOnStageObserved', () => ({
   default: {
-    objs: new Set(),
-    entitiesOnStage: new Map(),
+    get objs() { return stage.objs },
+    get entitiesOnStage() { return stage.entitiesOnStage },
+    get version() { return stage.version },
   }
 }))
 
 vi.mock('../observers/NodeClickedObserved', () => ({
-  default: {
-    onUpdate: vi.fn(),
-  }
+  default: { onUpdate: vi.fn() }
 }))
 
 vi.mock('../observers/VRControlsOnStageObserved', () => ({
-  default: {
-    objsOnStage: new Set(),
-  }
+  default: { objsOnStage: new Set() }
 }))
 
-import NodeInteractionManager from '../NodeInteractionManager'
-import EntitiesOnStageObserved from '../observers/EntitiesOnStageObserved'
+vi.mock('../Node', () => ({ default: class MockNode {} }))
 
-describe('NodeInteractionManager — Mode-Gated Behavior', () => {
+import NodeInteractionManager, { PointerRays } from '../NodeInteractionManager'
+import Node from '../Node'
+import { PickResult } from '../../engine/scene/SceneRenderer'
+import { PointerSourceId } from '../../engine/host/AFramePointerSource'
+
+const ray = (): Ray => new Ray(new Vector3(0, 0, 100), new Vector3(0, 0, -1))
+
+const makeNode = (id: string): any => {
+  const node: any = Object.create(Node.prototype)
+  node.id = id
+  node.onHover = vi.fn(() => node)
+  node.onOut = vi.fn(() => node)
+  node.onClick = vi.fn(() => node)
+  node.onDblClick = vi.fn(() => node)
+  return node
+}
+
+describe('NodeInteractionManager', () => {
+
+  let pick: ReturnType<typeof vi.fn>
+  let setHover: ReturnType<typeof vi.fn>
+  let pointer: PointerRays & { select?: (source: PointerSourceId) => void }
+  let nodes: Map<string, any>
   let nim: NodeInteractionManager
-  const mockCamera = {} as any
+  let now: number
+
+  const tick = (): void => { now += 200; nim.update(now) }
 
   beforeEach(() => {
     mockMode = 'scene-focus'
-    mockIntersectObject.mockClear()
-    mockSetFromCamera.mockClear()
-    nim = new NodeInteractionManager(() => mockCamera)
-    nim.init(vi.fn())
-  })
+    stage.objs = new Map()
+    stage.entitiesOnStage = new Map()
+    stage.version++
 
-  afterEach(() => {
-    vi.restoreAllMocks()
+    nodes = new Map([['a', makeNode('a')], ['b', makeNode('b')]])
+    pick = vi.fn((): PickResult => null)
+    setHover = vi.fn()
+
+    pointer = {
+      isImmersive: false,
+      rays: vi.fn(() => [{ source: 'mouse' as PointerSourceId, ray: ray() }]),
+      ray: vi.fn(() => ray()),
+      attach: vi.fn((onSelect: (source: PointerSourceId) => void) => { pointer.select = onSelect }),
+    }
+
+    nim = new NodeInteractionManager({
+      renderer: { pick, setHover } as any,
+      pointer,
+      resolveNode: (id: string) => nodes.get(id),
+    })
+    nim.init(vi.fn())
+    now = 0
   })
 
   describe('update()', () => {
-    it('does not run raycasting in HUD mode', () => {
-      // Provide objects so raycasting would normally run
-      const mockObj = { userData: {}, parent: {} }
-      ;(EntitiesOnStageObserved.objs as any) = new Set([mockObj])
 
+    it('does not pick in HUD mode', () => {
       mockMode = 'hud'
-      nim.update()
-
-      expect(mockSetFromCamera).not.toHaveBeenCalled()
+      tick()
+      expect(pick).not.toHaveBeenCalled()
     })
 
-    it('runs raycasting in scene-focus mode', () => {
-      const mockObj = { userData: {}, parent: {} }
-      ;(EntitiesOnStageObserved.objs as any) = new Set([mockObj])
+    it('hovers the node the renderer picks, and moves hover when the pick changes', () => {
+      pick.mockReturnValue({ kind: 'node', id: 'a', distance: 50 })
+      tick()
 
-      // Source guard: update() bails early until a pointermove has been observed.
-      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 10, clientY: 10 }))
+      expect(setHover).toHaveBeenLastCalledWith({ kind: 'node', id: 'a' })
+      expect(nodes.get('a').onHover).toHaveBeenCalledTimes(1)
+      expect(nim.currentNode).toBe(nodes.get('a'))
 
-      mockMode = 'scene-focus'
-      nim.update()
+      pick.mockReturnValue({ kind: 'node', id: 'b', distance: 50 })
+      tick()
 
-      expect(mockSetFromCamera).toHaveBeenCalled()
+      expect(nodes.get('a').onOut).toHaveBeenCalledTimes(1)
+      expect(nodes.get('b').onHover).toHaveBeenCalledTimes(1)
+
+      pick.mockReturnValue(null)
+      tick()
+
+      expect(setHover).toHaveBeenLastCalledWith(null)
+      expect(nim.currentNode).toBeUndefined()
+    })
+
+    it('hovers a link without making it the current node', () => {
+      pick.mockReturnValue({ kind: 'link', id: 'a→b', distance: 50 })
+      tick()
+
+      expect(setHover).toHaveBeenLastCalledWith({ kind: 'link', id: 'a→b' })
+      expect(nim.currentNode).toBeUndefined()
+    })
+
+    it('picks the graph at most once per interval', () => {
+      nim.update(1000)
+      nim.update(1016)
+      nim.update(1032)
+      expect(pick).toHaveBeenCalledTimes(1)
+
+      nim.update(1100)
+      expect(pick).toHaveBeenCalledTimes(2)
+    })
+
+    it('prefers a UI object nearer than the picked node', () => {
+      const panel = new Mesh(new PlaneGeometry(100, 100), new MeshBasicMaterial())
+      panel.name = 'a-panel'
+      panel.position.set(0, 0, 50)
+      panel.updateMatrixWorld(true)
+      const parent = new Mesh()
+      parent.add(panel)
+      const panelEntity = makeNode('a-panel')
+
+      stage.objs = new Map([['a-panel', panel]])
+      stage.entitiesOnStage = new Map([['a-panel', panelEntity]])
+      stage.version++
+
+      pick.mockReturnValue({ kind: 'node', id: 'a', distance: 90 })
+      tick()
+
+      expect(nim.currentNode).toBe(panelEntity)
+      expect(setHover).not.toHaveBeenCalledWith({ kind: 'node', id: 'a' })
     })
   })
 
-  describe('_onClick()', () => {
-    it('is no-op in HUD mode', () => {
-      const mockNode = { onClick: vi.fn(), onHover: vi.fn().mockReturnThis() }
-      nim.currentNode = mockNode as any
+  describe('clicks', () => {
 
-      mockMode = 'hud'
-      const clickEvent = new MouseEvent('click', { bubbles: true })
-      document.dispatchEvent(clickEvent)
-
-      expect(mockNode.onClick).not.toHaveBeenCalled()
+    it('ignores clicks outside the scene canvas', () => {
+      nim.currentNode = nodes.get('a')
+      document.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      expect(nodes.get('a').onClick).not.toHaveBeenCalled()
     })
 
-    it('fires in scene-focus mode', () => {
-      const mockNode = { onClick: vi.fn(), onHover: vi.fn().mockReturnThis() }
-      nim.currentNode = mockNode as any
+    it('clicks the current node from the scene canvas', () => {
+      nim.currentNode = nodes.get('a')
 
-      // Source guard: _onClick() only fires when the event target is a <canvas>
-      // inside an <a-scene> element.
       const aScene = document.createElement('a-scene')
       const canvas = document.createElement('canvas')
       aScene.appendChild(canvas)
       document.body.appendChild(aScene)
 
-      mockMode = 'scene-focus'
-      const clickEvent = new MouseEvent('click', { bubbles: true })
-      canvas.dispatchEvent(clickEvent)
+      canvas.dispatchEvent(new MouseEvent('click', { bubbles: true }))
 
-      expect(mockNode.onClick).toHaveBeenCalled()
+      expect(nodes.get('a').onClick).toHaveBeenCalledTimes(1)
+      expect(nodes.get('a').onClick.mock.calls[0][0].node).toBe(nodes.get('a'))
 
       document.body.removeChild(aScene)
+    })
+
+    it('selects what a laser points at when its trigger is pressed', () => {
+      pick.mockReturnValue({ kind: 'node', id: 'b', distance: 40 })
+
+      pointer.select?.('right')
+
+      expect(pointer.ray).toHaveBeenCalledWith('right')
+      expect(nodes.get('b').onClick).toHaveBeenCalledTimes(1)
+    })
+
+    it('ignores laser select in HUD mode', () => {
+      mockMode = 'hud'
+      pick.mockReturnValue({ kind: 'node', id: 'b', distance: 40 })
+
+      pointer.select?.('left')
+
+      expect(nodes.get('b').onClick).not.toHaveBeenCalled()
     })
   })
 })

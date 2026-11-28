@@ -2,7 +2,7 @@ import { Object3D } from "three"
 import { EntityType } from "../types/EntityType"
 import Entity from "./Entity"
 import Node from "./Node"
-import { createImageObject3D, extractCustomNodeParams } from "./Utils"
+import { createImageObject3D } from "./Utils"
 
 /**
  * CONST
@@ -44,11 +44,7 @@ export default class NodeUrl extends Entity<NodeUrl> {
     // Get internal reference to node object
     this._parentNode = node
 
-    // Extract URL from custom paramters added to data object
-    const { url }                         = extractCustomNodeParams( node.getData() )
-
-    // Get internal reference to url
-    this._url = url
+    this._url = node.url
 
   }
 
@@ -82,16 +78,11 @@ export default class NodeUrl extends Entity<NodeUrl> {
 
   protected _updatePosition(): void {
 
-    if (!this._object3D || ! this._parentNode.object3D) { return }
+    const nodePosition = this._parentNode.position()
 
-    const pos: Coords = {
-      x: this._parentNode.object3D.position.x,
-      y: this._parentNode.object3D.position.y + 20,
-      z: this._parentNode.object3D.position.z,
-    }
+    if (!this._object3D || !nodePosition) { return }
 
-    // Set position of object
-    this._object3D.position.set(pos.x, pos.y, pos.z)
+    this._object3D.position.set(nodePosition.x, nodePosition.y + 20, nodePosition.z)
   }
 
   /**

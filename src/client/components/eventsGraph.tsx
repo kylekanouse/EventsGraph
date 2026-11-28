@@ -1,4 +1,4 @@
-import React, { useEffect } from "react"
+import React, { useEffect, useRef } from "react"
 import EventsGraphRenderer from '../lib/EventsGraph'
 import IGraphData from "../../server/domain/IGraphData"
 import IResponse from "../../server/domain/IEventsGraphCollectionContextResponse"
@@ -10,10 +10,6 @@ import HUD from './controls/HUD'
 import { parseBenchParams } from '../bench/fixtures'
 import { startBenchmark } from '../bench/BenchmarkRunner'
 
-let graph                             : EventsGraphRenderer
-let graphRef                          : HTMLElement | null
-let dataService                       : GraphDataService
-
 /**
  * EventsGraph
  *
@@ -23,6 +19,10 @@ let dataService                       : GraphDataService
 
 const EventsGraph = ({ socket }: any) => {
 
+  const graphRef      = useRef<HTMLDivElement | null>(null)
+  const graph         = useRef<EventsGraphRenderer | null>(null)
+  const dataService   = useRef<GraphDataService | null>(null)
+
   /**
    * requestGraphData
    *
@@ -30,8 +30,8 @@ const EventsGraph = ({ socket }: any) => {
    */
 
   const requestGraphData = (request: IEventsGraphCollectionContextRequest): void => {
-    dataService.requestData(request, (progress: number | undefined): void => {
-      graph.clear().showLoader(progress)
+    dataService.current?.requestData(request, (progress: number | undefined): void => {
+      graph.current?.clear().showLoader(progress)
     })
   }
 
@@ -47,11 +47,11 @@ const EventsGraph = ({ socket }: any) => {
     const meta          : IResponseMeta             = data.meta
 
     if (meta.progress) {
-      graph.updateProgressText(meta.progress)
+      graph.current?.updateProgressText(meta.progress)
     }
 
     if (graphData) {
-      graph.loadGraphData(graphData)
+      graph.current?.loadGraphData(graphData)
     }
   }
 
@@ -68,15 +68,15 @@ const EventsGraph = ({ socket }: any) => {
     const meta          : IResponseMeta               = data.meta
 
     if (meta.progress) {
-      graph.updateProgressText(meta.progress)
+      graph.current?.updateProgressText(meta.progress)
     }
 
     if (graphData) {
-      graph.updateGraphData(graphData)
+      graph.current?.updateGraphData(graphData)
     }
 
     if (eventData) {
-      graph.sendEventFromData(eventData)
+      graph.current?.sendEventFromData(eventData)
     }
   }
 
@@ -85,18 +85,17 @@ const EventsGraph = ({ socket }: any) => {
    */
 
   const loadGraph = (): void => {
-    if (graphRef) {
-      graph = new EventsGraphRenderer('events-graph', graphRef)
+    if (graphRef.current && !graph.current) {
+      graph.current = new EventsGraphRenderer('events-graph', graphRef.current)
 
-      // Initialize data service and subscribe to socket events
-      dataService = new GraphDataService(socket)
-      dataService
+      dataService.current = new GraphDataService(socket)
+      dataService.current
         .onGraphData(graphDataListener)
         .onGraphStream(graphStreamDataListener)
 
       const benchParams = parseBenchParams(window.location.search)
       if (benchParams) {
-        startBenchmark(graph, benchParams)
+        startBenchmark(graph.current, benchParams)
       }
     }
   }
@@ -110,7 +109,7 @@ const EventsGraph = ({ socket }: any) => {
     <div className='events-graph-app' data-mode='scene-focus'>
       <div className="eventsgraph-graph-wrapper" >
         <HUD onRequestControlsUpdate={requestGraphData}></HUD>
-        <div className="graph" ref={ele => graphRef = ele}></div>
+        <div className="graph" ref={graphRef}></div>
       </div>
     </div>
   )

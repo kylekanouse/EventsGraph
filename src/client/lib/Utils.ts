@@ -1,9 +1,5 @@
 import { Camera, Mesh, MeshBasicMaterial, Object3D, Scene, SphereGeometry, Sprite, SpriteMaterial, TextureLoader, Group, Material, MeshPhongMaterial, DoubleSide, DodecahedronGeometry, Sphere, BufferGeometry, PlaneGeometry } from "three"
 import SpriteText from "three-spritetext"
-import IEventData from "../../server/domain/IEventData"
-import { EventsGraphCustomNodeParams } from "../types/EventsGraphCustomNodeParams"
-import { GraphLinkObject } from "../types/GraphLinkObject"
-import { GraphNodeObject } from "../types/GraphNodeObject"
 import { constants } from "../../server/constants"
 import { normalize } from "../../server/lib/Utils"
 import TWEEN, { Tween } from "./tween/tween"
@@ -16,87 +12,11 @@ const defaultColor        : number = 0x00ff00,
       nodeGeometries      : Map<number, SphereGeometry>       = new Map(),
       nodeMaterials       : Map<string, MeshBasicMaterial>    = new Map(),
       iconMaterials       : Map<string, MeshBasicMaterial>    = new Map(),
-      activeMaterials     : WeakMap<Material, Material>       = new WeakMap()
+      activeMaterials     : WeakMap<Material, Material>       = new WeakMap(),
+      dimmedMaterials     : WeakMap<Material, Material>       = new WeakMap(),
+      dimmedOpacity       : number = 0.2
 
 let iconGeometry          : PlaneGeometry | undefined
-
-/**
- * createEventData
- *
- * @param {string | undefined} id
- * @param {string | undefined} category
- * @param {string | undefined} action
- * @param {string | undefined} label
- * @param {number | undefined} val
- * @param {string | undefined} type
- * @param {string | undefined} source
- * @param {string | undefined} target
- * @returns {IEventData}
- */
-
-export function createEventData(id?: string, category?: string, action?: string, label?: string, val?: number, type?: string, source?: string, target?: string): IEventData {
-
-  return {
-    id: id,
-    category: category,
-    action: action,
-    label: label,
-    val: (val!==undefined) ? val : 0,
-    type: type,
-    source: source,
-    target: target
-  } as IEventData
-}
-
-/**
- * createGraphLinkObject
- *
- * @param source 
- * @param target 
- * @param lineObject 
- * @param color 
- * @param index 
- * @param label 
- * @returns 
- */
-
-export const createGraphLinkObject = (source: string | GraphNodeObject, target: string | GraphNodeObject, lineObject: Object3D, color?: string, index?: number, label?: string ): GraphLinkObject => {
-  return {
-    color: color,
-    index: index,
-    label: label,
-    source: source,
-    target: target,
-    __lineObj: lineObject
-  } as GraphLinkObject
-}
-
-/**
- * centerObjToCoords
- * @param {Object3D} obj 
- * @param coords 
- */
-  
-export const centerObjToCoords = (obj: Object3D, coords: { start: Coords, end: Coords }): boolean => {
-
-  type CoordsKey = keyof typeof coords.start
-
-  const ar: Array<any> = ['x', 'y', 'z'].map( (c) => {
-    let prop: CoordsKey = c as keyof typeof coords.start
-    return {[c]: coords.start[prop] + (coords.end[prop] - coords.start[prop]) / 2 }// calc middle point
-  })
-
-  const middlePos = {
-    x: ar[0].x,
-    y: ar[1].y,
-    z: ar[2].z,
-  }
-
-  // Position obj
-  Object.assign(obj.position, middlePos)
-
-  return true
-}
 
 /**
  * debounce
@@ -204,6 +124,20 @@ export const getActiveMaterial = (material: Material): Material => {
   return active
 }
 
+export const getDimmedMaterial = (material: Material): Material => {
+
+  let dimmed = dimmedMaterials.get(material)
+
+  if (!dimmed) {
+    dimmed = material.clone()
+    dimmed.transparent = true
+    dimmed.opacity = dimmedOpacity
+    dimmedMaterials.set(material, dimmed)
+  }
+
+  return dimmed
+}
+
 /**
  * createMaterial
  *
@@ -246,18 +180,6 @@ export const createHoverObject = (): Object3D => {
   obj.add(mesh)
 
   return obj
-}
-
-/**
- * extractCustomNodeParams
- * @param {GraphNodeObject} obj
- * @returns {EventsGraphCustomNodeParams}
- */
-
-export const extractCustomNodeParams = (obj: GraphNodeObject): EventsGraphCustomNodeParams => {
-  return {
-    url: obj.url
-  }
 }
 
 // export function trackOriginalOpacities(mesh) {
@@ -394,16 +316,4 @@ export const getOcean = (): Ocean => { return ocean }
 
 export const getIcon3D = (iconUrl?: string, value?: number, color?: string): Object3D => {
   return (iconUrl) ? createImageObject3D(iconUrl) : createDefaultNodeObject3D(value, color)
-}
-
-export const getSourceIDFroObj = (obj: GraphLinkObject): string | number | undefined  => {
-  return (typeof obj.source === 'string') ? obj.source : obj.source?.id
-}
-
-export const getTargetIDFroObj = (obj: GraphLinkObject): string | number | undefined  => {
-  return (typeof obj.target === 'string') ? obj.target : obj.target?.id
-}
-
-export const getIDFromObj = (obj: GraphLinkObject): string => {
-  return getSourceIDFroObj(obj) + constants.SEP + getTargetIDFroObj(obj)
 }

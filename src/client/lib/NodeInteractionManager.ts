@@ -1,47 +1,64 @@
-import { Raycaster, Vector2, Camera, Intersection } from 'three'
-import Node from './Node'
+import { Raycaster, Ray, Intersection } from 'three'
 import Cursor from './Cursor'
 import { NodePointerEventMessage } from '../types/NodePointerEventMessage'
 import NodeClickedObserved from './observers/NodeClickedObserved'
 import EntitiesOnStageObserved from './observers/EntitiesOnStageObserved'
 import VRControlsOnStageObserved from './observers/VRControlsOnStageObserved'
 import Entity from './Entity'
-import { Object3Ds } from '../types/Object3Ds'
+import Node from './Node'
 import InteractionModeManager from './InteractionModeManager'
+import { Id, PickResult, PickTarget, SceneRenderer } from '../engine/scene/SceneRenderer'
+import { PointerRay, PointerSourceId } from '../engine/host/AFramePointerSource'
 
-const raycaster: Raycaster = new Raycaster()
+// The library's own raycasters ran on this interval; graph picks are O(nodes), so they keep it.
+const PICK_INTERVAL_MS: number = 100
 
-let selectState: boolean = false
-let mouse: Vector2 = new Vector2()
-let mouseTracked: boolean = false
+export interface PointerRays {
+  rays(): PointerRay[]
+  ray(source: PointerSourceId): Ray | undefined
+  attach(onSelect: (source: PointerSourceId) => void): unknown
+  readonly isImmersive: boolean
+}
+
+export interface NodeInteractionDeps {
+  renderer: SceneRenderer
+  pointer: PointerRays
+  resolveNode: (id: Id) => Node | undefined
+}
+
+type Target = { distance: number, ui?: any, entity?: Entity<any>, graph?: PickTarget }
 
 /**
  * NodeInteractionManager
  *
- * @description Manages click, hover, focus, activate handlers and raycasting for EventsGraph
+ * @description Owns the pointer: resolves rays to UI objects and scene nodes, and drives hover, click and select
  */
 
 export default class NodeInteractionManager {
 
-  private _currentNode: Node | undefined
+  private _deps: NodeInteractionDeps
+  private _currentNode: Entity<any> | undefined
+  private _hover: PickTarget | null = null
   private _isIntersecting: boolean = false
   private _cursor: Cursor = new Cursor()
-  private _activeNodes: Set<Node> = new Set()
+  private _raycaster: Raycaster = new Raycaster()
+  private _selectState: boolean = false
+  private _lastPickAt: number = -Infinity
+  private _lastPicks: Map<PointerSourceId, PickResult> = new Map()
 
   private _onNodeClickedHandler: ((event: NodePointerEventMessage) => void) | undefined
-  private _getCamera: () => Camera
 
   private _raycastTargets: any[] = []
 
   private _raycastTargetsVersion: number | undefined
 
-  constructor(getCamera: () => Camera) {
-    this._getCamera = getCamera
+  constructor(deps: NodeInteractionDeps) {
+    this._deps = deps
   }
 
-  get currentNode(): Node | undefined { return this._currentNode }
+  get currentNode(): Entity<any> | undefined { return this._currentNode }
 
-  set currentNode(node: Node | undefined) { this._currentNode = node }
+  set currentNode(node: Entity<any> | undefined) { this._currentNode = node }
 
   get isIntersecting(): boolean { return this._isIntersecting }
 
@@ -56,57 +73,29 @@ export default class NodeInteractionManager {
 
     this._onNodeClickedHandler = onNodeClicked
 
-    // Bind to all node clicked events
     NodeClickedObserved.onUpdate({ cb: this._onNodeClickedInternal.bind(this) })
+
+    this._deps.pointer.attach(this._onSelect.bind(this))
 
     this._initWindowListeners()
 
     return this
   }
 
-  /**
-   * _initWindowListeners
-   *
-   * @private
-   * @returns {NodeInteractionManager}
-   */
+  private _initWindowListeners(): void {
 
-  private _initWindowListeners(): NodeInteractionManager {
+    window.addEventListener('pointerdown', (): void => { this._selectState = true })
+    window.addEventListener('pointerup', (): void => { this._selectState = false })
+    window.addEventListener('touchstart', (): void => { this._selectState = true })
+    window.addEventListener('touchend', (): void => { this._selectState = false })
 
-    // Use pointer up / down to trigger state change
-    window.addEventListener('pointerdown', (_event: MouseEvent): void => { selectState = true })
-    window.addEventListener('pointerup', (_event: MouseEvent): void => { selectState = false })
-
-    // Track mouse position for desktop raycasting
-    window.addEventListener('pointermove', (event: PointerEvent): void => {
-      mouse.x = (event.clientX / window.innerWidth) * 2 - 1
-      mouse.y = -(event.clientY / window.innerHeight) * 2 + 1
-      mouseTracked = true
-    })
-
-    // Handle touch events
-    window.addEventListener('touchstart', (_event: TouchEvent): void => {
-      selectState = true
-    })
-
-    window.addEventListener('touchend', (): void => { selectState = false })
-
-    // Setup click event handler
     document.addEventListener('click', this._onClick.bind(this))
     document.addEventListener('dblclick', this._onDblClick.bind(this))
-    window.addEventListener('wheel', this._onMouseWheel.bind(this), false)
-
-    return this
   }
 
-  /**
-   * _onClick
-   */
-
+  // Clicks on the A-Frame canvas count regardless of interaction mode: pointerlockchange can flip the mode to 'hud' between mousedown and click.
   private _onClick(event: MouseEvent): void {
-    // Allow clicks on the A-Frame canvas regardless of interaction mode,
-    // avoiding the race condition where pointerlockchange flips mode to
-    // 'hud' between mousedown and click.
+
     const target = event.target as HTMLElement
     if (!target) { return }
     const isCanvas = target.tagName === 'CANVAS' && target.closest('a-scene') !== null
@@ -115,32 +104,31 @@ export default class NodeInteractionManager {
     if (!this._currentNode) { return }
 
     const nodeEvent = event as NodePointerEventMessage
-    nodeEvent.node = this._currentNode
+    if (this._currentNode instanceof Node) { nodeEvent.node = this._currentNode }
     this._currentNode.onClick(nodeEvent)
   }
-
-  /**
-   * _onDblClick
-   */
 
   private _onDblClick(event: MouseEvent): void {
     if (!this._currentNode) { return }
     this._currentNode.onDblClick(event)
   }
 
-  /**
-   * _onMouseWheel
-   */
+  // A laser trigger selects whatever that hand points at.
+  private _onSelect(source: PointerSourceId): void {
 
-  private _onMouseWheel(_e: WheelEvent): void {
-    // Reserved for future zoom/scroll interactions
+    if (InteractionModeManager.mode !== 'scene-focus') { return }
+
+    const ray = this._deps.pointer.ray(source)
+    if (!ray) { return }
+
+    const target = this._resolve(ray, this._deps.renderer.pick(ray))
+
+    if (target?.ui) {
+      target.ui.setState('selected')
+    } else if (target?.entity) {
+      target.entity.onClick()
+    }
   }
-
-  /**
-   * _onNodeClickedInternal
-   *
-   * @description Internal handler for node clicked observer
-   */
 
   private _onNodeClickedInternal(event: NodePointerEventMessage): void {
     if (this._onNodeClickedHandler) {
@@ -148,183 +136,129 @@ export default class NodeInteractionManager {
     }
   }
 
-  /**
-   * onNodeHover
-   */
-
-  onNodeHover(node: Node): void {
-    this._currentNode = node.onHover()
-  }
-
-  /**
-   * onNodeOut
-   */
-
-  onNodeOut(node: Node): void {
-    node.onOut()
-    this._currentNode = undefined
-  }
-
-  /**
-   * onCursorIntersecting
-   */
-
-  private _onCursorIntersecting(): void { this._isIntersecting = true }
-
-  /**
-   * onCursorOut
-   */
-
-  private _onCursorOut(): void { this._isIntersecting = false }
-
-  /**
-   * activateCursor
-   */
-
   activateCursor(): void { this._cursor.activate() }
-
-  /**
-   * deactivateCursor
-   */
 
   deactivateCursor(): void { this._cursor.deactivate() }
 
-  /**
-   * deactivateAllNodes
-   */
-
   deactivateAllNodes(getFocusedNode: () => Node | undefined): void {
-    const focusedNode: Node | undefined = getFocusedNode()
-
-    if (focusedNode) {
-      focusedNode.onBlurred()
-    }
-
-    this._activeNodes.clear()
+    getFocusedNode()?.onBlurred()
   }
 
-  /**
-   * _raycast
-   *
-   * @returns {Intersection | undefined}
-   */
+  private _raycastUI(ray: Ray): Intersection | undefined {
 
-  private _raycast(): Intersection | undefined {
-    let closestIntersection: Intersection | undefined
+    let closest: Intersection | undefined
+
+    this._raycaster.ray.copy(ray)
 
     this._getRaycastTargets().forEach((obj: any): void => {
-      // Defensive: skip objects removed from scene graph mid-frame
       if (!obj.parent) { return }
 
       try {
-        const intersection: Intersection[] = raycaster.intersectObject(obj, true)
+        const hit: Intersection | undefined = this._raycaster.intersectObject(obj, true)[0]
 
-        if (!intersection[0]) { return }
-
-        if (!closestIntersection || intersection[0].distance < closestIntersection.distance) {
-          intersection[0].object = obj
-          closestIntersection = intersection[0]
+        if (hit && (!closest || hit.distance < closest.distance)) {
+          hit.object = obj
+          closest = hit
         }
-      } catch (_e) {
-        // Object may have been removed mid-frame; skip safely
+      } catch {
+        // Object removed mid-frame; skip it
       }
     })
 
-    return closestIntersection
+    return closest
   }
 
-  // Graph entities are picked by the force graph's own raycaster; only other stage objects are tested here.
   private _getRaycastTargets(): any[] {
 
     const version: number | undefined = EntitiesOnStageObserved.version
 
     if (version === undefined || version !== this._raycastTargetsVersion) {
-      this._raycastTargets = []
-      EntitiesOnStageObserved.objs.forEach((obj: any): void => {
-        if (obj.userData['type'] && obj.userData['type'] === 'graphEntity') { return }
-        this._raycastTargets.push(obj)
-      })
+      this._raycastTargets = [...EntitiesOnStageObserved.objs.values()]
       this._raycastTargetsVersion = version
     }
 
     return this._raycastTargets
   }
 
+  private _resolve(ray: Ray, pick: PickResult): Target | undefined {
+
+    const ui = this._raycastUI(ray)
+
+    if (ui && (!pick || ui.distance <= pick.distance)) {
+      const obj: any = ui.object
+      if (obj.isUI) { return { distance: ui.distance, ui: obj } }
+      return { distance: ui.distance, entity: EntitiesOnStageObserved.entitiesOnStage.get(obj.name) }
+    }
+
+    if (!pick) { return undefined }
+
+    return {
+      distance: pick.distance,
+      graph: { kind: pick.kind, id: pick.id },
+      entity: (pick.kind === 'node') ? this._deps.resolveNode(pick.id) : undefined,
+    }
+  }
+
+  private _setHover(target: PickTarget | null): void {
+
+    const same = (this._hover === target) || (!!this._hover && !!target && this._hover.kind === target.kind && this._hover.id === target.id)
+    if (same) { return }
+
+    this._hover = target
+    this._deps.renderer.setHover(target)
+
+    const canvas = document.querySelector('a-scene canvas')
+    canvas?.classList.toggle('a-mouse-cursor-hover', !!target && !this._deps.pointer.isImmersive && !document.pointerLockElement)
+  }
+
+  private _setCurrent(entity: Entity<any> | undefined): void {
+
+    if (entity === this._currentNode) { return }
+
+    this._currentNode?.onOut()
+    this._currentNode = entity
+    entity?.onHover()
+  }
+
   /**
    * update
    *
-   * @description Called every frame to handle raycasting and intersection state
+   * @description Called every frame to resolve the pointer and update hover state
+   * @param {number} nowMs
    */
 
-  update(): void {
+  update(nowMs: number = performance.now()): void {
+
     if (InteractionModeManager.mode !== 'scene-focus') { return }
 
-    const objects: Object3Ds = EntitiesOnStageObserved.objs
+    const rays = this._deps.pointer.rays()
 
-    if (!objects || !objects.size) { return }
+    if (!rays.length) { return }
 
-    const isPointerLocked = !!document.pointerLockElement
+    const repick = (nowMs - this._lastPickAt) >= PICK_INTERVAL_MS
+    if (repick) { this._lastPickAt = nowMs }
 
-    let intersect: any
+    let nearest: Target | undefined
 
-    if (isPointerLocked) {
-      // Under pointer lock, the camera follows the mouse via look-controls.
-      // Raycast from screen center for VR control buttons only.
-      // ForceGraphVR's A-Frame raycaster handles node hover/click.
-      const camera = this._getCamera()
-      raycaster.setFromCamera(new Vector2(0, 0), camera)
-      raycaster.camera = camera
-      intersect = this._raycast()
+    rays.forEach(({ source, ray }: PointerRay): void => {
+      if (repick) { this._lastPicks.set(source, this._deps.renderer.pick(ray)) }
+      const target = this._resolve(ray, this._lastPicks.get(source) || null)
+      if (target && (!nearest || target.distance < nearest.distance)) { nearest = target }
+    })
 
-      // Only handle UI elements (VR control buttons), not nodes
-      if (intersect && intersect.object.isUI) {
-        intersect.object.setState(selectState ? 'selected' : 'hovered')
-      } else {
-        intersect = undefined // Don't process node intersections
-      }
-    } else {
-      // No pointer lock — use real mouse position
-      if (!mouseTracked) { return }
+    const target = nearest as Target | undefined
 
-      const camera = this._getCamera()
-      raycaster.setFromCamera(mouse, camera)
-      raycaster.camera = camera
-      intersect = this._raycast()
+    this._isIntersecting = !!target
 
-      if (intersect) {
-        this._onCursorIntersecting()
-
-        if (intersect.object.isUI) {
-          intersect.object.setState(selectState ? 'selected' : 'hovered')
-        } else if (intersect.object.name) {
-          const entity = EntitiesOnStageObserved.entitiesOnStage.get(intersect.object.name)
-
-          if (entity) {
-            const node = entity as Node
-
-            if (this._currentNode && this._currentNode !== node) {
-              this._currentNode.onOut()
-            }
-
-            if (this._currentNode !== node) {
-              this._currentNode = node
-              node.onHover()
-            }
-          }
-        }
-      } else {
-        this._onCursorOut()
-
-        if (this._currentNode) {
-          this._currentNode.onOut()
-          this._currentNode = undefined
-        }
-      }
+    if (target?.ui) {
+      target.ui.setState(this._selectState ? 'selected' : 'hovered')
     }
 
-    // loop through all other clickables and set inactive state
+    this._setHover(target?.graph || null)
+    this._setCurrent(target?.entity)
+
     VRControlsOnStageObserved.objsOnStage.forEach((obj: any): void => {
-      if ((!intersect || obj !== intersect.object)) {
+      if (obj !== target?.ui) {
         obj.setState('idle')
       }
     })

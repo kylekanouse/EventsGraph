@@ -2,7 +2,7 @@
 import Entity from "./Entity"
 import Node from "./Node"
 import VRPanel from './VRPanel'
-import { Box3, Mesh } from "three"
+import { Box3 } from "three"
 import { EntityType } from "../types/EntityType"
 
 /**
@@ -26,11 +26,10 @@ export default class NodeDisplay extends Entity<NodeDisplay> {
 
   private _box                    : Box3 | undefined
 
-  private _mesh                   : Mesh[] = []
 
   /**
    * @constructor
-   * @param {GraphNodeObject} node
+   * @param {Node} node
    * @param {Scene} scene
    */
 
@@ -68,22 +67,15 @@ export default class NodeDisplay extends Entity<NodeDisplay> {
 
   protected _updatePosition(): void {
 
-    if (!this._object3D || ! this._node.object3D) { return }
+    const nodePosition = this._node.position()
+
+    if (!this._object3D || !nodePosition) { return }
 
     if (!this._box) {
       this._box = new Box3().setFromObject(this._object3D)
     }
 
-    // Get controls position based on ref node position
-    const pos = {
-      x: this._node.object3D.position.x + 10 + this._box.max.x,
-      y: this._node.object3D.position.y,
-      z: this._node.object3D.position.z,
-    },
-    mesh = this._mesh[0]
-
-    // Set position of object
-    this._object3D.position.set(pos.x, pos.y, pos.z)
+    this._object3D.position.set(nodePosition.x + 10 + this._box.max.x, nodePosition.y, nodePosition.z)
   }
 
   /**

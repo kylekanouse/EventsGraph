@@ -1,13 +1,8 @@
 /// <reference path='../types/index.d.ts' />
 import { Scene, Camera, WebGLRenderer, Group } from 'three'
 import IGraphData from "../../server/domain/IGraphData"
-import { createLink } from "../../server/lib/Utils"
 import IEventData from "../../server/domain/IEventData"
-import GraphEvent from "./GraphEvent"
-import Link from "./Link"
 import Node from './Node'
-import Graph from './Graph'
-import { GraphEventData } from "../types/GraphEventData"
 import ThreeMeshUI from 'three-mesh-ui'
 import VRControlsUI from './VRControlsUI'
 import TWEEN, { Tween } from '../lib/tween/tween'
@@ -23,6 +18,11 @@ import CommandPrev from './commands/CommandPrev'
 import KeysController from './KeysController'
 import Entity from './Entity'
 import Stats from 'stats.js'
+import { Id, SceneRenderer } from '../engine/scene/SceneRenderer'
+import { LinearAssociation, activityFromV1, deltaFromV1, snapshotFromV1 } from '../engine/scene/ContractAdapter'
+import LegacyForceGraphRenderer from '../engine/legacy/LegacyForceGraphRenderer'
+import LegacyEntityBridge from '../engine/legacy/LegacyEntityBridge'
+import AFramePointerSource from '../engine/host/AFramePointerSource'
 
 // Sub-managers
 import AudioManager from './AudioManager'
@@ -41,11 +41,6 @@ const initLoadSoundUrl              : string                        = __INIT_SOU
       defaultStatsPanelID           : 0 | 1 | 2                     = 0 // 0: fps, 1: ms, 2: mb, 3+: custom
 
 /**
- * VARS
- */
-let lastNodeID                      : string | number | undefined
-
-/**
  * EventsGraph
  *
  * @description Main orchestrator class for the EventsGraph client
@@ -56,7 +51,13 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
   private _id                         : string
 
-  private _graph                      : Graph
+  private _renderer                   : SceneRenderer
+
+  private _bridge                     : LegacyEntityBridge
+
+  private _association                : LinearAssociation             = new LinearAssociation()
+
+  private _lastFrameTime              : number | undefined
 
   private _vrControlsUI               : VRControlsUI
 
@@ -85,11 +86,20 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     // Initialize sub-managers
     this._audioManager        = new AudioManager(initLoadSoundUrl, initLoadSoundVol)
     this._sceneManager        = new SceneManager()
-    this._interactionManager  = new NodeInteractionManager(() => this.camera)
     this._progressManager     = new StreamProgressManager(loadingText, () => this.scene)
 
-    // Create instance of Force Graph
-    this._graph               = new Graph(ele)
+    this._renderer            = new LegacyForceGraphRenderer({
+                                  element: ele,
+                                  getScene: () => this.scene,
+                                  getRenderer: () => this._sceneManager.renderer,
+                                  getAudioListener: () => this._audioManager.listener,
+                                })
+    this._bridge              = new LegacyEntityBridge(this._renderer)
+    this._interactionManager  = new NodeInteractionManager({
+                                  renderer: this._renderer,
+                                  pointer: new AFramePointerSource(() => ele.querySelector('a-scene'), () => this.camera),
+                                  resolveNode: (id: Id) => this._bridge.node(id),
+                                })
 
     // Create instance of VR controls
     this._vrControlsUI        = new VRControlsUI()
@@ -164,8 +174,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     // Initialize interaction manager with node-clicked handler
     this._interactionManager.init(this._onNodeClicked.bind(this))
 
-    return this._initGraph()
-               ._initScene()
+    return this._initScene()
                ._initCursor()
                ._initCommands()
   }
@@ -204,7 +213,8 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     const cursor = document.createElement('a-cursor')
     cursor.setAttribute('color', 'lavender')
     cursor.setAttribute('opacity', '0.5')
-    cursor.setAttribute('raycaster', 'objects: [forcegraph]; interval: 100')
+    // The reticle only shows gaze; NodeInteractionManager does the picking.
+    cursor.setAttribute('raycaster', 'objects: __none__')
     cursor.setAttribute('fuse', 'false')
     camera.appendChild(cursor)
 
@@ -226,33 +236,6 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     } else if (scene) {
       scene.addEventListener('render-target-loaded', forceReRegister, { once: true })
     }
-
-    return this
-  }
-
-  /**
-   * _initGraph
-   *
-   * @private
-   * @returns {EventsGraph}
-   */
-
-  private _initGraph(): EventsGraph {
-
-    this._graph
-        .onNodeHover((node: Node): EventsGraph => {
-          this._interactionManager.onNodeHover(node)
-          return this
-        })
-        .onNodeOut((node: Node): EventsGraph => {
-          this._interactionManager.onNodeOut(node)
-          return this
-        })
-        .onNodeClick((node: Node): EventsGraph => {
-          this._interactionManager.onNodeHover(node)
-          node.onClick()
-          return this
-        })
 
     return this
   }
@@ -289,6 +272,13 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     )
 
     return this
+  }
+
+  private _beforeData(): void {
+    if (this._renderer.size === 0) {
+      this._audioManager.playInitLoadingSound()
+    }
+    this.hideLoader()
   }
 
   /**
@@ -328,8 +318,10 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     // Update Tweening functionality
     TWEEN.update(time)
 
-    // Update interaction manager (raycasting, hover state)
-    this._interactionManager.update()
+    this._renderer.tick(time, (this._lastFrameTime === undefined) ? 0 : time - this._lastFrameTime)
+    this._lastFrameTime = time
+
+    this._interactionManager.update(time)
 
     if (this._stats) { this._stats.end() }
 
@@ -368,13 +360,14 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
   clear(): EventsGraph {
 
-    if (!this._graph.size) { return this }
+    if (!this._renderer.size) { return this }
 
     EventsGraphStaticObservers.clear()
 
     this._interactionManager.deactivateAllNodes(() => this.getFocusedNode())
     this._vrControlsUI.deactivate()
-    this._graph.clear()
+    this._renderer.clear()
+    this._association.reset()
 
     return this
   }
@@ -425,12 +418,8 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
   loadGraphData(data: IGraphData): EventsGraph {
 
-    if (this._graph.size === 0) {
-      this._audioManager.playInitLoadingSound()
-    }
-
-    this.hideLoader()
-    this._graph.load(data)
+    this._beforeData()
+    this._renderer.applySnapshot(snapshotFromV1(data))
 
     return this
   }
@@ -444,12 +433,12 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
   moveCameraToEntity(entity: Entity<any>): EventsGraph {
 
-    if (!entity.object3D) { return this }
+    const position = entity.position()
 
-    const toChords = { x: entity.object3D.position.x, y: entity.object3D.position.y, z: entity.object3D.position.z + 50 }
+    if (!position) { return this }
 
     new Tween(this.cameraGroup.position)
-          .to(toChords)
+          .to({ x: position.x, y: position.y, z: position.z + 50 })
           .easing(TWEEN.Easing.Quadratic.Out)
           .start()
 
@@ -473,15 +462,6 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   prev(): EventsGraph { this._commandsOB.sendCommand({ commandID: 'prev' }); return this }
 
   /**
-   * sendEvent
-   *
-   * @param {GraphEvent} event
-   * @returns {EventsGraph}
-   */
-
-  sendEvent(event: GraphEvent): EventsGraph { this._graph.sendEvent(event); return this }
-
-  /**
    * sendEventFromData
    *
    * @param {IEventData} data
@@ -489,15 +469,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
    */
 
   sendEventFromData(data: IEventData): EventsGraph {
-
-    const link: Link | undefined = this._graph.getLinkByNodeIDs(data.source, data.target)
-
-    if (link) {
-      const EventData = data as GraphEventData
-      EventData.link = link
-      this.sendEvent(new GraphEvent(EventData, this._audioManager.listener))
-    }
-
+    this._renderer.emitActivity(activityFromV1(data))
     return this
   }
 
@@ -522,25 +494,26 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
   updateGraphData(data: IGraphData, rootNodeID?: string | number): EventsGraph {
 
-    const { nodes, links } = this._graph.graphData()
+    const renderer = this._renderer,
+          delta = this._association.link(deltaFromV1(data), {
+            size: renderer.size,
+            has: (id: Id): boolean => renderer.node(id) !== undefined,
+            firstId: (): Id | undefined => { for (const node of renderer.nodes()) { return node.id } return undefined },
+          }, (rootNodeID === undefined) ? undefined : String(rootNodeID))
 
-    if (nodes.length > 0) {
-      lastNodeID = (lastNodeID) ? lastNodeID : (rootNodeID) ? rootNodeID : nodes[0].id
-      if (lastNodeID) {
-        data.links.push(createLink(data.nodes[0].id, lastNodeID.toString(), '', 0))
-        lastNodeID = data.nodes[0].id
-      }
+    this._beforeData()
+
+    const result = renderer.applyDelta(delta)
+    if (!result.ok) {
+      console.warn('EventsGraph | graph update rejected: ' + result.reason)
     }
 
-    return this.loadGraphData({
-      nodes: [...nodes, ...data.nodes],
-      links: [...links, ...data.links]
-    })
+    return this
   }
 
-  onLayoutStopped(cb: () => void): EventsGraph { this._graph.onEngineStop(cb); return this }
+  onLayoutStopped(cb: () => void): EventsGraph { this._renderer.on('settled', () => cb()); return this }
 
-  drawCalls(): number | undefined { return this._sceneManager.renderer?.info.render.calls }
+  drawCalls(): number | undefined { return this._renderer.stats().drawCalls }
 
   /**
    * updateProgressText

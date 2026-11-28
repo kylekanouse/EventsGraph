@@ -1,5 +1,5 @@
-import { Mesh } from "three"
-import { GraphNodeObject } from "../types/GraphNodeObject"
+import { Vector3 } from "three"
+import { NodeHandle, SceneRenderer } from "../engine/scene/SceneRenderer"
 import GraphEntity from "./GraphEntity"
 import NodeUrl from './NodeUrl'
 import NodeDisplay from './NodeDisplay'
@@ -10,7 +10,6 @@ import { EntityConditions } from "../types/EntityConditions"
 import { EntityType } from "../types/EntityType"
 import IEntityConditionalCallback from "../domain/IEntityConditionalCallback"
 import INodeConditionalCallback from "../domain/INodeConditionalCallback"
-import { getActiveMaterial } from "./Utils"
 
 /**
  * CONST
@@ -22,20 +21,19 @@ const ID: EntityType = 'Node'
  * Node
  *
  * @class
- * @extends {GraphEntity<Node, GraphNodeObject>}
+ * @description Interaction-side view of one scene node, addressed by id through its renderer handle
+ * @extends {GraphEntity<Node, NodeHandle>}
  */
 
-export default class Node extends GraphEntity<Node, GraphNodeObject> {
+export default class Node extends GraphEntity<Node, NodeHandle> {
 
   public static TYPE_ID     : EntityType = ID
 
-  private _graphObj         : GraphNodeObject
+  private _handle           : NodeHandle
+
+  private _renderer         : SceneRenderer
 
   private _urlNode          : NodeUrl | undefined
-
-  private _value            : number | undefined
-
-  private _height           : number | undefined
 
   private _display          : NodeDisplay | undefined
 
@@ -49,20 +47,18 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
 
   /**
    * constructor
-   * 
-   * @param {GraphNodeObject} node
-   * @param {Scene} scene
+   *
+   * @param {NodeHandle} handle
+   * @param {SceneRenderer} renderer
    * @constructor
    */
 
-  constructor(node: GraphNodeObject) {
+  constructor(handle: NodeHandle, renderer: SceneRenderer) {
 
-    // Call abstract constructor
-    super(node.__threeObj, node.id)
+    super(handle.id)
 
-    // assign local reference to node object
-    this._graphObj                        = node
-    this._value                           = node.val
+    this._handle    = handle
+    this._renderer  = renderer
 
     this._initNode()
   }
@@ -89,7 +85,7 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
    * @type {string}
    */
 
-  get label(): string { return (this._graphObj.label) ? this._graphObj.label : this.defaultLabel }
+  get label(): string { return this._handle.label || this.defaultLabel }
 
   /**
    * height
@@ -97,18 +93,7 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
    * @type {number | undefined}
    */
 
-  get height(): number | undefined {
-
-    if (this._height === undefined) {
-      const geometry = (this.object3D as Mesh | undefined)?.geometry
-      if (geometry) {
-        if (!geometry.boundingSphere) { geometry.computeBoundingSphere() }
-        this._height = (geometry.boundingSphere?.radius) ? geometry.boundingSphere.radius * 2 : 20
-      }
-    }
-
-    return this._height
-  }
+  get height(): number { return this._handle.radius() * 2 }
 
   /**
    * icon
@@ -116,7 +101,7 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
    * @returns {string}
    */
 
-  get icon(): string | undefined { return this._graphObj.icon }
+  get icon(): string | undefined { return this._handle.icon }
 
   /**
    * value
@@ -124,7 +109,7 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
    * @returns {number | undefined}
    */
 
-  get value(): number | undefined { return this._value }
+  get value(): number | undefined { return this._handle.val }
 
   /**
    * type
@@ -132,7 +117,11 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
    * @returns {string | undefined}
    */
 
-  get type(): string | undefined { return this._graphObj.type }
+  get type(): string | undefined { return this._handle.kind }
+
+  get desc(): string | undefined { return this._handle.desc }
+
+  get url(): string | undefined { return this._handle.url }
 
   /**
    * isActive
@@ -154,7 +143,7 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
    */
 
   private _activateNode(): Node {
-    this._setHighlight(true)
+    this._renderer.setNodeState(this.id.toString(), 'active')
     return this._displayVisible()
   }
 
@@ -174,28 +163,8 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
    */
 
   private _deactivateNode(): Node {
-    this._setHighlight(false)
+    this._renderer.setNodeState(this.id.toString(), 'default')
     return this._hideDisplay()
-  }
-
-  private _setHighlight(isActive: boolean): void {
-
-    const obj = this._graphObj.__threeObj
-    if (!obj) { return }
-
-    obj.traverse((child: any) => {
-      if (!child.isMesh || !child.material) { return }
-
-      if (isActive && !child.userData.baseMaterial) {
-        child.userData.baseMaterial = child.material
-        child.material = getActiveMaterial(child.material)
-      } else if (!isActive && child.userData.baseMaterial) {
-        child.material = child.userData.baseMaterial
-        delete child.userData.baseMaterial
-      }
-    })
-
-    obj.scale.setScalar(isActive ? 1.3 : 1)
   }
 
   /**
@@ -213,7 +182,7 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
     }
 
     if (!this._display) {
-      this._display = new NodeDisplay(this, this._graphObj?.desc || this.label, this.label, this._urlNode.url, 'Node')
+      this._display = new NodeDisplay(this, this.desc || this.label, this.label, this._urlNode.url, 'Node')
     }
 
     this._urlNode.addToStage()
@@ -291,15 +260,10 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
 
     if (!this._hoverObj) { return }
   
-    const yOffest: number = (this.height!==undefined) ? this.height : 20
+    const pos = this.position()
+    if (!pos) { return }
 
-    const pos: Coords = {
-      x: (this._graphObj.x) ? this._graphObj.x : 0,
-      y: (this._graphObj.y) ? this._graphObj.y + yOffest: 0,
-      z: (this._graphObj.z) ? this._graphObj.z : 0
-    }
-
-    this._hoverObj.position.set( pos.x, pos.y, pos.z )
+    this._hoverObj.position.set( pos.x, pos.y + this.height, pos.z )
   }
 
   /**
@@ -309,12 +273,19 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
   /**
    * getData
    * 
-   * returns EventsGraph data as graph data
-   * 
-   * @returns {GraphNodeObject}
+   * @returns {NodeHandle}
    */
 
-  getData(): GraphNodeObject { return this._graphObj }
+  getData(): NodeHandle { return this._handle }
+
+  /**
+   * position
+   *
+   * @param {Vector3} out
+   * @returns {Vector3 | null}
+   */
+
+  position(out?: Vector3): Vector3 | null { return this._handle.position(out) }
 
   /**
    * onBlurred
@@ -352,40 +323,18 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
   /**
    * onHover
    *
-   * @param {GraphNodeObject} node
    * @returns {Node}
    */
 
-  onHover(): Node {
-    super.onHover()
-    if (this._graphObj.__threeObj) {
-      this._graphObj.__threeObj.traverse((child: any) => {
-        if (child.isMesh && child.material && child.material.emissive) {
-          child.material.emissive.setHex(0x333333)
-        }
-      })
-    }
-    return this
-  }
+  onHover(): Node { super.onHover(); return this }
 
   /**
    * onOut
    *
-   * @param {GraphNodeObject} node
    * @returns {Node}
    */
 
-  onOut(): Node {
-    super.onOut()
-    if (this._graphObj.__threeObj) {
-      this._graphObj.__threeObj.traverse((child: any) => {
-        if (child.isMesh && child.material && child.material.emissive) {
-          child.material.emissive.setHex(0x000000)
-        }
-      })
-    }
-    return this
-  }
+  onOut(): Node { super.onOut(); return this }
 
   /**
    * activate

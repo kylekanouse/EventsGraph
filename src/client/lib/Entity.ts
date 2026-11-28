@@ -1,4 +1,4 @@
-import { Object3D, Scene } from "three"
+import { Object3D, Scene, Vector3 } from "three"
 import { v4 as uuidV4} from "uuid"
 import IEntity from "../domain/IEntity"
 import { getScene } from "./Utils"
@@ -266,6 +266,17 @@ export default abstract class Entity<T> implements IEntity<T> {
    */
 
   isFocusable(): boolean { return true }
+
+  /**
+   * position
+   *
+   * @param {Vector3} out
+   * @returns {Vector3 | null}
+   */
+
+  position(out: Vector3 = new Vector3()): Vector3 | null {
+    return (this._object3D) ? out.copy(this._object3D.position) : null
+  }
 
   /**
    * onBlurred
