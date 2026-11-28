@@ -12,6 +12,7 @@ export interface ControlServerOptions {
   control: SceneControl
   port: number
   token?: string
+  idleSessionMs?: number
 }
 
 export interface ControlServer {
@@ -22,6 +23,12 @@ export interface ControlServer {
 const HOST: string = '127.0.0.1'
 
 const MAX_SESSIONS: number = 16
+
+// Clients that disconnect without ending their session would otherwise hold a slot for good.
+const IDLE_SESSION_MS: number = 10 * 60 * 1000
+
+// When every slot is taken, the least recently used session gives way if it has been quiet this long.
+const EVICTABLE_AFTER_MS: number = 30 * 1000
 
 const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] })
 
@@ -98,6 +105,28 @@ const sameToken = (header: string | undefined, token: string): boolean => {
 export const startControlServer = (options: ControlServerOptions): Promise<ControlServer> => new Promise((resolve, reject) => {
 
   const transports = new Map<string, StreamableHTTPServerTransport>()
+  const lastSeen = new Map<string, number>()
+  const idleMs = options.idleSessionMs ?? IDLE_SESSION_MS
+
+  const forget = (sessionId: string): void => { transports.delete(sessionId); lastSeen.delete(sessionId) }
+
+  const close = (sessionId: string): void => {
+    const transport = transports.get(sessionId)
+    forget(sessionId)
+    void transport?.close().catch(() => {})
+  }
+
+  const closeIdle = (now: number): void => {
+    lastSeen.forEach((seen, sessionId) => { if (now - seen >= idleMs) { close(sessionId) } })
+  }
+
+  const evictOne = (now: number): void => {
+    const [oldest] = [...lastSeen.entries()].sort((a, b) => a[1] - b[1])
+    if (oldest && now - oldest[1] >= Math.min(EVICTABLE_AFTER_MS, idleMs)) { close(oldest[0]) }
+  }
+
+  const sweep = setInterval(() => closeIdle(Date.now()), Math.min(idleMs, 60000))
+  sweep.unref()
   let allowedHosts: string[] = []
 
   const httpServer = http.createServer(async (req, res) => {
@@ -112,18 +141,21 @@ export const startControlServer = (options: ControlServerOptions): Promise<Contr
 
     if (!transport) {
       if (id !== undefined || req.method !== 'POST') { res.writeHead(404).end(); return }
+      if (transports.size >= MAX_SESSIONS) { evictOne(Date.now()) }
       if (transports.size >= MAX_SESSIONS) { res.writeHead(503).end(); return }
       const created: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
         sessionIdGenerator: () => randomUUID(),
         enableDnsRebindingProtection: true,
         allowedHosts,
-        onsessioninitialized: (sessionId) => { transports.set(sessionId, created) },
-        onsessionclosed: (sessionId) => { transports.delete(sessionId) },
+        onsessioninitialized: (sessionId) => { transports.set(sessionId, created); lastSeen.set(sessionId, Date.now()) },
+        onsessionclosed: (sessionId) => { forget(sessionId) },
       })
-      created.onclose = (): void => { if (created.sessionId) { transports.delete(created.sessionId) } }
+      created.onclose = (): void => { if (created.sessionId) { forget(created.sessionId) } }
       await createMcpServer(options.control).connect(created)
       transport = created
     }
+
+    if (transport.sessionId) { lastSeen.set(transport.sessionId, Date.now()) }
 
     try {
       await transport.handleRequest(req, res)
@@ -142,6 +174,7 @@ export const startControlServer = (options: ControlServerOptions): Promise<Contr
     resolve({
       url,
       close: async (): Promise<void> => {
+        clearInterval(sweep)
         await Promise.all([...transports.values()].map((transport) => transport.close().catch(() => {})))
         await new Promise<void>((done) => httpServer.close(() => done()))
       },

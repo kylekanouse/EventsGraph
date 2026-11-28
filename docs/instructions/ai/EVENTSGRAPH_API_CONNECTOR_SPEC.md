@@ -532,7 +532,7 @@ subscribable resource.
 EventsGraph can also be an MCP server, so that an agent drives a viewer's scene: it loads a context, focuses a node
 and filters by kind. It is off unless `EVENTSGRAPH_CONTROL_PORT` is set, and then listens on `127.0.0.1` only, at
 `http://127.0.0.1:<port>/mcp` (streamable HTTP). With `EVENTSGRAPH_CONTROL_TOKEN` set, every request needs
-`Authorization: Bearer <token>`. Requests that carry an `Origin` header, as a browser page's do, are refused.
+`Authorization: Bearer <token>`. Requests that carry an `Origin` header, as a browser page's do, are refused. It keeps at most 16 MCP sessions; a session idle for 10 minutes is closed, and when all 16 are taken the least recently used one gives way if it has been idle for 30 seconds.
 
 An agent acts only on sessions whose viewer opened EventsGraph with `?agent` in the URL; the page then shows
 "Agent control on". When one such session exists, tools act on it; with several, they need its `session` id.
