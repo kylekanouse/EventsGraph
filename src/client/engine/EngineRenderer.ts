@@ -1,0 +1,411 @@
+import { AudioListener, Group, Object3D, Ray, Scene, Vector3, WebGLRenderer } from 'three'
+import {
+  ChangeSet, DeltaResult, Id, NodeHandle, NodeState, PickResult, PickTarget, SceneActivity, SceneDelta, SceneEvent,
+  SceneEvents, SceneRenderer, SceneSnapshot, SceneStats, Unsubscribe, linkKey,
+} from './scene/SceneRenderer'
+import SceneStore, { Applied, NODE_LIVE, Slot, SlotChanges, stateCode } from './scene/SceneStore'
+import LayoutClient, { createInlineLayoutPort } from './layout/LayoutClient'
+import { DEFAULT_LAYOUT_PARAMS, LayoutParams, LayoutPort, TopologyChange } from './layout/layoutProtocol'
+import { placeNodes } from './layout/placement'
+import NodeLayer, { ACTIVE_SCALE } from './render/NodeLayer'
+import LinkLayer from './render/LinkLayer'
+import { createDefaultEncoder } from './render/defaultEncoding'
+import HoverPresenter from './host/HoverPresenter'
+
+// A change re-energises the layout this much instead of restarting it, so existing nodes barely move.
+const NUDGE_ALPHA: number = 0.3,
+      LINK_PICK_RADIUS: number = 1.5,
+      INITIAL_CAPACITY: number = 256,
+      STATE_HIDDEN: number = stateCode('hidden'),
+      STATE_ACTIVE: number = stateCode('active')
+
+export interface EngineRendererOptions {
+  element: HTMLElement
+  getScene: () => Scene | undefined
+  getRenderer?: () => WebGLRenderer | undefined
+  getAudioListener?: () => AudioListener | undefined
+  createLayoutPort?: () => LayoutPort
+  layoutParams?: LayoutParams
+  random?: () => number
+}
+
+class EngineNodeHandle implements NodeHandle {
+
+  constructor(readonly id: Id, private _engine: EngineRenderer) {}
+
+  private get _record() { return this._engine.store.node(this.id) }
+
+  get kind(): string | undefined { return this._record?.kind }
+
+  get label(): string | undefined { return this._record?.label }
+
+  get desc(): string | undefined { return this._record?.desc }
+
+  get url(): string | undefined { return this._record?.url }
+
+  get icon(): string | undefined { return this._record?.icon }
+
+  get val(): number | undefined { return this._record?.val }
+
+  position(out: Vector3 = new Vector3()): Vector3 | null {
+    const slot = this._engine.store.slotOf(this.id)
+    return (slot === undefined) ? null : this._engine.slotPosition(slot, out)
+  }
+
+  radius(): number {
+    const slot = this._engine.store.slotOf(this.id)
+    return (slot === undefined) ? 0 : this._engine.store.nodeSize[slot]
+  }
+}
+
+/**
+ * EngineRenderer
+ *
+ * @description SceneRenderer adapter #2: slot store, layout in a worker, instanced node and link layers
+ */
+
+export default class EngineRenderer implements SceneRenderer {
+
+  readonly root                 : Group                               = new Group()
+
+  readonly store                : SceneStore
+
+  private _options              : EngineRendererOptions
+
+  private _layout               : LayoutClient
+
+  private _nodeLayer            : NodeLayer                           = new NodeLayer()
+
+  private _linkLayer            : LinkLayer
+
+  private _hoverPresenter       : HoverPresenter
+
+  private _handles              : Map<Id, EngineNodeHandle>           = new Map()
+
+  private _listeners            : { [K in keyof SceneEvents]?: Set<(e: SceneEvents[K]) => void> } = {}
+
+  private _hover                : PickTarget | null                   = null
+
+  private _colorsDirty          : boolean                             = true
+
+  private _positionsDirty       : boolean                             = true
+
+  private _activitiesRejected   : number                              = 0
+
+  private _random               : () => number
+
+  private _scratch              : Vector3                             = new Vector3()
+
+  constructor(options: EngineRendererOptions) {
+
+    this._options         = options
+    this._random          = options.random || Math.random
+    this.store            = new SceneStore(createDefaultEncoder(), INITIAL_CAPACITY)
+    this._linkLayer       = new LinkLayer(this.root)
+    this._hoverPresenter  = new HoverPresenter(options.element, (): Object3D => this.root)
+    this._layout          = new LayoutClient(
+                              (options.createLayoutPort || createInlineLayoutPort)(),
+                              INITIAL_CAPACITY,
+                              options.layoutParams || DEFAULT_LAYOUT_PARAMS,
+                              { onSettled: (): void => { this._emit('settled', { version: this.store.version }) } },
+                            )
+
+    this.root.name = 'eg-scene-engine'
+    this.root.add(this._nodeLayer.group)
+  }
+
+  get size(): number { return this.store.size }
+
+  /**
+   * ########################################################## PRIVATE
+   */
+
+  private _emit<K extends keyof SceneEvents>(event: K, payload: SceneEvents[K]): void {
+    this._listeners[event]?.forEach((cb) => cb(payload))
+  }
+
+  private _event(changes: ChangeSet): SceneEvent {
+    return { version: this.store.version, nodes: this.store.size, links: this.store.linkCount, changes }
+  }
+
+  private _afterApply({ changes, slots }: Applied, alpha: number): void {
+
+    const store = this.store,
+          layout = this._layout
+
+    layout.ensureCapacity(store.nodeCapacity)
+
+    const added = new Set<Slot>(slots.addedNodes),
+          placements = placeNodes({
+            slots: slots.addedNodes,
+            positions: layout.positions,
+            isPlaced: (slot: Slot): boolean => store.isLive(slot) && !added.has(slot),
+            neighbours: (slot: Slot) => store.neighbourSlots(slot),
+            random: this._random,
+          })
+
+    const change: TopologyChange = {
+      removeLinks: slots.removedLinks,
+      removeNodes: slots.removedNodes,
+      addNodes: slots.addedNodes.map((slot: Slot, i: number) => {
+        const [x, y, z] = placements[i]
+        layout.place(slot, x, y, z)
+        return { slot, x, y, z }
+      }),
+      addLinks: slots.addedLinks.map((slot: Slot) => ({ slot, source: store.linkSource[slot], target: store.linkTarget[slot] })),
+      alpha,
+    }
+
+    layout.sendTopology(change)
+
+    changes.removedNodes.forEach((id: Id): void => { this._handles.delete(id) })
+
+    if (this._hover && !this._targetExists(this._hover)) { this.setHover(null) }
+
+    this._colorsDirty = true
+    this._positionsDirty = true
+  }
+
+  private _targetExists(target: PickTarget): boolean {
+    return (target.kind === 'node') ? this.store.slotOf(target.id) !== undefined : this.store.linkSlotOf(target.id) !== undefined
+  }
+
+  private _ensureAttached(): void {
+    if (this.root.parent) { return }
+    try { this._options.getScene()?.add(this.root) } catch { /* the A-Frame scene is not created yet */ }
+  }
+
+  private _hoverSlot(): Slot | undefined {
+    return (this._hover?.kind === 'node') ? this.store.slotOf(this._hover.id) : undefined
+  }
+
+  private _placeLinkLabel(): void {
+
+    if (this._hover?.kind !== 'link') { return }
+
+    const link = this.store.link(this._hover.id)
+    if (!link) { return }
+
+    const p = this._layout.positions, s = link.sourceSlot * 3, t = link.targetSlot * 3
+    this._hoverPresenter.linkLabel(link.label, (p[s] + p[t]) / 2, (p[s + 1] + p[t + 1]) / 2, (p[s + 2] + p[t + 2]) / 2)
+  }
+
+  private _rejectActivity(activity: SceneActivity, reason: string): void {
+    this._activitiesRejected++
+    this._emit('activityRejected', { activityId: activity.id, reason })
+  }
+
+  /**
+   * ########################################################## PUBLIC
+   */
+
+  slotPosition(slot: Slot, out: Vector3 = new Vector3()): Vector3 {
+    const p = this._layout.positions
+    return out.set(p[slot * 3], p[slot * 3 + 1], p[slot * 3 + 2])
+  }
+
+  applySnapshot(snapshot: SceneSnapshot): void {
+    const wasEmpty = this.store.size === 0,
+          applied: Applied = this.store.applySnapshot(snapshot)
+    this._afterApply(applied, (wasEmpty || applied.slots.addedNodes.length > this.store.size / 2) ? 1 : NUDGE_ALPHA)
+    this._emit('loaded', this._event(applied.changes))
+  }
+
+  applyDelta(delta: SceneDelta): DeltaResult {
+
+    const result = this.store.applyDelta(delta)
+    if (!result.ok) { return { ok: false, reason: result.reason } }
+
+    this._afterApply({ changes: result.changes, slots: result.slots as SlotChanges }, NUDGE_ALPHA)
+    this._emit('changed', this._event(result.changes))
+
+    return { ok: true, changes: result.changes }
+  }
+
+  emitActivity(activity: SceneActivity): void {
+
+    if (activity.source === undefined || activity.target === undefined) {
+      if (activity.node === undefined) { this._rejectActivity(activity, 'activity names no link'); return }
+      if (this.store.slotOf(activity.node) === undefined) { this._rejectActivity(activity, `unknown node ${activity.node}`) }
+      return
+    }
+
+    if (this.store.linkSlotOf(linkKey(activity.source, activity.target)) === undefined) {
+      this._rejectActivity(activity, `unknown link ${activity.source}→${activity.target}`)
+    }
+  }
+
+  clear(): void {
+    const applied = this.store.clear()
+    this._handles.clear()
+    this._afterApply(applied, 0)
+    this._emit('loaded', this._event(applied.changes))
+  }
+
+  node(id: Id): NodeHandle | undefined {
+
+    if (this.store.slotOf(id) === undefined) { return undefined }
+
+    let handle = this._handles.get(id)
+    if (!handle) {
+      handle = new EngineNodeHandle(id, this)
+      this._handles.set(id, handle)
+    }
+
+    return handle
+  }
+
+  *nodes(filter?: { kinds?: ReadonlySet<string> }): Iterable<NodeHandle> {
+    for (const id of [...this.store.ids()]) {
+      if (filter?.kinds) {
+        const kind = this.store.node(id)?.kind
+        if (!kind || !filter.kinds.has(kind)) { continue }
+      }
+      const handle = this.node(id)
+      if (handle) { yield handle }
+    }
+  }
+
+  neighbours(id: Id): Iterable<Id> { return [...this.store.neighbours(id)] }
+
+  // A node's quad always faces the camera, so to the pointer it is a sphere of the node's radius.
+  pick(ray: Ray): PickResult {
+
+    const store = this.store,
+          p = this._layout.positions,
+          o = ray.origin,
+          d = ray.direction
+
+    let bestSlot = -1, bestT = Infinity
+
+    for (let slot = 0; slot < store.nodeHighWater; slot++) {
+
+      if (!(store.nodeFlags[slot] & NODE_LIVE) || store.nodeState[slot] === STATE_HIDDEN) { continue }
+
+      const r = store.nodeSize[slot] * (store.nodeState[slot] === STATE_ACTIVE ? ACTIVE_SCALE : 1),
+            ox = p[slot * 3] - o.x, oy = p[slot * 3 + 1] - o.y, oz = p[slot * 3 + 2] - o.z,
+            tca = ox * d.x + oy * d.y + oz * d.z,
+            d2 = ox * ox + oy * oy + oz * oz - tca * tca
+
+      if (d2 > r * r) { continue }
+
+      const thc = Math.sqrt(r * r - d2)
+      let t = tca - thc
+      if (t < 0) { t = tca + thc }
+      if (t < 0 || t >= bestT) { continue }
+
+      bestT = t
+      bestSlot = slot
+    }
+
+    if (bestSlot >= 0) {
+      const node = store.nodeAt(bestSlot)
+      if (node) { return { kind: 'node', id: node.id, distance: bestT } }
+    }
+
+    const start = this._scratch, end = new Vector3(), onRay = new Vector3()
+    let best: PickResult = null
+
+    for (const slot of store.linkSlots()) {
+      const s = store.linkSource[slot] * 3, t = store.linkTarget[slot] * 3
+      start.set(p[s], p[s + 1], p[s + 2])
+      end.set(p[t], p[t + 1], p[t + 2])
+      if (ray.distanceSqToSegment(start, end, onRay) > LINK_PICK_RADIUS * LINK_PICK_RADIUS) { continue }
+      const distance = onRay.distanceTo(o)
+      if (!best || distance < best.distance) {
+        const link = store.linkAt(slot)
+        if (link) { best = { kind: 'link', id: link.key, distance } }
+      }
+    }
+
+    return best
+  }
+
+  setNodeState(id: Id, state: NodeState): void {
+    if (this.store.setState(id, state) !== undefined) {
+      this._colorsDirty = true
+      this._positionsDirty = true
+    }
+  }
+
+  setHover(target: PickTarget | null): void {
+
+    const valid = !!target && this._targetExists(target),
+          next = valid ? target : null
+
+    this._hover = next
+    this._colorsDirty = true
+
+    const node = (next?.kind === 'node') ? this.store.node(next.id) : undefined
+    this._hoverPresenter.tooltip(node?.label, node?.desc)
+
+    if (next?.kind === 'link') {
+      this._placeLinkLabel()
+    } else {
+      this._hoverPresenter.linkLabel(undefined)
+    }
+  }
+
+  pin(id: Id): void {
+    const slot = this.store.slotOf(id)
+    if (slot === undefined) { return }
+    const p = this._layout.positions
+    this._layout.pin(slot, p[slot * 3], p[slot * 3 + 1], p[slot * 3 + 2])
+  }
+
+  unpin(id: Id): void {
+    const slot = this.store.slotOf(id)
+    if (slot !== undefined) { this._layout.unpin(slot) }
+  }
+
+  on<K extends keyof SceneEvents>(event: K, cb: (e: SceneEvents[K]) => void): Unsubscribe {
+
+    let listeners = this._listeners[event] as Set<(e: SceneEvents[K]) => void> | undefined
+    if (!listeners) {
+      listeners = new Set()
+      ;(this._listeners as any)[event] = listeners
+    }
+
+    listeners.add(cb)
+
+    return (): void => { listeners?.delete(cb) }
+  }
+
+  tick(_timeMs: number, _deltaMs: number): void {
+
+    this._ensureAttached()
+
+    const moved = this._layout.sample(this.store.nodeHighWater)
+
+    if (!moved && !this._colorsDirty && !this._positionsDirty) { return }
+
+    const positions = this._layout.positions
+
+    this._nodeLayer.sync(this.store, positions, this._hoverSlot(), this._colorsDirty)
+    this._linkLayer.sync(this.store, positions, this._colorsDirty)
+
+    if (moved) { this._placeLinkLabel() }
+
+    this._colorsDirty = false
+    this._positionsDirty = false
+  }
+
+  stats(): SceneStats {
+    return {
+      nodes: this.store.size,
+      links: this.store.linkCount,
+      drawCalls: this._options.getRenderer?.()?.info.render.calls,
+      activitiesRejected: this._activitiesRejected,
+      layoutMsPerTick: this._layout.msPerTick,
+    }
+  }
+
+  dispose(): void {
+    this._listeners = {}
+    this._layout.dispose()
+    this._nodeLayer.dispose()
+    this._linkLayer.dispose()
+    this._hoverPresenter.dispose()
+    this.root.removeFromParent()
+  }
+}

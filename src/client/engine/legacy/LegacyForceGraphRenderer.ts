@@ -593,6 +593,18 @@ export default class LegacyForceGraphRenderer implements SceneRenderer {
     this._showLinkLabel(link)
   }
 
+  pin(id: Id): void {
+    const node = this._nodes.get(id) as (LibNode & { fx?: number, fy?: number, fz?: number }) | undefined
+    if (!node || node.x === undefined) { return }
+    node.fx = node.x; node.fy = node.y; node.fz = node.z
+  }
+
+  unpin(id: Id): void {
+    const node = this._nodes.get(id) as (LibNode & { fx?: number, fy?: number, fz?: number }) | undefined
+    if (!node) { return }
+    delete node.fx; delete node.fy; delete node.fz
+  }
+
   on<K extends keyof SceneEvents>(event: K, cb: (e: SceneEvents[K]) => void): Unsubscribe {
 
     let listeners = this._listeners[event] as Set<(e: SceneEvents[K]) => void> | undefined

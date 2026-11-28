@@ -23,6 +23,9 @@ import { LinearAssociation, activityFromV1, deltaFromV1, snapshotFromV1 } from '
 import LegacyForceGraphRenderer from '../engine/legacy/LegacyForceGraphRenderer'
 import LegacyEntityBridge from '../engine/legacy/LegacyEntityBridge'
 import AFramePointerSource from '../engine/host/AFramePointerSource'
+import AFrameSceneHost from '../engine/host/AFrameSceneHost'
+import EngineRenderer from '../engine/EngineRenderer'
+import { createLayoutWorker } from '../engine/layout/createLayoutWorker'
 
 // Sub-managers
 import AudioManager from './AudioManager'
@@ -35,6 +38,11 @@ import InteractionModeManager from './InteractionModeManager'
 /**
  * CONST
  */
+
+export type RendererKind = 'legacy' | 'engine'
+
+export const rendererFromQuery = (search: string): RendererKind =>
+  (new URLSearchParams(search).get('renderer') === 'engine') ? 'engine' : 'legacy'
 
 const initLoadSoundUrl              : string                        = __INIT_SOUND_LOAD_URL__,
       initLoadSoundVol              : number                        = 0.2,
@@ -53,11 +61,11 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
   private _renderer                   : SceneRenderer
 
+  private _host                       : AFrameSceneHost | undefined
+
   private _bridge                     : LegacyEntityBridge
 
   private _association                : LinearAssociation             = new LinearAssociation()
-
-  private _lastFrameTime              : number | undefined
 
   private _vrControlsUI               : VRControlsUI
 
@@ -79,7 +87,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
    * @param loadingText
    */
 
-  constructor(id: string, ele: HTMLElement, loadingText = "Loading") {
+  constructor(id: string, ele: HTMLElement, loadingText = "Loading", renderer: RendererKind = rendererFromQuery(window.location.search)) {
 
     this._id                  = id
 
@@ -88,7 +96,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     this._sceneManager        = new SceneManager()
     this._progressManager     = new StreamProgressManager(loadingText, () => this.scene)
 
-    this._renderer            = new LegacyForceGraphRenderer({
+    this._renderer            = (renderer === 'engine') ? this._createEngine(ele) : new LegacyForceGraphRenderer({
                                   element: ele,
                                   getScene: () => this.scene,
                                   getRenderer: () => this._sceneManager.renderer,
@@ -177,6 +185,23 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     return this._initScene()
                ._initCursor()
                ._initCommands()
+  }
+
+  private _createEngine(ele: HTMLElement): SceneRenderer {
+
+    this._host = new AFrameSceneHost(ele)
+
+    const engine = new EngineRenderer({
+      element: ele,
+      getScene: () => this.scene,
+      getRenderer: () => this._sceneManager.renderer,
+      getAudioListener: () => this._audioManager.listener,
+      createLayoutPort: createLayoutWorker,
+    })
+
+    this._host.attach(engine.root, (time: number, timeDelta: number): void => { engine.tick(time, timeDelta) })
+
+    return engine
   }
 
   /**
@@ -317,9 +342,6 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
     // Update Tweening functionality
     TWEEN.update(time)
-
-    this._renderer.tick(time, (this._lastFrameTime === undefined) ? 0 : time - this._lastFrameTime)
-    this._lastFrameTime = time
 
     this._interactionManager.update(time)
 
@@ -514,6 +536,8 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   onLayoutStopped(cb: () => void): EventsGraph { this._renderer.on('settled', () => cb()); return this }
 
   drawCalls(): number | undefined { return this._renderer.stats().drawCalls }
+
+  layoutMsPerTick(): number | undefined { return this._renderer.stats().layoutMsPerTick }
 
   /**
    * updateProgressText

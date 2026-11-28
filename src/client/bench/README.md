@@ -20,7 +20,7 @@ http://localhost:3000/?bench=scalefree&nodes=5000&rate=100&seconds=10&delta=100
 | `rate` | `100` | Activities per second in the activity phase; `0` skips the phase |
 | `seconds` | `10` | Length of the settled and activity phases |
 | `delta` | `100` | Nodes added in the delta phase; `0` skips the phase |
-| `renderer` | `legacy` | Label recorded in the result, for comparing renderers |
+| `renderer` | `legacy` | `legacy` (3d-force-graph-vr) or `engine` (the scene engine); selects the renderer and is recorded in the result |
 
 ## Phases
 
@@ -34,8 +34,9 @@ A phase that hits its cap is listed in `timedOut`.
 ## Result
 
 The result appears in an overlay with a **Download JSON** link, on `window.__EVENTSGRAPH_BENCH__`, and in the
-console. Per phase it reports `frames`, `fps`, `p50Ms`, `p95Ms`, `maxMs`, `drawCalls` and `heapMB`. `heapMB` is
-present only in Chromium-based browsers.
+console. Per phase it reports `frames`, `fps`, `p50Ms`, `p95Ms`, `maxMs`, `drawCalls`, `heapMB` and
+`layoutMsPerTick`. `heapMB` is present only in Chromium-based browsers; `layoutMsPerTick` only for the engine, whose
+layout runs in a worker and reports its own tick time.
 
 Frames are sampled from A-Frame's tick, which keeps running inside an immersive WebXR session. Software
 rendering (headless browsers, SwiftShader) gives frame times that say nothing about real hardware; draw calls

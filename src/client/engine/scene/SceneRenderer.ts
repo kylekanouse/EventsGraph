@@ -94,6 +94,9 @@ export interface SceneStats {
   links: number
   drawCalls?: number
   activitiesRejected: number
+  layoutMsPerTick?: number
+  activitiesInFlight?: number
+  activitiesDropped?: number
 }
 
 export interface SceneRenderer {
@@ -110,6 +113,9 @@ export interface SceneRenderer {
 
   setNodeState(id: Id, state: NodeState): void
   setHover(target: PickTarget | null): void
+  // A pinned node keeps its current position while the layout runs.
+  pin(id: Id): void
+  unpin(id: Id): void
 
   on<K extends keyof SceneEvents>(event: K, cb: (e: SceneEvents[K]) => void): Unsubscribe
 

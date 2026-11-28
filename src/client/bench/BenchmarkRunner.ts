@@ -9,6 +9,7 @@ export interface BenchTarget {
   sendEventFromData(data: IEventData): unknown
   onLayoutStopped(cb: () => void): unknown
   drawCalls(): number | undefined
+  layoutMsPerTick?(): number | undefined
 }
 
 export interface FrameSampler {
@@ -22,6 +23,7 @@ export type PhaseName = 'layout' | 'settled' | 'activity' | 'delta'
 export interface PhaseResult extends FrameSummary {
   drawCalls?: number
   heapMB?: number
+  layoutMsPerTick?: number
 }
 
 export interface BenchResult {
@@ -123,7 +125,13 @@ export const runBenchmark = async (
   }
 
   const endPhase = (name: PhaseName): void => {
-    result.phases[name] = { ...summarizeFrames(sampler.take()), drawCalls: target.drawCalls(), heapMB: heapMB() }
+    const msPerTick = target.layoutMsPerTick?.()
+    result.phases[name] = {
+      ...summarizeFrames(sampler.take()),
+      drawCalls: target.drawCalls(),
+      heapMB: heapMB(),
+      layoutMsPerTick: (msPerTick === undefined) ? undefined : Math.round(msPerTick * 100) / 100,
+    }
   }
 
   sampler.start()

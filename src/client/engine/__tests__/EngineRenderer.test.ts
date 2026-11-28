@@ -1,0 +1,169 @@
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { Mesh, Ray, Scene, Vector3 } from 'three'
+
+// jsdom has no 2D canvas for SpriteText or the icon atlas to draw on.
+vi.mock('three-spritetext', async () => {
+  const { Object3D } = await import('three')
+  class FakeSpriteText extends Object3D {
+    text: string
+    color: string = ''
+    textHeight: number = 0
+    constructor(text: string) { super(); this.text = text }
+  }
+  return { default: FakeSpriteText }
+})
+
+HTMLCanvasElement.prototype.getContext = (() => null) as any
+import EngineRenderer from '../EngineRenderer'
+import { describeSceneRendererContract } from '../scene/__tests__/sceneRendererContract'
+import { DEFAULT_LAYOUT_PARAMS } from '../layout/layoutProtocol'
+import { linkKey, SceneRenderer } from '../scene/SceneRenderer'
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+const createElement = (): HTMLElement => {
+  const element = document.createElement('div')
+  const camera = document.createElement('a-entity')
+  camera.setAttribute('camera', '')
+  camera.appendChild(document.createElement('a-text'))
+  camera.appendChild(document.createElement('a-text'))
+  element.appendChild(camera)
+  return element
+}
+
+const fastParams = { ...DEFAULT_LAYOUT_PARAMS, ticksPerSecond: 1000, framesPerSecond: 1000, cooldownTicks: 400 }
+
+const create = (scene: Scene = new Scene()): EngineRenderer => new EngineRenderer({
+  element: createElement(),
+  getScene: () => scene,
+  layoutParams: fastParams,
+  random: () => 0.5,
+})
+
+const settle = async (renderer: SceneRenderer): Promise<void> => {
+  await wait(5)
+  renderer.tick(0, 16)
+}
+
+describeSceneRendererContract('EngineRenderer', { create, settle })
+
+describe('EngineRenderer', () => {
+
+  let renderer: EngineRenderer
+  let scene: Scene
+
+  beforeEach(() => {
+    scene = new Scene()
+    renderer = create(scene)
+  })
+
+  afterEach(() => { renderer.dispose() })
+
+  const load = (): void => renderer.applySnapshot({
+    nodes: [{ id: 'a', label: 'A', desc: 'about a' }, { id: 'b', label: 'B' }, { id: 'c', icon: 'https://example.com/c.png' }],
+    links: [{ source: 'a', target: 'b', label: 'a to b' }, { source: 'b', target: 'c' }],
+  })
+
+  it('draws every node and link in a fixed number of draws', async () => {
+    load()
+    await settle(renderer)
+
+    const meshes = scene.getObjectsByProperty('isInstancedMesh', true)
+    const lines = scene.getObjectsByProperty('isLineSegments', true)
+    expect(meshes.length).toBeLessThanOrEqual(2)
+    expect(lines).toHaveLength(1)
+
+    const many = Array.from({ length: 500 }, (_, i) => ({ id: 'n' + i }))
+    renderer.applySnapshot({ nodes: many, links: many.slice(1).map((n, i) => ({ source: n.id, target: 'n' + i })) })
+    await settle(renderer)
+
+    expect(scene.getObjectsByProperty('isInstancedMesh', true).length).toBeLessThanOrEqual(2)
+    expect(scene.getObjectsByProperty('isLineSegments', true)).toHaveLength(1)
+  })
+
+  it('places a new node near its existing neighbour, not at the origin', async () => {
+    renderer.applySnapshot({ nodes: [{ id: 'a' }], links: [] })
+    await settle(renderer)
+    renderer.pin('a')
+
+    const a = renderer.node('a')!.position()!.clone()
+    renderer.applyDelta({ upsertNodes: [{ id: 'b' }], upsertLinks: [{ source: 'b', target: 'a' }] })
+
+    const b = renderer.node('b')!.position()!
+    expect(b.distanceTo(a)).toBeLessThan(15)
+  })
+
+  it('keeps a pinned node in place while the layout runs', async () => {
+    load()
+    await settle(renderer)
+    renderer.pin('a')
+    const before = renderer.node('a')!.position()!.clone()
+
+    renderer.applyDelta({ upsertNodes: [{ id: 'd' }, { id: 'e' }], upsertLinks: [{ source: 'd', target: 'a' }, { source: 'e', target: 'a' }] })
+    await wait(30)
+    renderer.tick(0, 16)
+
+    expect(renderer.node('a')!.position()!.distanceTo(before)).toBeLessThan(0.01)
+  })
+
+  it('raises settled once the layout stops', async () => {
+    let settled = 0
+    renderer.on('settled', () => { settled++ })
+    load()
+
+    for (let i = 0; i < 100 && !settled; i++) { await wait(10) }
+
+    expect(settled).toBe(1)
+  })
+
+  it('reuses freed slots', async () => {
+    load()
+    renderer.applyDelta({ removeNodes: ['a'] })
+    renderer.applyDelta({ upsertNodes: [{ id: 'z' }] })
+    expect(renderer.store.nodeHighWater).toBe(3)
+  })
+
+  it('shows hover as an instance tint, not by changing the shared material', async () => {
+    load()
+    await settle(renderer)
+
+    const spheres = scene.getObjectsByProperty('isInstancedMesh', true)[0] as Mesh
+    const material = spheres.material
+
+    renderer.setHover({ kind: 'node', id: 'a' })
+    renderer.setNodeState('b', 'active')
+    renderer.tick(0, 16)
+
+    expect(spheres.material).toBe(material)
+  })
+
+  it('fills the tooltip on node hover and shows the link label on link hover', async () => {
+    load()
+    await settle(renderer)
+
+    const element = (renderer as any)._options.element as HTMLElement
+    const [label, desc] = Array.from(element.querySelectorAll('a-text'))
+
+    renderer.setHover({ kind: 'node', id: 'a' })
+    expect(label.getAttribute('value')).toBe('A')
+    expect(desc.getAttribute('value')).toBe('about a')
+
+    renderer.setHover({ kind: 'link', id: linkKey('a', 'b') })
+    expect(label.getAttribute('value')).toBe('')
+    expect(scene.getObjectsByProperty('text', 'a to b')).toHaveLength(1)
+  })
+
+  it('picks the nearer of two nodes on one ray', async () => {
+    renderer.applySnapshot({ nodes: [{ id: 'near' }, { id: 'far' }], links: [] })
+    await settle(renderer)
+    renderer.pin('near'); renderer.pin('far')
+
+    const store = renderer.store, layout = (renderer as any)._layout
+    layout.place(store.slotOf('near'), 0, 0, 0)
+    layout.place(store.slotOf('far'), 0, 0, -100)
+
+    const hit = renderer.pick(new Ray(new Vector3(0, 0, 200), new Vector3(0, 0, -1)))
+    expect(hit?.id).toBe('near')
+  })
+})

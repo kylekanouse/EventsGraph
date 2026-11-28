@@ -1,0 +1,406 @@
+import {
+  ChangeSet, DeltaResult, Id, NodeState, SceneDelta, SceneLink, SceneNode, SceneSnapshot, emptyChangeSet, linkKey,
+} from './SceneRenderer'
+import { validateDelta } from './deltaRules'
+
+export type Slot = number
+
+export interface NodeEncoding {
+  size: number
+  color: [number, number, number]
+  icon?: string
+}
+
+export interface LinkEncoding {
+  color: [number, number, number]
+}
+
+export interface Encoder {
+  node(node: SceneNode): NodeEncoding
+  link(link: SceneLink): LinkEncoding
+}
+
+export interface StoredNode extends SceneNode {
+  slot: Slot
+}
+
+export interface StoredLink extends SceneLink {
+  key: Id
+  slot: Slot
+  sourceSlot: Slot
+  targetSlot: Slot
+}
+
+// Slot-level view of one apply, for consumers that work in slots (layout, layers). Removals come before additions,
+// so a slot freed and reused in the same apply is seen in that order.
+export interface SlotChanges {
+  removedLinks: Slot[]
+  removedNodes: Slot[]
+  addedNodes: Slot[]
+  updatedNodes: Slot[]
+  addedLinks: Slot[]
+  updatedLinks: Slot[]
+}
+
+export interface Applied {
+  changes: ChangeSet
+  slots: SlotChanges
+}
+
+export const NODE_LIVE: number = 1,
+             NODE_ICON: number = 2
+
+const emptySlotChanges = (): SlotChanges => ({
+  removedLinks: [], removedNodes: [], addedNodes: [], updatedNodes: [], addedLinks: [], updatedLinks: [],
+})
+
+const stateCodes: NodeState[] = ['default', 'active', 'dimmed', 'hidden']
+
+export const stateCode = (state: NodeState): number => stateCodes.indexOf(state)
+
+export const stateFromCode = (code: number): NodeState => stateCodes[code] || 'default'
+
+const grow = <T extends Float32Array | Uint32Array | Uint8Array>(array: T, length: number): T => {
+  const next = new (array.constructor as new (n: number) => T)(length)
+  next.set(array)
+  return next
+}
+
+/**
+ * SceneStore
+ *
+ * @description Id-keyed model of what is drawn, in slots backed by typed arrays
+ */
+
+export default class SceneStore {
+
+  version             : number                          = 0
+
+  nodeCapacity        : number
+
+  linkCapacity        : number
+
+  nodeHighWater       : number                          = 0
+
+  linkHighWater       : number                          = 0
+
+  nodeSize            : Float32Array
+
+  nodeColor           : Float32Array
+
+  nodeState           : Uint8Array
+
+  nodeFlags           : Uint8Array
+
+  linkSource          : Uint32Array
+
+  linkTarget          : Uint32Array
+
+  linkColor           : Float32Array
+
+  linkLive            : Uint8Array
+
+  private _encoder    : Encoder
+
+  private _nodeIndex  : Map<Id, Slot>                   = new Map()
+
+  private _linkIndex  : Map<Id, Slot>                   = new Map()
+
+  private _nodeAt     : Array<StoredNode | undefined>   = []
+
+  private _linkAt     : Array<StoredLink | undefined>   = []
+
+  private _adjacency  : Map<Slot, Map<Slot, number>>    = new Map()
+
+  private _nodeLinks  : Map<Slot, Set<Slot>>            = new Map()
+
+  private _freeNodes  : Slot[]                          = []
+
+  private _freeLinks  : Slot[]                          = []
+
+  constructor(encoder: Encoder, initialCapacity: number = 64) {
+
+    this._encoder     = encoder
+    this.nodeCapacity = initialCapacity
+    this.linkCapacity = initialCapacity
+
+    this.nodeSize     = new Float32Array(initialCapacity)
+    this.nodeColor    = new Float32Array(initialCapacity * 3)
+    this.nodeState    = new Uint8Array(initialCapacity)
+    this.nodeFlags    = new Uint8Array(initialCapacity)
+    this.linkSource   = new Uint32Array(initialCapacity)
+    this.linkTarget   = new Uint32Array(initialCapacity)
+    this.linkColor    = new Float32Array(initialCapacity * 3)
+    this.linkLive     = new Uint8Array(initialCapacity)
+  }
+
+  get size(): number { return this._nodeIndex.size }
+
+  get linkCount(): number { return this._linkIndex.size }
+
+  /**
+   * ########################################################## PRIVATE
+   */
+
+  private _takeNodeSlot(): Slot {
+
+    const free = this._freeNodes.pop()
+    if (free !== undefined) { return free }
+
+    if (this.nodeHighWater === this.nodeCapacity) {
+      this.nodeCapacity *= 2
+      this.nodeSize   = grow(this.nodeSize, this.nodeCapacity)
+      this.nodeColor  = grow(this.nodeColor, this.nodeCapacity * 3)
+      this.nodeState  = grow(this.nodeState, this.nodeCapacity)
+      this.nodeFlags  = grow(this.nodeFlags, this.nodeCapacity)
+    }
+
+    return this.nodeHighWater++
+  }
+
+  private _takeLinkSlot(): Slot {
+
+    const free = this._freeLinks.pop()
+    if (free !== undefined) { return free }
+
+    if (this.linkHighWater === this.linkCapacity) {
+      this.linkCapacity *= 2
+      this.linkSource = grow(this.linkSource, this.linkCapacity)
+      this.linkTarget = grow(this.linkTarget, this.linkCapacity)
+      this.linkColor  = grow(this.linkColor, this.linkCapacity * 3)
+      this.linkLive   = grow(this.linkLive, this.linkCapacity)
+    }
+
+    return this.linkHighWater++
+  }
+
+  private _encodeNode(record: StoredNode): void {
+
+    const encoding = this._encoder.node(record),
+          slot = record.slot
+
+    this.nodeSize[slot] = encoding.size
+    this.nodeColor.set(encoding.color, slot * 3)
+    this.nodeFlags[slot] = NODE_LIVE | (encoding.icon ? NODE_ICON : 0)
+  }
+
+  private _upsertNode(node: SceneNode, applied: Applied): void {
+
+    const existing = this._nodeIndex.get(node.id)
+
+    if (existing !== undefined) {
+      const record = this._nodeAt[existing] as StoredNode
+      Object.assign(record, node, { slot: existing })
+      this._encodeNode(record)
+      if (!applied.changes.addedNodes.includes(node.id)) {
+        applied.changes.updatedNodes.push(node.id)
+        applied.slots.updatedNodes.push(existing)
+      }
+      return
+    }
+
+    const slot = this._takeNodeSlot(),
+          record: StoredNode = { ...node, slot }
+
+    this._nodeIndex.set(node.id, slot)
+    this._nodeAt[slot] = record
+    this.nodeState[slot] = 0
+    this._encodeNode(record)
+
+    applied.changes.addedNodes.push(node.id)
+    applied.slots.addedNodes.push(slot)
+  }
+
+  private _adjust(a: Slot, b: Slot, by: number): void {
+
+    for (const [from, to] of [[a, b], [b, a]]) {
+      let counts = this._adjacency.get(from)
+      if (!counts) { counts = new Map(); this._adjacency.set(from, counts) }
+      const next = (counts.get(to) || 0) + by
+      if (next > 0) { counts.set(to, next) } else { counts.delete(to) }
+      if (!counts.size) { this._adjacency.delete(from) }
+      if (a === b) { break }
+    }
+  }
+
+  private _upsertLink(link: SceneLink, applied: Applied): void {
+
+    const key = linkKey(link.source, link.target),
+          existing = this._linkIndex.get(key)
+
+    if (existing !== undefined) {
+      const record = this._linkAt[existing] as StoredLink
+      record.label = link.label
+      record.kind = link.kind
+      record.val = link.val
+      this.linkColor.set(this._encoder.link(record).color, existing * 3)
+      if (!applied.changes.addedLinks.includes(key)) {
+        applied.changes.updatedLinks.push(key)
+        applied.slots.updatedLinks.push(existing)
+      }
+      return
+    }
+
+    const sourceSlot = this._nodeIndex.get(link.source) as Slot,
+          targetSlot = this._nodeIndex.get(link.target) as Slot,
+          slot = this._takeLinkSlot(),
+          record: StoredLink = { ...link, key, slot, sourceSlot, targetSlot }
+
+    this._linkIndex.set(key, slot)
+    this._linkAt[slot] = record
+    this.linkSource[slot] = sourceSlot
+    this.linkTarget[slot] = targetSlot
+    this.linkLive[slot] = 1
+    this.linkColor.set(this._encoder.link(record).color, slot * 3)
+
+    this._adjust(sourceSlot, targetSlot, 1)
+    this._linksOf(sourceSlot).add(slot)
+    this._linksOf(targetSlot).add(slot)
+
+    applied.changes.addedLinks.push(key)
+    applied.slots.addedLinks.push(slot)
+  }
+
+  private _linksOf(slot: Slot): Set<Slot> {
+    let links = this._nodeLinks.get(slot)
+    if (!links) { links = new Set(); this._nodeLinks.set(slot, links) }
+    return links
+  }
+
+  private _removeLink(key: Id, applied: Applied): void {
+
+    const slot = this._linkIndex.get(key)
+    if (slot === undefined) { return }
+
+    const record = this._linkAt[slot] as StoredLink
+
+    this._linkIndex.delete(key)
+    this._linkAt[slot] = undefined
+    this.linkLive[slot] = 0
+    this._freeLinks.push(slot)
+
+    this._adjust(record.sourceSlot, record.targetSlot, -1)
+    this._nodeLinks.get(record.sourceSlot)?.delete(slot)
+    this._nodeLinks.get(record.targetSlot)?.delete(slot)
+
+    applied.changes.removedLinks.push(key)
+    applied.slots.removedLinks.push(slot)
+  }
+
+  private _removeNode(id: Id, applied: Applied): void {
+
+    const slot = this._nodeIndex.get(id)
+    if (slot === undefined) { return }
+
+    ;[...(this._nodeLinks.get(slot) || [])].forEach((linkSlot: Slot): void => {
+      const link = this._linkAt[linkSlot]
+      if (link) { this._removeLink(link.key, applied) }
+    })
+
+    this._nodeLinks.delete(slot)
+    this._adjacency.delete(slot)
+    this._nodeIndex.delete(id)
+    this._nodeAt[slot] = undefined
+    this.nodeFlags[slot] = 0
+    this.nodeState[slot] = 0
+    this._freeNodes.push(slot)
+
+    applied.changes.removedNodes.push(id)
+    applied.slots.removedNodes.push(slot)
+  }
+
+  private _applied(): Applied { return { changes: emptyChangeSet(), slots: emptySlotChanges() } }
+
+  /**
+   * ########################################################## PUBLIC
+   */
+
+  applySnapshot(snapshot: SceneSnapshot): Applied {
+
+    const applied = this._applied(),
+          ids = new Set<Id>(snapshot.nodes.map((node: SceneNode) => node.id)),
+          keys = new Set<Id>()
+
+    snapshot.links.forEach((link: SceneLink): void => {
+      if (ids.has(link.source) && ids.has(link.target)) { keys.add(linkKey(link.source, link.target)) }
+    })
+
+    ;[...this._linkIndex.keys()].forEach((key: Id): void => { if (!keys.has(key)) { this._removeLink(key, applied) } })
+    ;[...this._nodeIndex.keys()].forEach((id: Id): void => { if (!ids.has(id)) { this._removeNode(id, applied) } })
+
+    snapshot.nodes.forEach((node: SceneNode): void => { this._upsertNode(node, applied) })
+
+    snapshot.links.forEach((link: SceneLink): void => {
+      if (keys.has(linkKey(link.source, link.target))) { this._upsertLink(link, applied) }
+    })
+
+    this.version++
+
+    return applied
+  }
+
+  // Validates the whole delta before changing anything, so a rejected delta leaves the store untouched.
+  applyDelta(delta: SceneDelta): DeltaResult & { slots?: SlotChanges } {
+
+    const reason = validateDelta(delta, (id: Id): boolean => this._nodeIndex.has(id))
+    if (reason) { return { ok: false, reason } }
+
+    const applied = this._applied()
+
+    ;(delta.removeLinks || []).forEach(({ source, target }): void => { this._removeLink(linkKey(source, target), applied) })
+    ;(delta.removeNodes || []).forEach((id: Id): void => { this._removeNode(id, applied) })
+    ;(delta.upsertNodes || []).forEach((node: SceneNode): void => { this._upsertNode(node, applied) })
+    ;(delta.upsertLinks || []).forEach((link: SceneLink): void => { this._upsertLink(link, applied) })
+
+    this.version++
+
+    return { ok: true, changes: applied.changes, slots: applied.slots }
+  }
+
+  clear(): Applied {
+    return this.applySnapshot({ nodes: [], links: [] })
+  }
+
+  slotOf(id: Id): Slot | undefined { return this._nodeIndex.get(id) }
+
+  linkSlotOf(key: Id): Slot | undefined { return this._linkIndex.get(key) }
+
+  nodeAt(slot: Slot): StoredNode | undefined { return this._nodeAt[slot] }
+
+  linkAt(slot: Slot): StoredLink | undefined { return this._linkAt[slot] }
+
+  node(id: Id): StoredNode | undefined {
+    const slot = this._nodeIndex.get(id)
+    return (slot === undefined) ? undefined : this._nodeAt[slot]
+  }
+
+  link(key: Id): StoredLink | undefined {
+    const slot = this._linkIndex.get(key)
+    return (slot === undefined) ? undefined : this._linkAt[slot]
+  }
+
+  ids(): IterableIterator<Id> { return this._nodeIndex.keys() }
+
+  *linkSlots(): Iterable<Slot> { yield* this._linkIndex.values() }
+
+  neighbourSlots(slot: Slot): Iterable<Slot> { return this._adjacency.get(slot)?.keys() || [] }
+
+  *neighbours(id: Id): Iterable<Id> {
+    const slot = this._nodeIndex.get(id)
+    if (slot === undefined) { return }
+    for (const other of this.neighbourSlots(slot)) {
+      const node = this._nodeAt[other]
+      if (node) { yield node.id }
+    }
+  }
+
+  setState(id: Id, state: NodeState): Slot | undefined {
+    const slot = this._nodeIndex.get(id)
+    if (slot !== undefined) { this.nodeState[slot] = stateCode(state) }
+    return slot
+  }
+
+  state(slot: Slot): NodeState { return stateFromCode(this.nodeState[slot]) }
+
+  isLive(slot: Slot): boolean { return (this.nodeFlags[slot] & NODE_LIVE) !== 0 }
+}
