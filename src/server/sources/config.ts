@@ -1,30 +1,87 @@
 import fs from 'fs'
+import { search } from 'jmespath'
 import { z } from 'zod'
+import { EncodingProfileSchema } from '../../contract'
 import { logger } from '../lib/logger'
 
 const Keys = z.array(z.string().min(1).max(100)).max(100)
 
+const SourceId = z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9._-]*$/, 'lowercase letters, digits, dot, dash or underscore')
+
+const EnvName = z.string().regex(/^[A-Z_][A-Z0-9_]*$/)
+
+const FieldPolicy = z.object({ node: Keys.optional(), link: Keys.optional(), activity: Keys.optional() }).strict().default({})
+
 // Events Graph calls only the base URLs listed here, never one a browser supplies.
 export const RemoteSourceConfigSchema = z.object({
-  id: z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9._-]*$/, 'lowercase letters, digits, dot, dash or underscore'),
+  id: SourceId,
   adapter: z.literal('http-sse'),
   baseUrl: z.string().url().refine((url) => /^https?:\/\//.test(url), 'http or https'),
   label: z.string().max(200).optional(),
-  authTokenEnv: z.string().regex(/^[A-Z_][A-Z0-9_]*$/).optional(),
+  authTokenEnv: EnvName.optional(),
   timeoutMs: z.number().int().positive().max(120000).default(10000),
   idleTimeoutMs: z.number().int().positive().max(600000).default(45000),
   maxMessageBytes: z.number().int().positive().max(16 * 1024 * 1024).default(1024 * 1024),
   maxMessagesPerSecond: z.number().positive().max(10000).default(200),
   maxReconnects: z.number().int().nonnegative().max(100).default(5),
   // attrs keys that may reach the browser; every other attrs key is dropped. None by default.
-  fieldPolicy: z.object({ node: Keys.optional(), link: Keys.optional(), activity: Keys.optional() }).strict().default({}),
+  fieldPolicy: FieldPolicy,
+}).strict()
+
+const JmesPath = z.string().min(1).max(2000).refine((expression) => {
+  try { search({}, expression); return true } catch { return false }
+}, 'not a valid JMESPath expression')
+
+const McpContextSchema = z.object({
+  id: z.string().min(1).max(100),
+  label: z.string().max(200).optional(),
+  tool: z.string().min(1).max(200).optional(),
+  resource: z.string().min(1).max(2000).optional(),
+  // Without a mapping, the tool or resource must answer with a contract v2 snapshot or a { nodes, links } graph.
+  mapping: z.object({ nodes: JmesPath, links: JmesPath.optional() }).strict().optional(),
+  subscribe: z.boolean().default(false),
+  encoding: EncodingProfileSchema.optional(),
+}).strict()
+  .refine((c) => (c.tool === undefined) !== (c.resource === undefined), 'a context names either a tool or a resource')
+  .refine((c) => !c.subscribe || c.resource !== undefined, 'only a resource can be subscribed to')
+
+const McpTransportSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('stdio'),
+    command: z.string().min(1).max(1000),
+    args: z.array(z.string().max(1000)).max(100).default([]),
+    cwd: z.string().max(1000).optional(),
+    // Names of this server's environment variables to pass on; the process gets nothing else but a minimal default set.
+    passEnv: z.array(EnvName).max(50).default([]),
+  }).strict(),
+  z.object({
+    type: z.literal('http'),
+    url: z.string().url().refine((url) => /^https?:\/\//.test(url), 'http or https'),
+    authTokenEnv: EnvName.optional(),
+  }).strict(),
+])
+
+// The command or URL comes from this file only, never from a browser.
+export const McpSourceConfigSchema = z.object({
+  id: SourceId,
+  adapter: z.literal('mcp'),
+  label: z.string().max(200).optional(),
+  transport: McpTransportSchema,
+  contexts: z.array(McpContextSchema).min(1).max(100),
+  timeoutMs: z.number().int().positive().max(120000).default(10000),
+  maxMessageBytes: z.number().int().positive().max(16 * 1024 * 1024).default(1024 * 1024),
+  // A subscribed resource is re-read at most this often, however often it reports a change.
+  minReadIntervalMs: z.number().int().nonnegative().max(60000).default(250),
+  fieldPolicy: FieldPolicy,
 }).strict()
 
 export const SourcesConfigSchema = z.object({
-  oracles: z.array(RemoteSourceConfigSchema).max(100).default([]),
+  oracles: z.array(z.discriminatedUnion('adapter', [RemoteSourceConfigSchema, McpSourceConfigSchema])).max(100).default([]),
 }).strict()
 
 export type RemoteSourceConfig = z.infer<typeof RemoteSourceConfigSchema>
+export type McpSourceConfig = z.infer<typeof McpSourceConfigSchema>
+export type McpContextConfig = McpSourceConfig['contexts'][number]
 export type SourcesConfig = z.infer<typeof SourcesConfigSchema>
 
 export const DEFAULT_SOURCES_PATH: string = 'src/server/sources.json'

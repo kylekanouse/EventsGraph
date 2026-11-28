@@ -1,7 +1,4 @@
-import {
-  ActivityV2, CONTRACT_VERSION, LinkV2, Manifest, ManifestContext, ManifestSchema, Message, NodeV2, checkParams,
-  createV2Schemas,
-} from '../../contract'
+import { CONTRACT_VERSION, Manifest, ManifestContext, ManifestSchema, Message, checkParams, createV2Schemas } from '../../contract'
 import IEventsGraphCollection from '../domain/IEventsGraphCollection'
 import IEventsGraphCollectionContext from '../domain/IEventsGraphCollectionContext'
 import IEventsGraphCollectionContextRequest from '../domain/IEventsGraphCollectionContextRequest'
@@ -10,6 +7,7 @@ import IUpdateGraphDataCallback from '../domain/IUpdateGraphDataCallback'
 import { CloseFeed, FeedSend } from '../domain/IFeedContext'
 import { logger } from '../lib/logger'
 import { RemoteSourceConfig } from './config'
+import { applyFieldPolicy } from './fieldPolicy'
 import { SseParser } from './sse'
 
 // A source that keeps sending invalid messages is given up on rather than logged forever.
@@ -19,26 +17,12 @@ const MAX_RECONNECT_DELAY_MS: number = 10000
 
 const { Message: MessageSchema } = createV2Schemas()
 
-type Attrs = NodeV2['attrs']
-
 export interface RemoteDeps {
   fetch: typeof fetch
   env: Record<string, string | undefined>
 }
 
 const defaultDeps: RemoteDeps = { fetch: (input, init) => fetch(input, init), env: process.env }
-
-const pick = (attrs: Attrs, allowed: string[] | undefined): Attrs => {
-  if (!attrs || !allowed?.length) { return undefined }
-  const out = Object.fromEntries(Object.entries(attrs).filter(([key]) => allowed.includes(key)))
-  return Object.keys(out).length ? out : undefined
-}
-
-const withAttrs = <T extends { attrs?: Attrs }>(entity: T, allowed: string[] | undefined): T => {
-  const { attrs, ...rest } = entity
-  const kept = pick(attrs, allowed)
-  return (kept ? { ...rest, attrs: kept } : rest) as T
-}
 
 const readText = async (response: Response, maxBytes: number): Promise<string> => {
   const reader = response.body?.getReader()
@@ -113,32 +97,7 @@ export default class RemoteHttpSseOracle implements IEventsGraphCollection {
     return this._manifest?.contexts.find((context) => context.id === id)
   }
 
-  private _filter(message: Message): Message {
-    const policy = this.config.fieldPolicy
-    switch (message.type) {
-      case 'snapshot':
-        return {
-          ...message,
-          graph: {
-            nodes: message.graph.nodes.map((node) => withAttrs<NodeV2>(node, policy.node)),
-            links: message.graph.links.map((link) => withAttrs<LinkV2>(link, policy.link)),
-          },
-        }
-      case 'delta':
-        return {
-          ...message,
-          delta: {
-            ...message.delta,
-            upsertNodes: message.delta.upsertNodes?.map((node) => withAttrs<NodeV2>(node, policy.node)),
-            upsertLinks: message.delta.upsertLinks?.map((link) => withAttrs<LinkV2>(link, policy.link)),
-          },
-        }
-      case 'activity':
-        return { ...message, activity: withAttrs<ActivityV2>(message.activity, policy.activity) }
-      default:
-        return message
-    }
-  }
+  private _filter(message: Message): Message { return applyFieldPolicy(message, this.config.fieldPolicy) }
 
   private _errorMessage(code: string, text: string): Message {
     return { contractVersion: CONTRACT_VERSION, feed: this.config.id, seq: 0, type: 'error', code, message: text }

@@ -25,6 +25,7 @@
   "dependencies": {
     "@emotion/react": "^11.4.1",
     "@emotion/styled": "^11.3.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@mui/icons-material": "^5.18.0",
     "@mui/material": "^5.0.3",
     "@seregpie/three.text-sprite": "^3.2.0",
@@ -42,6 +43,7 @@
     "express-rate-limit": "^8.3.2",
     "helmet": "^8.1.0",
     "immutable": "*",
+    "jmespath": "0.16.0",
     "limiter": "^2.1.0",
     "mongoose": "^8.23.0",
     "pino": "^10.3.1",
@@ -62,6 +64,7 @@
     "@types/aframe": "^1.0.5",
     "@types/cors": "^2.8.19",
     "@types/express": "^4.17.8",
+    "@types/jmespath": "0.15.2",
     "@types/node": "^20.0.0",
     "@types/react": "^18.3.28",
     "@types/react-dom": "^18.3.7",

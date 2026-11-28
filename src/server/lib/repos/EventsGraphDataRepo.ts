@@ -9,7 +9,7 @@ import { isStreamable } from '../Utils'
 import IUpdateGraphDataCallback from '../../domain/IUpdateGraphDataCallback'
 import { CloseFeed, FeedSend } from '../../domain/IFeedContext'
 import { Manifest } from '../../../contract'
-import RemoteHttpSseOracle from '../../sources/RemoteHttpSseOracle'
+import RemoteOracle from '../../sources/RemoteOracle'
 import { logger } from '../logger'
 
 const ERROR_NO_COLLECTION_PREFIX: string = 'Unable to find collection'
@@ -37,6 +37,8 @@ class EventsGraphDataRepo implements IEventsGraphDataRepo {
    */
 
   private _repo: Map<string, IEventsGraphCollection>
+
+  private _remote: Map<string, RemoteOracle> = new Map()
 
   /**
    * Constructor
@@ -100,17 +102,18 @@ class EventsGraphDataRepo implements IEventsGraphDataRepo {
   }
 
   // An id already taken, by an in-process oracle or an earlier source, is refused.
-  public registerRemote(oracle: RemoteHttpSseOracle): boolean {
+  public registerRemote(oracle: RemoteOracle): boolean {
     if (this._repo.has(oracle.getID())) {
       logger.error({ oracle: oracle.getID() }, 'sources: id already taken, source ignored')
       return false
     }
     this._repo.set(oracle.getID(), oracle)
+    this._remote.set(oracle.getID(), oracle)
     return true
   }
 
-  public remoteOracles(): RemoteHttpSseOracle[] {
-    return [...this._repo.values()].filter((collection): collection is RemoteHttpSseOracle => collection instanceof RemoteHttpSseOracle)
+  public remoteOracles(): RemoteOracle[] {
+    return [...this._remote.values()]
   }
 
   // Retries sources that were unreachable, at most once per interval, so one started after Events Graph appears.

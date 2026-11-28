@@ -1,0 +1,252 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { spawn, ChildProcess } from 'child_process'
+import path from 'path'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { Message, MessageSchema } from '../../../contract'
+import GraphState from '../../session/GraphState'
+import McpOracle, { createMcpTransport } from '../McpOracle'
+import { McpSourceConfigSchema, SourcesConfigSchema } from '../config'
+import { diffGraphs, graphFromJson, paramsFromInputSchema } from '../mcpMapping'
+
+const EXAMPLE = path.resolve(__dirname, '../../../../examples/mcp-source/server.mjs')
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+const until = async (check: () => boolean, timeoutMs: number = 5000): Promise<void> => {
+  const end = Date.now() + timeoutMs
+  while (!check()) {
+    if (Date.now() > end) { throw new Error('timed out') }
+    await wait(25)
+  }
+}
+
+const CONTEXTS = [
+  { id: 'topology', tool: 'get_topology' },
+  { id: 'hosts', tool: 'list_hosts', mapping: { nodes: 'hosts[].{id: name, label: name, kind: role, attrs: {load: load}}', links: 'cables[].{source: from, target: to}' } },
+  { id: 'racks', resource: 'inventory://racks', subscribe: true, mapping: {
+    nodes: '[racks[].{id: id, label: label, kind: `rack`}, machines[].{id: name, kind: `machine`, attrs: {status: status}}][]',
+    links: 'machines[].{source: rack, target: name}',
+  } },
+  { id: 'missing', tool: 'no_such_tool' },
+]
+
+const stdioConfig = (extra: Record<string, unknown> = {}) => McpSourceConfigSchema.parse({
+  id: 'example-mcp', adapter: 'mcp', label: 'Example MCP source',
+  transport: { type: 'stdio', command: process.execPath, args: [EXAMPLE, '--tick', '150'] },
+  contexts: CONTEXTS, fieldPolicy: { node: ['status', 'load'] }, minReadIntervalMs: 0, ...extra,
+})
+
+// Watches the example's stderr, where it logs subscriptions.
+const watched = (stderr: string[]) => ({
+  env: {},
+  createTransport: (config: Parameters<typeof createMcpTransport>[0], env: Record<string, string | undefined>) => {
+    const transport = createMcpTransport(config, env)
+    ;(transport as StdioClientTransport).stderr?.on('data', (chunk: Buffer) => stderr.push(chunk.toString()))
+    return transport
+  },
+})
+
+describe('paramsFromInputSchema', () => {
+
+  it('keeps the subset a form can show and ignores other keywords', () => {
+    const result = paramsFromInputSchema({
+      type: 'object', $schema: 'http://json-schema.org/draft-07/schema#', additionalProperties: false,
+      properties: { services: { type: 'integer', minimum: 3, maximum: 40, default: 8, description: 'Number of services', format: 'x' } },
+    })
+    expect(result).toEqual({ ok: true, dropped: [], schema: { type: 'object', properties: { services: { type: 'integer', minimum: 3, maximum: 40, default: 8, description: 'Number of services' } } } })
+  })
+
+  it('leaves out an optional property it cannot express, and refuses a required one', () => {
+    const nested = { type: 'object', properties: { inner: { type: 'string' } } }
+    expect(paramsFromInputSchema({ type: 'object', properties: { a: { type: 'string' }, b: nested } }))
+      .toMatchObject({ ok: true, dropped: ['b'], schema: { properties: { a: { type: 'string' } } } })
+    expect(paramsFromInputSchema({ type: 'object', properties: { b: nested }, required: ['b'] }))
+      .toEqual({ ok: false, reason: 'required parameter b cannot be expressed as a form field' })
+    expect(paramsFromInputSchema({ type: 'array' }).ok).toBe(false)
+  })
+})
+
+describe('graphFromJson and diffGraphs', () => {
+
+  it('reads a snapshot, a bare graph, or a mapped answer without the nulls JMESPath leaves', () => {
+    expect(graphFromJson({ type: 'snapshot', graph: { nodes: [{ id: 'a' }], links: [] }, rootNodeId: 'a' })).toEqual({ nodes: [{ id: 'a' }], links: [], rootNodeId: 'a' })
+    expect(graphFromJson({ nodes: [{ id: 'a' }] })).toEqual({ nodes: [{ id: 'a' }], links: [] })
+    expect(graphFromJson({ items: [{ n: 'a' }] }, { nodes: 'items[].{id: n, label: missing}' })).toEqual({ nodes: [{ id: 'a' }], links: [] })
+    expect(() => graphFromJson({ items: 1 })).toThrow('no mapping')
+    expect(() => graphFromJson({ items: 1 }, { nodes: 'items' })).toThrow('did not give a list of nodes')
+  })
+
+  it('turns two graphs into the delta between them', () => {
+    const before = { nodes: [{ id: 'a' }, { id: 'b' }, { id: 'c', label: 'C' }], links: [{ source: 'a', target: 'b' }, { source: 'a', target: 'c' }] }
+    const after = { nodes: [{ id: 'a' }, { id: 'c', label: 'C2' }, { id: 'd' }], links: [{ source: 'a', target: 'c' }, { source: 'c', target: 'd' }] }
+    expect(diffGraphs(before, after)).toEqual({
+      removeNodes: ['b'],
+      upsertNodes: [{ id: 'c', label: 'C2' }, { id: 'd' }],
+      removeLinks: [{ source: 'a', target: 'b' }],
+      upsertLinks: [{ source: 'c', target: 'd' }],
+    })
+    expect(diffGraphs(after, after)).toEqual({})
+  })
+})
+
+describe('MCP source config', () => {
+
+  it('accepts both adapters in one file and refuses an invalid MCP context', () => {
+    expect(SourcesConfigSchema.safeParse({ oracles: [
+      { id: 'r', adapter: 'http-sse', baseUrl: 'http://127.0.0.1:8070' },
+      { id: 'm', adapter: 'mcp', transport: { type: 'stdio', command: 'node' }, contexts: [{ id: 'c', tool: 't' }] },
+    ] }).success).toBe(true)
+    const bad = (context: Record<string, unknown>) => McpSourceConfigSchema.safeParse({ id: 'm', adapter: 'mcp', transport: { type: 'stdio', command: 'node' }, contexts: [context] }).success
+    expect(bad({ id: 'c', tool: 't', resource: 'r://x' })).toBe(false)
+    expect(bad({ id: 'c', tool: 't', subscribe: true })).toBe(false)
+    expect(bad({ id: 'c', tool: 't', mapping: { nodes: 'items[' } })).toBe(false)
+  })
+})
+
+describe('McpOracle over stdio, against the example MCP server', () => {
+
+  let oracle: McpOracle
+  const stderr: string[] = []
+
+  beforeAll(async () => {
+    oracle = new McpOracle(stdioConfig(), watched(stderr))
+    expect(await oracle.refresh()).toBe(true)
+  })
+
+  afterAll(async () => { await oracle?.close() })
+
+  it('describes tools and resources as contexts, with params from the input schema, and leaves out a missing tool', () => {
+    const manifest = oracle.getManifest()
+    expect(manifest.oracle).toEqual({ id: 'example-mcp', label: 'Example MCP source' })
+    expect(manifest.contexts.map((c) => [c.id, c.label, c.streamable])).toEqual([
+      ['topology', 'Service topology', false], ['hosts', 'Hosts in a region', false], ['racks', 'inventory://racks', true],
+    ])
+    expect(manifest.contexts[0].params.properties.services).toMatchObject({ type: 'integer', minimum: 3, maximum: 40, default: 8 })
+    expect(manifest.contexts[1].params.required).toEqual(['region'])
+  })
+
+  it('turns a tool that answers in contract v2 into a snapshot and completion, with no mapping', async () => {
+    const messages: Message[] = []
+    await oracle.openFeed({ collection: 'example-mcp', context: 'topology', isStream: false, params: { services: 4 } }, (m) => messages.push(m))
+    expect(messages.map((m) => m.type)).toEqual(['snapshot', 'complete'])
+    const snapshot = messages[0]
+    expect(snapshot.type === 'snapshot' && snapshot.graph.nodes.length).toBe(6)
+  })
+
+  it('maps a tool\'s own JSON through the configured mapping, keeping only allowed attrs', async () => {
+    const messages: Message[] = []
+    await oracle.openFeed({ collection: 'example-mcp', context: 'hosts', isStream: false, params: { region: 'south' } }, (m) => messages.push(m))
+    const snapshot = messages[0]
+    expect(MessageSchema.safeParse(snapshot).success).toBe(true)
+    if (snapshot.type !== 'snapshot') { throw new Error('not a snapshot') }
+    expect(snapshot.graph.nodes[0]).toEqual({ id: 'south-host-1', label: 'south-host-1', kind: 'switch', attrs: { load: 17 } })
+    expect(snapshot.graph.links).toHaveLength(4)
+  })
+
+  it('refuses params outside the tool\'s schema before calling it', async () => {
+    await expect(oracle.openFeed({ collection: 'example-mcp', context: 'topology', isStream: false, params: { services: 99 } }, () => {}))
+      .rejects.toThrow('services is above 40')
+    await expect(oracle.openFeed({ collection: 'example-mcp', context: 'hosts', isStream: false, params: {} }, () => {}))
+      .rejects.toThrow('region is required')
+  })
+
+  it('turns a subscribed resource into a snapshot and then deltas the graph accepts, and unsubscribes on close', async () => {
+    const messages: Message[] = []
+    const close = await oracle.openFeed({ collection: 'example-mcp', context: 'racks', isStream: true, params: {} }, (m) => messages.push(m))
+    await until(() => messages.filter((m) => m.type === 'delta').length >= 4)
+    close()
+
+    const graph = new GraphState()
+    messages.forEach((m) => {
+      expect(MessageSchema.safeParse(m).success).toBe(true)
+      if (m.type === 'snapshot') { expect(graph.applySnapshot(m.graph)).toEqual({ ok: true }) }
+      if (m.type === 'delta') { expect(graph.applyDelta(m.delta)).toEqual({ ok: true }) }
+    })
+    expect(messages[0].type).toBe('snapshot')
+    expect(graph.nodeCount).toBeGreaterThanOrEqual(5)
+
+    await until(() => stderr.join('').includes('unsubscribed inventory://racks'))
+    const count = messages.length
+    await wait(500)
+    expect(messages.length).toBe(count)
+  })
+
+  it('shares one subscription between two feeds of the same resource', async () => {
+    const before = stderr.join('').split('subscribed inventory://racks').length
+    const a: Message[] = [], b: Message[] = []
+    const closeA = await oracle.openFeed({ collection: 'example-mcp', context: 'racks', isStream: true, params: {} }, (m) => a.push(m))
+    const closeB = await oracle.openFeed({ collection: 'example-mcp', context: 'racks', isStream: true, params: {} }, (m) => b.push(m))
+    await until(() => a.length >= 3 && b.length >= 3)
+    closeA()
+    const countB = b.length
+    await until(() => b.length > countB + 1)
+    closeB()
+    // One "subscribed" and one "unsubscribed" line: split gives two more parts.
+    await until(() => stderr.join('').split('subscribed inventory://racks').length === before + 2)
+  })
+})
+
+describe('McpOracle when the server is missing or goes away', () => {
+
+  it('reports a server that does not start instead of throwing', async () => {
+    const oracle = new McpOracle(stdioConfig({ id: 'broken', transport: { type: 'stdio', command: process.execPath, args: ['-e', 'process.exit(1)'] }, timeoutMs: 2000 }))
+    expect(await oracle.refresh()).toBe(false)
+    expect(oracle.isAvailable()).toBe(false)
+    expect(oracle.lastError).toBeTruthy()
+  })
+
+  it('fails an open feed and becomes unavailable when the server exits', async () => {
+    let transport: StdioClientTransport | undefined
+    const oracle = new McpOracle(stdioConfig({ id: 'dies' }), {
+      env: {},
+      createTransport: (config, env) => { transport = createMcpTransport(config, env) as StdioClientTransport; return transport },
+    })
+    const messages: Message[] = []
+    await oracle.openFeed({ collection: 'dies', context: 'racks', isStream: true, params: {} }, (m) => messages.push(m))
+    await until(() => messages.length >= 1)
+    process.kill(transport!.pid as number)
+    await until(() => messages.some((m) => m.type === 'error'))
+    const error = messages.find((m) => m.type === 'error')
+    expect(error?.type === 'error' && error.code).toBe('source-unavailable')
+    expect(oracle.isAvailable()).toBe(false)
+  })
+})
+
+describe('McpOracle over streamable HTTP', () => {
+
+  let child: ChildProcess
+  let url: string
+  let oracle: McpOracle
+
+  beforeAll(async () => {
+    const logs: string[] = []
+    child = spawn(process.execPath, [EXAMPLE, '--http', '0', '--tick', '150'], { stdio: ['ignore', 'ignore', 'pipe'] })
+    child.stderr!.on('data', (chunk: Buffer) => logs.push(chunk.toString()))
+    await until(() => logs.some((line) => line.includes('listening on')))
+    url = (logs.join('').match(/listening on (\S+)/) as RegExpMatchArray)[1]
+    oracle = new McpOracle(McpSourceConfigSchema.parse({
+      id: 'example-mcp-http', adapter: 'mcp', transport: { type: 'http', url }, contexts: CONTEXTS.slice(0, 3), minReadIntervalMs: 0,
+    }))
+  })
+
+  afterAll(async () => {
+    await oracle?.close()
+    child?.kill()
+  })
+
+  it('reads the manifest, answers a tool, and streams a subscribed resource', async () => {
+    expect(await oracle.refresh()).toBe(true)
+    expect(oracle.getContextIDs()).toEqual(['topology', 'hosts', 'racks'])
+    expect(oracle.getManifest().oracle.label).toBe('example-mcp-source')
+
+    const query: Message[] = []
+    await oracle.openFeed({ collection: 'example-mcp-http', context: 'topology', isStream: false, params: {} }, (m) => query.push(m))
+    expect(query.map((m) => m.type)).toEqual(['snapshot', 'complete'])
+
+    const feed: Message[] = []
+    const close = await oracle.openFeed({ collection: 'example-mcp-http', context: 'racks', isStream: true, params: {} }, (m) => feed.push(m))
+    await until(() => feed.filter((m) => m.type === 'delta').length >= 2)
+    close()
+    expect(feed[0].type).toBe('snapshot')
+  }, 10000)
+})

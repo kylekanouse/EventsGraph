@@ -12,6 +12,7 @@ import router from './route'
 import initializeSocketIO from "./socket"
 import EventsGraphDataRepo from './lib/repos/EventsGraphDataRepo'
 import RemoteHttpSseOracle from './sources/RemoteHttpSseOracle'
+import McpOracle from './sources/McpOracle'
 import { loadSourcesConfig } from './sources/config'
 
 // call express
@@ -58,7 +59,9 @@ const io = require("socket.io")(server, {
 initializeSocketIO(io)
 
 // Remote sources: read their manifests in the background; one that is down is retried when the oracles are listed
-loadSourcesConfig().oracles.forEach((config) => { EventsGraphDataRepo.registerRemote(new RemoteHttpSseOracle(config)) })
+loadSourcesConfig().oracles.forEach((config) => {
+  EventsGraphDataRepo.registerRemote(config.adapter === 'mcp' ? new McpOracle(config) : new RemoteHttpSseOracle(config))
+})
 void Promise.all(EventsGraphDataRepo.remoteOracles().map((oracle) => oracle.refresh()))
 
 // Send index.html on root request

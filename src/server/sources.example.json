@@ -6,7 +6,56 @@
       "baseUrl": "http://127.0.0.1:8070",
       "label": "Example remote source",
       "timeoutMs": 10000,
-      "fieldPolicy": { "node": ["status", "weight"], "link": [], "activity": [] }
+      "fieldPolicy": {
+        "node": [
+          "status",
+          "weight"
+        ],
+        "link": [],
+        "activity": []
+      }
+    },
+    {
+      "id": "example-mcp",
+      "adapter": "mcp",
+      "label": "Example MCP source",
+      "transport": {
+        "type": "stdio",
+        "command": "node",
+        "args": [
+          "examples/mcp-source/server.mjs"
+        ]
+      },
+      "contexts": [
+        {
+          "id": "topology",
+          "tool": "get_topology"
+        },
+        {
+          "id": "hosts",
+          "tool": "list_hosts",
+          "mapping": {
+            "nodes": "hosts[].{id: name, label: name, kind: role, attrs: {load: load}}",
+            "links": "cables[].{source: from, target: to}"
+          }
+        },
+        {
+          "id": "racks",
+          "label": "Racks (live)",
+          "resource": "inventory://racks",
+          "subscribe": true,
+          "mapping": {
+            "nodes": "[racks[].{id: id, label: label, kind: `rack`}, machines[].{id: name, label: name, kind: `machine`, attrs: {status: status}}][]",
+            "links": "machines[].{source: rack, target: name}"
+          }
+        }
+      ],
+      "fieldPolicy": {
+        "node": [
+          "status",
+          "load"
+        ]
+      }
     }
   ]
 }

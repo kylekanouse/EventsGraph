@@ -479,6 +479,54 @@ lists the oracles.
 
 **Reference source.** `examples/remote-source/` is a working source in one file with no dependencies; start there.
 
+### MCP Sources
+
+An MCP server can be a source too. EventsGraph is the MCP client: it starts the server as a child process over
+stdio, or connects to it over streamable HTTP, and offers the tools and resources named in its configuration as
+contexts. Nothing in EventsGraph changes for a new MCP source.
+
+| MCP capability | Becomes |
+| :-- | :-- |
+| A tool whose answer is a contract v2 snapshot (without its envelope) or a `{ nodes, links }` graph | A one-shot context; no mapping needed. The answer is read from `structuredContent`, or else from the first text content as JSON |
+| A tool or resource whose answer is any other JSON | A one-shot context with a `mapping`: JMESPath expressions that give the list of nodes and the list of links |
+| A resource with `"subscribe": true` | A streaming context: a `snapshot` from the first read, then, after each `notifications/resources/updated`, a re-read turned into a `delta` |
+| A tool's input schema | The context's `params`, and so its HUD form. Keywords outside the subset above are ignored; an optional property the subset cannot express is left off the form, and a tool with such a required property is not offered |
+
+```json
+{
+  "id": "example-mcp",
+  "adapter": "mcp",
+  "label": "Example MCP source",
+  "transport": { "type": "stdio", "command": "node", "args": ["examples/mcp-source/server.mjs"], "passEnv": [] },
+  "contexts": [
+    { "id": "topology", "tool": "get_topology" },
+    { "id": "hosts", "tool": "list_hosts",
+      "mapping": { "nodes": "hosts[].{id: name, label: name, kind: role}", "links": "cables[].{source: from, target: to}" } },
+    { "id": "racks", "resource": "inventory://racks", "subscribe": true,
+      "mapping": { "nodes": "machines[].{id: name, kind: `machine`}", "links": "machines[].{source: rack, target: name}" } }
+  ],
+  "fieldPolicy": { "node": ["status"] }
+}
+```
+
+| Field | Meaning |
+| :-- | :-- |
+| `transport` | `{ "type": "stdio", command, args?, cwd?, passEnv? }` or `{ "type": "http", url, authTokenEnv? }`. A stdio server gets a minimal environment plus only the variables named in `passEnv` |
+| `contexts[]` | Each names a `tool` or a `resource`, with an optional `label`, `mapping`, `encoding` profile, and `subscribe` (resources only). The tool's title, or the resource URI, is the default label |
+| `timeoutMs` | Connect and request timeout (default 10000) |
+| `maxMessageBytes` | Largest answer accepted (default 1 MiB) |
+| `minReadIntervalMs` | A subscribed resource is re-read at most this often (default 250); updates reported during a read cause one more read, not one each |
+| `fieldPolicy` | As for remote sources |
+
+A mapped field that the input lacks is left out rather than sent as null. Every answer is validated against the
+contract and must be a valid snapshot (unique ids, no dangling links); a feed whose answer is not valid ends with an
+`error` message. A context whose tool is missing, or whose resource cannot be subscribed to, is left out of the
+manifest. EventsGraph keeps one connection per MCP source and one subscription per resource, shared by every viewer.
+If the server exits, open feeds end with an `error` and the source is retried when the HUD next lists the oracles.
+
+**Reference MCP server.** `examples/mcp-source/` offers a contract v2 tool, a tool that needs a mapping, and a
+subscribable resource.
+
 ---
 
 ## 7. API Endpoint Specification
