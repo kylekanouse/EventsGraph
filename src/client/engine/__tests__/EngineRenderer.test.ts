@@ -9,6 +9,7 @@ vi.mock('three-spritetext', async () => {
     text: string
     color: string = ''
     textHeight: number = 0
+    material = { map: undefined, dispose: () => {} }
     constructor(text: string) { super(); this.text = text }
   }
   return { default: FakeSpriteText }

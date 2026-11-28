@@ -1,0 +1,65 @@
+import { describe, it, expect, vi } from 'vitest'
+import { Vector3 } from 'three'
+
+vi.mock('three-spritetext', async () => {
+  const { Object3D } = await import('three')
+  class FakeSpriteText extends Object3D {
+    text: string
+    color: string = ''
+    textHeight: number = 0
+    material = { map: undefined, dispose: () => {} }
+    constructor(text: string) { super(); this.text = text }
+  }
+  return { default: FakeSpriteText }
+})
+
+import LabelLayer from '../LabelLayer'
+import SceneStore from '../../scene/SceneStore'
+import { createDefaultEncoder } from '../defaultEncoding'
+
+const setup = (count: number) => {
+  const store = new SceneStore(createDefaultEncoder())
+  store.applySnapshot({ nodes: Array.from({ length: count }, (_, i) => ({ id: 'n' + i, label: 'N' + i })), links: [] })
+  const positions = new Float32Array(store.nodeCapacity * 3)
+  for (let i = 0; i < count; i++) { positions[i * 3] = i * 10 }
+  return { store, positions }
+}
+
+const shown = (layer: LabelLayer): string[] =>
+  layer.group.children.filter((c: any) => c.visible).map((c: any) => c.text)
+
+describe('LabelLayer', () => {
+
+  it('labels at most its budget, nearest the camera first', () => {
+    const { store, positions } = setup(20)
+    const layer = new LabelLayer(5)
+
+    layer.sync(store, positions, undefined, new Vector3(0, 0, 0), 0)
+
+    expect(shown(layer)).toEqual(['N0', 'N1', 'N2', 'N3', 'N4'])
+  })
+
+  it('puts the hovered and active nodes ahead of nearer ones', () => {
+    const { store, positions } = setup(20)
+    const layer = new LabelLayer(3)
+    store.setState('n15', 'active')
+
+    layer.sync(store, positions, store.slotOf('n19'), new Vector3(0, 0, 0), 0)
+
+    expect(shown(layer)).toEqual(['N19', 'N15', 'N0'])
+  })
+
+  it('skips hidden and unlabelled nodes, and hides spare sprites', () => {
+    const { store, positions } = setup(4)
+    const layer = new LabelLayer(4)
+    layer.sync(store, positions, undefined, new Vector3(), 0)
+    expect(shown(layer)).toHaveLength(4)
+
+    store.setState('n0', 'hidden')
+    store.applyDelta({ upsertNodes: [{ id: 'n1' }] })
+    layer.invalidate()
+    layer.sync(store, positions, undefined, new Vector3(), 1)
+
+    expect(shown(layer)).toEqual(['N2', 'N3'])
+  })
+})

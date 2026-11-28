@@ -189,8 +189,8 @@ export default class SceneStore {
     const existing = this._nodeIndex.get(node.id)
 
     if (existing !== undefined) {
-      const record = this._nodeAt[existing] as StoredNode
-      Object.assign(record, node, { slot: existing })
+      const record: StoredNode = { ...node, slot: existing }
+      this._nodeAt[existing] = record
       this._encodeNode(record)
       if (!applied.changes.addedNodes.includes(node.id)) {
         applied.changes.updatedNodes.push(node.id)

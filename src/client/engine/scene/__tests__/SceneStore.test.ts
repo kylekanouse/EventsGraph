@@ -92,3 +92,13 @@ describe('SceneStore', () => {
     expect(store.node('a')?.label).toBe('A')
   })
 })
+
+describe('SceneStore upserts', () => {
+  it('replaces a node\'s fields rather than merging them', () => {
+    const store = new SceneStore(encoder)
+    store.applySnapshot({ nodes: [{ id: 'a', label: 'A', desc: 'about' }], links: [] })
+    store.applyDelta({ upsertNodes: [{ id: 'a', label: 'A2' }] })
+    expect(store.node('a')?.label).toBe('A2')
+    expect(store.node('a')?.desc).toBeUndefined()
+  })
+})

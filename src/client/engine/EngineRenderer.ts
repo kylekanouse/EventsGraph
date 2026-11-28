@@ -1,4 +1,4 @@
-import { AudioListener, Group, Object3D, Ray, Scene, Vector3, WebGLRenderer } from 'three'
+import { AudioListener, Camera, Group, Object3D, Ray, Scene, Vector3, WebGLRenderer } from 'three'
 import {
   ChangeSet, DeltaResult, Id, NodeHandle, NodeState, PickResult, PickTarget, SceneActivity, SceneDelta, SceneEvent,
   SceneEvents, SceneRenderer, SceneSnapshot, SceneStats, Unsubscribe, linkKey,
@@ -9,6 +9,7 @@ import { DEFAULT_LAYOUT_PARAMS, LayoutParams, LayoutPort, TopologyChange } from 
 import { placeNodes } from './layout/placement'
 import NodeLayer, { ACTIVE_SCALE } from './render/NodeLayer'
 import LinkLayer from './render/LinkLayer'
+import LabelLayer from './render/LabelLayer'
 import { createDefaultEncoder } from './render/defaultEncoding'
 import HoverPresenter from './host/HoverPresenter'
 
@@ -22,6 +23,7 @@ const NUDGE_ALPHA: number = 0.3,
 export interface EngineRendererOptions {
   element: HTMLElement
   getScene: () => Scene | undefined
+  getCamera?: () => Camera | undefined
   getRenderer?: () => WebGLRenderer | undefined
   getAudioListener?: () => AudioListener | undefined
   createLayoutPort?: () => LayoutPort
@@ -78,6 +80,10 @@ export default class EngineRenderer implements SceneRenderer {
 
   private _linkLayer            : LinkLayer
 
+  private _labelLayer           : LabelLayer                          = new LabelLayer()
+
+  private _cameraPosition       : Vector3                             = new Vector3()
+
   private _hoverPresenter       : HoverPresenter
 
   private _handles              : Map<Id, EngineNodeHandle>           = new Map()
@@ -112,6 +118,7 @@ export default class EngineRenderer implements SceneRenderer {
 
     this.root.name = 'eg-scene-engine'
     this.root.add(this._nodeLayer.group)
+    this.root.add(this._labelLayer.group)
   }
 
   get size(): number { return this.store.size }
@@ -164,6 +171,7 @@ export default class EngineRenderer implements SceneRenderer {
 
     this._colorsDirty = true
     this._positionsDirty = true
+    this._labelLayer.invalidate()
   }
 
   private _targetExists(target: PickTarget): boolean {
@@ -325,6 +333,7 @@ export default class EngineRenderer implements SceneRenderer {
     if (this.store.setState(id, state) !== undefined) {
       this._colorsDirty = true
       this._positionsDirty = true
+      this._labelLayer.invalidate()
     }
   }
 
@@ -335,6 +344,7 @@ export default class EngineRenderer implements SceneRenderer {
 
     this._hover = next
     this._colorsDirty = true
+    this._labelLayer.invalidate()
 
     const node = (next?.kind === 'node') ? this.store.node(next.id) : undefined
     this._hoverPresenter.tooltip(node?.label, node?.desc)
@@ -371,15 +381,17 @@ export default class EngineRenderer implements SceneRenderer {
     return (): void => { listeners?.delete(cb) }
   }
 
-  tick(_timeMs: number, _deltaMs: number): void {
+  tick(timeMs: number, _deltaMs: number): void {
 
     this._ensureAttached()
 
-    const moved = this._layout.sample(this.store.nodeHighWater)
+    const moved = this._layout.sample(this.store.nodeHighWater),
+          positions = this._layout.positions,
+          camera = this._options.getCamera?.()
+
+    this._labelLayer.sync(this.store, positions, this._hoverSlot(), camera ? camera.getWorldPosition(this._cameraPosition) : undefined, timeMs)
 
     if (!moved && !this._colorsDirty && !this._positionsDirty) { return }
-
-    const positions = this._layout.positions
 
     this._nodeLayer.sync(this.store, positions, this._hoverSlot(), this._colorsDirty)
     this._linkLayer.sync(this.store, positions, this._colorsDirty)
@@ -405,6 +417,7 @@ export default class EngineRenderer implements SceneRenderer {
     this._layout.dispose()
     this._nodeLayer.dispose()
     this._linkLayer.dispose()
+    this._labelLayer.dispose()
     this._hoverPresenter.dispose()
     this.root.removeFromParent()
   }

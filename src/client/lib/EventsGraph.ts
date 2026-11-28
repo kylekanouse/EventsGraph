@@ -194,6 +194,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     const engine = new EngineRenderer({
       element: ele,
       getScene: () => this.scene,
+      getCamera: () => this.camera,
       getRenderer: () => this._sceneManager.renderer,
       getAudioListener: () => this._audioManager.listener,
       createLayoutPort: createLayoutWorker,
