@@ -7,6 +7,12 @@ type GraphDataCallback = (response: IEventsGraphCollectionContextResponse) => vo
 
 type GraphMessageCallback = (message: Message) => void
 
+export interface FeedRejected {
+  feed: string
+  type: Message['type']
+  reason: string
+}
+
 // How long to wait for the server to confirm it closed the previous streams before sending the next request anyway.
 const CLOSE_ACK_TIMEOUT_MS: number = 3000
 
@@ -77,6 +83,13 @@ export default class GraphDataService {
     return this
   }
 
+  onFeedRejected(callback: (rejected: FeedRejected) => void): GraphDataService {
+    this._socket.on("feedRejected", (rejected: FeedRejected): void => {
+      if (this._isCurrent(rejected.feed)) { callback(rejected) }
+    })
+    return this
+  }
+
   /**
    * requestData
    *
@@ -130,5 +143,6 @@ export default class GraphDataService {
     this._socket.off("graphStream")
     this._socket.off("graphMessage")
     this._socket.off("feedOpened")
+    this._socket.off("feedRejected")
   }
 }

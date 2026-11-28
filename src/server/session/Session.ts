@@ -5,6 +5,7 @@ import { CloseFeed, FeedSend } from '../domain/IFeedContext'
 import IUpdateGraphDataCallback from '../domain/IUpdateGraphDataCallback'
 import { logger } from '../lib/logger'
 import FeedSubscription from './FeedSubscription'
+import GraphState, { GraphCheck, GraphLimits } from './GraphState'
 
 export const MAX_FEEDS_PER_SESSION: number = 4
 
@@ -20,8 +21,8 @@ export interface FeedSources {
 /**
  * Session
  *
- * @description One viewer's server-side state: their open feeds and the seq of each. Everything it sends goes to
- *              that viewer's transport only.
+ * @description One viewer's server-side state: their open feeds, the seq of each, and the graph each v2 feed has
+ *              sent. Everything it sends goes to that viewer's transport only.
  */
 
 export default class Session {
@@ -32,9 +33,12 @@ export default class Session {
 
   private _feeds          : Map<string, FeedSubscription>   = new Map()
 
-  constructor(id: string, transport: SessionTransport) {
-    this.id         = id
-    this._transport = transport
+  private _graphLimits    : GraphLimits | undefined
+
+  constructor(id: string, transport: SessionTransport, graphLimits?: GraphLimits) {
+    this.id           = id
+    this._transport   = transport
+    this._graphLimits = graphLimits
   }
 
   get openFeeds(): FeedSubscription[] { return [...this._feeds.values()].filter((sub) => sub.isOpen) }
@@ -46,7 +50,7 @@ export default class Session {
       return undefined
     }
 
-    const sub = new FeedSubscription({ oracleId: request.collection, contextId: request.context }, request.params || {}, contractVersion)
+    const sub = new FeedSubscription({ oracleId: request.collection, contextId: request.context }, request.params || {}, contractVersion, this._graphLimits)
     this._feeds.set(sub.feed, sub)
     this._transport.emit('feedOpened', { feed: sub.feed, requestId: request.requestId, collection: request.collection, context: request.context, contractVersion })
     return sub
@@ -76,7 +80,17 @@ export default class Session {
     return sub
   }
 
+  private static _apply(graph: GraphState, message: Message): GraphCheck {
+    switch (message.type) {
+      case 'snapshot': return graph.applySnapshot(message.graph)
+      case 'delta': return graph.applyDelta(message.delta)
+      case 'activity': return graph.checkActivity(message.activity)
+      default: return { ok: true }
+    }
+  }
+
   // The session owns feed ids and seqs: whatever a source stamps on its messages is replaced before they are validated and sent.
+  // A rejected message changes neither the feed's graph nor its seq, so the viewer's seqs stay contiguous.
   async openV2Feed(request: IEventsGraphCollectionContextRequest, sources: FeedSources): Promise<FeedSubscription | undefined> {
 
     const sub = this._open(request, '2')
@@ -87,6 +101,12 @@ export default class Session {
       const checked = MessageSchema.safeParse({ ...message, feed: sub.feed, seq: sub.seq + 1 })
       if (!checked.success) {
         logger.error({ feed: sub.feed, issues: checked.error.issues }, 'Session: a feed sent a message outside the contract')
+        return
+      }
+      const applied = Session._apply(sub.graph as GraphState, checked.data)
+      if (!applied.ok) {
+        logger.warn({ feed: sub.feed, type: checked.data.type, reason: applied.reason }, 'Session: a feed message was rejected')
+        this._transport.emit('feedRejected', { feed: sub.feed, type: checked.data.type, reason: applied.reason })
         return
       }
       sub.nextSeq()

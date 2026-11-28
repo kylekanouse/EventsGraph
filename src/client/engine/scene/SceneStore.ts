@@ -2,7 +2,7 @@ import {
   ChangeSet, DeltaResult, FeedPosition, Id, NodeState, SceneDelta, SceneEncoding, SceneLink, SceneNode, SceneSnapshot,
   emptyChangeSet, linkKey,
 } from './SceneRenderer'
-import { validateDelta } from './deltaRules'
+import { validateDelta } from '../../../contract'
 
 export type Slot = number
 

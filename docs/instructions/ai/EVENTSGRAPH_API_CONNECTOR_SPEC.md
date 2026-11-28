@@ -561,6 +561,7 @@ requests, feeds and messages never reach another viewer. The Socket.IO events ar
 | `graphMessage` | Server → Client | A contract v2 message (repeated) |
 | `feedOpened` | Server → Client | `{ feed, requestId?, collection, context, contractVersion }` for each stream or feed opened |
 | `feedClosed` / `feedFailed` | Server → Client | `{ feed }` / `{ feed, reason }` |
+| `feedRejected` | Server → Client | `{ feed, type, reason }` for a v2 message the server did not forward; the feed stays open |
 | `closeFeed` | Client → Server | `{ feed }`; answered with `feedClosed` |
 | `closeStream` | Client → Server | (no payload); closes all of the viewer's feeds, answered with `streamsClosed` |
 | `error` | Server → Client | `{ message: string, errors?: object[] }` |
@@ -655,6 +656,20 @@ remove nodes and links, and `activity` messages on a link or on a node. Each mes
 a `feed` id and a `seq` that increases by one per feed (EventsGraph assigns both per viewer); the renderer ignores
 stale ones. The schemas are in
 `src/contract/v2.ts`, and the server validates every message before it reaches the browser.
+
+The server also keeps the graph each feed has sent its viewer, and applies the same rules as the scene
+(`src/contract/graphRules.ts`). A message that breaks them is not forwarded, takes no `seq`, and is reported with
+`feedRejected`:
+
+- A snapshot replaces the graph. Node ids and link `source → target` pairs must be unique, and every link must name
+  nodes in the same snapshot.
+- A delta applies its removals first (`removeLinks`, then `removeNodes`, which also removes the node's links), then
+  `upsertNodes`, then `upsertLinks`. An upsert replaces the whole node or link. A link may name a node the same delta
+  adds, but not an unknown node or one the delta removes, and no node may be both removed and upserted. Removing
+  something the graph does not hold is not an error. A rejected delta changes nothing.
+- An activity must name a node or a link (by `source` and `target`) the graph holds.
+- A feed's graph is capped at 100,000 nodes and 200,000 links; a snapshot or delta that would exceed either is
+  rejected.
 
 - The client requests a v2 context with `contractVersion: '2'` in the request, over the `getGraphFeed` socket event,
   and receives messages on `graphMessage`.

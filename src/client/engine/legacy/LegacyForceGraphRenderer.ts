@@ -10,7 +10,7 @@ import {
   SceneEncoding, SceneEvent, SceneEvents, SceneLink, SceneNode, SceneRenderer, SceneSnapshot, SceneStats, Unsubscribe,
   emptyChangeSet, linkKey,
 } from "../scene/SceneRenderer"
-import { validateDelta } from "../scene/deltaRules"
+import { validateDelta } from "../../../contract"
 
 const coolDownTicks           : number                = 5000,
       cooldownTime            : number                = 15000,

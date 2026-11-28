@@ -174,7 +174,7 @@ export interface SceneRenderer {
   dispose(): void
 }
 
-export const linkKey = (source: Id, target: Id): Id => source + '→' + target
+export { linkKey } from '../../../contract'
 
 export const emptyChangeSet = (): ChangeSet => ({
   addedNodes: [], removedNodes: [], updatedNodes: [], addedLinks: [], removedLinks: [], updatedLinks: [],

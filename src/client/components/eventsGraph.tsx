@@ -112,6 +112,7 @@ const EventsGraph = ({ socket }: any) => {
         .onGraphData(graphDataListener)
         .onGraphStream(graphStreamDataListener)
         .onGraphMessage((message: Message): void => { graph.current?.applyMessage(message) })
+        .onFeedRejected(({ type, reason }): void => { console.warn(`EventsGraph | the server rejected a ${type}: ${reason}`) })
 
       const benchParams = parseBenchParams(window.location.search)
       if (benchParams) {

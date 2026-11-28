@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { LinearAssociation, activityFromV1, deltaFromV1, snapshotFromV1 } from '../ContractAdapter'
-import { validateDelta } from '../deltaRules'
+import { validateDelta } from '../../../../contract'
 import { Id } from '../SceneRenderer'
 
 const sceneOf = (ids: Id[]) => ({
