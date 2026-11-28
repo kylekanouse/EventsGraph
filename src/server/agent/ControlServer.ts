@@ -52,7 +52,7 @@ const createMcpServer = (control: SceneControl): McpServer => {
     title: 'Open a feed',
     description: 'Loads a context into a viewer\'s scene, as if the viewer had requested it in the HUD',
     inputSchema: {
-      collection: z.string().max(100).describe('Oracle id from list_oracles'),
+      oracle: z.string().max(100).describe('Oracle id from list_oracles'),
       context: z.string().max(100).describe('Context id from list_oracles'),
       params: z.record(z.unknown()).optional().describe('Parameters, per the context\'s params schema'),
       session,

@@ -86,7 +86,7 @@ const GeneratedRequestControls = ({ oracleId, context, params, onControlsUpdate 
     const checked = checkParams(context.params, toParams(context, values))
     if (!checked.ok) { setError(checked.reason); return }
     setError(undefined)
-    onControlsUpdate({ collection: oracleId, context: context.id, isStream: context.streamable, params: checked.params })
+    onControlsUpdate({ oracle: oracleId, context: context.id, params: checked.params })
     FocusManager.restoreSceneFocus()
   }
 

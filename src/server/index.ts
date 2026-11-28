@@ -8,7 +8,7 @@ import http, { Server } from "http"
 import helmet from 'helmet'
 import cors from 'cors'
 import rateLimit from 'express-rate-limit'
-import initializeSocketIO from "./socket"
+import initializeSocketIO from "./transport/socket"
 import { buildRegistry } from './sources'
 import { loadSourcesConfig } from './sources/config'
 import { createApiRouter } from './transport/http'

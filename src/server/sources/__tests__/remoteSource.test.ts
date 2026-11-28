@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { spawn, ChildProcess } from 'child_process'
 import path from 'path'
-import { ContextRequest, ManifestSchema, MessageSchema, Payload, PayloadSchema, checkParams } from '../../../contract'
+import { OpenFeedRequest, ManifestSchema, MessageSchema, Payload, PayloadSchema, checkParams } from '../../../contract'
 import RemoteHttpSseOracle, { RemoteDeps } from '../RemoteHttpSseOracle'
 import { RemoteSourceConfigSchema } from '../config'
 import { SseParser } from '../sse'
@@ -92,7 +92,7 @@ describe('remote source protocol: the example source', () => {
       const oracle = new RemoteHttpSseOracle(config(extra), deps)
       const registry = new OracleRegistry()
       registry.register(oracle, policyFor(oracle.config))
-      const open = (request: Omit<ContextRequest, 'collection'>, sink: (p: Payload) => void) => registry.open({ ...request, collection: oracle.id }, sink)
+      const open = (request: Omit<OpenFeedRequest, 'oracle'>, sink: (p: Payload) => void) => registry.open({ ...request, oracle: oracle.id }, sink)
       return { oracle, registry, open }
     }
 
@@ -107,7 +107,7 @@ describe('remote source protocol: the example source', () => {
       const { open } = through()
       const payloads: Payload[] = []
       const closedBefore = logs.join('').split('closed by the client').length
-      const close = await open({ context: 'topology', isStream: true, params: { rate: 20 } }, (p) => payloads.push(p))
+      const close = await open({ context: 'topology', params: { rate: 20 } }, (p) => payloads.push(p))
       await until(() => payloads.length >= 6)
       close()
 
@@ -128,14 +128,14 @@ describe('remote source protocol: the example source', () => {
     it('turns a one-shot context into a snapshot and completion', async () => {
       const { open } = through()
       const payloads: Payload[] = []
-      await open({ context: 'inventory', isStream: false, params: { region: 'north' } }, (p) => payloads.push(p))
+      await open({ context: 'inventory', params: { region: 'north' } }, (p) => payloads.push(p))
       expect(payloads.map((p) => p.type)).toEqual(['snapshot', 'complete'])
     })
 
     it('refuses params outside the context\'s schema before calling the source', async () => {
       const { open } = through()
-      await expect(open({ context: 'topology', isStream: true, params: { services: 500 } }, () => {})).rejects.toThrow('services is above 40')
-      await expect(open({ context: 'nowhere', isStream: true, params: {} }, () => {})).rejects.toThrow('has no context nowhere')
+      await expect(open({ context: 'topology', params: { services: 500 } }, () => {})).rejects.toThrow('services is above 40')
+      await expect(open({ context: 'nowhere', params: {} }, () => {})).rejects.toThrow('has no context nowhere')
     })
 
     it('resumes a dropped feed from its cursor without repeating an activity', async () => {
@@ -159,7 +159,7 @@ describe('remote source protocol: the example source', () => {
         },
       })
       const payloads: Payload[] = []
-      const close = await open({ context: 'topology', isStream: true, params: { rate: 20 } }, (p) => payloads.push(p))
+      const close = await open({ context: 'topology', params: { rate: 20 } }, (p) => payloads.push(p))
       await until(() => connections >= 2 && payloads.filter((p) => p.type === 'snapshot').length >= 2, 8000)
       close()
 
@@ -187,7 +187,7 @@ describe('remote source protocol: the example source', () => {
       expect(registry.listManifests().find((m) => m.oracle.id === 'listed')?.contexts).toHaveLength(2)
 
       const payloads: Payload[] = []
-      await registry.open({ collection: 'listed', context: 'inventory', isStream: false, params: {} }, (p) => payloads.push(p))
+      await registry.open({ oracle: 'listed', context: 'inventory', params: {} }, (p) => payloads.push(p))
       expect(payloads[0].type).toBe('snapshot')
     })
   })

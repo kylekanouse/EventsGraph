@@ -1,48 +1,55 @@
-import { CONTRACT_VERSION, ContextRequest, Message, Payload } from '../../contract'
+import { CONTRACT_VERSION, Message, OpenFeedAnswer, OpenFeedRequest, Payload } from '../../contract'
 import { logger } from '../platform/logger'
 import FeedSubscription from './FeedSubscription'
 import GraphState, { GraphCheck, GraphLimits } from './GraphState'
 
 export const MAX_FEEDS_PER_SESSION: number = 4
 
-export interface SessionTransport {
-  emit(event: string, payload: unknown): void
-  // Sends an event the viewer's page answers; rejects when it does not answer in time.
-  request?(event: string, payload: unknown, timeoutMs: number): Promise<unknown>
+// The port the session opens feeds through: preparing refuses a request it cannot serve, and nothing is opened
+// until the prepared feed is started. Payloads reaching the sink are already within the contract.
+export interface FeedOpener {
+  prepare(request: OpenFeedRequest): Promise<{ start(sink: (payload: Payload) => void): Promise<() => void> }>
 }
 
-export type SessionObserver = (event: string, payload: any) => void
+export type SessionEvent =
+  | { type: 'FeedOpened', feed: string, oracle: string, context: string, params: Record<string, unknown> }
+  | { type: 'PayloadApplied', feed: string, message: Message }
+  | { type: 'PayloadRejected', feed: string, messageType: Message['type'], reason: string }
+  | { type: 'FeedEnded', feed: string, status: 'completed' | 'failed' | 'closed', reason?: string }
 
-// The port the session opens feeds through. Payloads reaching the sink are already within the contract.
-export interface FeedOpener {
-  open(request: ContextRequest, sink: (payload: Payload) => void): Promise<() => void>
+export type SessionListener = (event: SessionEvent) => void
+
+// Sends an event the viewer's page answers; rejects when it does not answer in time.
+export type AskPage = (event: string, payload: unknown, timeoutMs: number) => Promise<unknown>
+
+export interface SessionOptions {
+  ask?: AskPage
+  graphLimits?: GraphLimits
 }
 
 /**
  * Session
  *
- * @description One viewer's server-side state: their open feeds, the seq of each, and the graph each feed has
- *              sent. Everything it sends goes to that viewer's transport only.
+ * @description One viewer's server-side state: their open feeds, the seq of each, the graph each feed has sent,
+ *              and whether they allow agent control. It reports what happens as domain events; transports and
+ *              agent control subscribe to them.
  */
 
 export default class Session {
 
   readonly id             : string
 
-  private _transport      : SessionTransport
-
   private _feeds          : Map<string, FeedSubscription>   = new Map()
 
-  private _graphLimits    : GraphLimits | undefined
+  private _listeners      : Set<SessionListener>            = new Set()
 
-  private _observers      : Set<SessionObserver>            = new Set()
+  private _options        : SessionOptions
 
   private _agentControl   : boolean                         = false
 
-  constructor(id: string, transport: SessionTransport, graphLimits?: GraphLimits) {
-    this.id           = id
-    this._transport   = transport
-    this._graphLimits = graphLimits
+  constructor(id: string, options: SessionOptions = {}) {
+    this.id       = id
+    this._options = options
   }
 
   get agentControl(): boolean { return this._agentControl }
@@ -50,42 +57,27 @@ export default class Session {
   // Only the viewer's own page can turn this on, so an agent acts only on sessions whose viewer agreed.
   allowAgentControl(allow: boolean): void { this._agentControl = allow }
 
-  // Everything the session sends to its viewer, also seen by observers such as the agent control service.
-  send(event: string, payload: unknown): void {
-    this._transport.emit(event, payload)
-    this._observers.forEach((observer) => observer(event, payload))
+  on(listener: SessionListener): () => void {
+    this._listeners.add(listener)
+    return (): void => { this._listeners.delete(listener) }
   }
 
-  observe(observer: SessionObserver): () => void {
-    this._observers.add(observer)
-    return (): void => { this._observers.delete(observer) }
+  private _emit(event: SessionEvent): void {
+    this._listeners.forEach((listener) => listener(event))
   }
 
   ask(event: string, payload: unknown, timeoutMs: number): Promise<unknown> {
-    if (!this._transport.request) { return Promise.reject(new Error('this session cannot answer requests')) }
-    return this._transport.request(event, payload, timeoutMs)
+    if (!this._options.ask) { return Promise.reject(new Error('this session cannot answer requests')) }
+    return this._options.ask(event, payload, timeoutMs)
   }
 
   get openFeeds(): FeedSubscription[] { return [...this._feeds.values()].filter((sub) => sub.isOpen) }
 
-  private _open(request: ContextRequest): FeedSubscription | undefined {
-
-    if (this.openFeeds.length >= MAX_FEEDS_PER_SESSION) {
-      this.send('error', { message: `At most ${MAX_FEEDS_PER_SESSION} open feeds per session` })
-      return undefined
-    }
-
-    const sub = new FeedSubscription({ oracleId: request.collection, contextId: request.context }, request.params || {}, this._graphLimits)
-    this._feeds.set(sub.feed, sub)
-    this.send('feedOpened', { feed: sub.feed, requestId: request.requestId, collection: request.collection, context: request.context })
-    return sub
-  }
-
-  private _fail(sub: FeedSubscription, reason: string): void {
+  private _end(sub: FeedSubscription, status: 'completed' | 'failed' | 'closed', reason?: string): void {
     if (!sub.isOpen) { return }
-    sub.end('failed')
+    sub.end(status)
     this._feeds.delete(sub.feed)
-    this.send('feedFailed', { feed: sub.feed, reason })
+    this._emit({ type: 'FeedEnded', feed: sub.feed, status, ...(reason !== undefined ? { reason } : {}) })
   }
 
   private static _apply(graph: GraphState, message: Message): GraphCheck {
@@ -97,12 +89,28 @@ export default class Session {
     }
   }
 
-  // The session owns feed ids and seqs: it wraps each payload in its envelope. A rejected payload changes neither the
-  // feed's graph nor its seq, so the viewer's seqs stay contiguous.
-  async openFeed(request: ContextRequest, opener: FeedOpener): Promise<FeedSubscription | undefined> {
+  // `answer` is called once: with a refusal, or with the feed id once the subscription exists and before the source
+  // is started, so a transport can acknowledge the open before the feed's first message.
+  // The session owns feed ids and seqs. A rejected payload changes neither the feed's graph nor its seq.
+  async open(request: OpenFeedRequest, opener: FeedOpener, answer: (result: OpenFeedAnswer) => void = () => {}): Promise<FeedSubscription | undefined> {
 
-    const sub = this._open(request)
-    if (!sub) { return undefined }
+    if (this.openFeeds.length >= MAX_FEEDS_PER_SESSION) {
+      answer({ ok: false, reason: `At most ${MAX_FEEDS_PER_SESSION} open feeds per session` })
+      return undefined
+    }
+
+    let prepared: Awaited<ReturnType<FeedOpener['prepare']>>
+    try {
+      prepared = await opener.prepare(request)
+    } catch (err) {
+      answer({ ok: false, reason: (err as Error).message })
+      return undefined
+    }
+
+    const sub = new FeedSubscription({ oracleId: request.oracle, contextId: request.context }, request.params, this._options.graphLimits)
+    this._feeds.set(sub.feed, sub)
+    answer({ ok: true, feed: sub.feed })
+    this._emit({ type: 'FeedOpened', feed: sub.feed, oracle: request.oracle, context: request.context, params: request.params })
 
     const sink = (payload: Payload): void => {
       if (!sub.isOpen) { return }
@@ -110,34 +118,36 @@ export default class Session {
       const applied = Session._apply(sub.graph, message)
       if (!applied.ok) {
         logger.warn({ feed: sub.feed, type: message.type, reason: applied.reason }, 'Session: a feed message was rejected')
-        this.send('feedRejected', { feed: sub.feed, type: message.type, reason: applied.reason })
+        this._emit({ type: 'PayloadRejected', feed: sub.feed, messageType: message.type, reason: applied.reason })
         return
       }
       sub.nextSeq()
       sub.status = 'live'
-      this.send('graphMessage', message)
-      if (message.type === 'complete') { sub.end('completed'); this._feeds.delete(sub.feed) }
-      if (message.type === 'error') { this._fail(sub, message.message) }
+      this._emit({ type: 'PayloadApplied', feed: sub.feed, message })
+      if (message.type === 'complete') { this._end(sub, 'completed') }
+      if (message.type === 'error') { this._end(sub, 'failed', message.message) }
     }
 
     try {
-      sub.attachClose(await opener.open(request, sink))
+      sub.attachClose(await prepared.start(sink))
     } catch (err) {
-      this._fail(sub, (err as Error).message)
+      this._end(sub, 'failed', (err as Error).message)
       return undefined
     }
 
     return sub
   }
 
-  closeFeed(feed: string): void {
+  closeFeed(feed: string): boolean {
     const sub = this._feeds.get(feed)
-    sub?.end('closed')
-    this._feeds.delete(feed)
-    this.send('feedClosed', { feed })
+    if (!sub) { return false }
+    this._end(sub, 'closed')
+    return true
   }
 
-  closeAll(): void {
-    ;[...this._feeds.keys()].forEach((feed) => this.closeFeed(feed))
+  closeAll(): string[] {
+    const open = [...this._feeds.keys()]
+    open.forEach((feed) => this.closeFeed(feed))
+    return open
   }
 }

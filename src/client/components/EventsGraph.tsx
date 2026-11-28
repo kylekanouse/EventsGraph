@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react"
 import EventsGraphRenderer from '../lib/EventsGraph'
-import { ContextRequest, Message } from '../../contract'
-import GraphDataService from '../lib/GraphDataService'
+import { Message, OpenFeedAnswer, OpenFeedRequest } from '../../contract'
+import FeedClient from '../feed/FeedClient'
 import HUD from './controls/HUD'
 import { parseBenchParams } from '../bench/fixtures'
 import { startBenchmark } from '../bench/BenchmarkRunner'
@@ -21,29 +21,27 @@ const EventsGraph = ({ socket }: any) => {
 
   const graphRef      = useRef<HTMLDivElement | null>(null)
   const graph         = useRef<EventsGraphRenderer | null>(null)
-  const dataService   = useRef<GraphDataService | null>(null)
+  const feeds         = useRef<FeedClient | null>(null)
   const room          = useRef<RoomClient | null>(null)
-  const [agentRequest, setAgentRequest] = useState<ContextRequest | undefined>()
+  const [agentRequest, setAgentRequest] = useState<OpenFeedRequest | undefined>()
   if (!room.current) { room.current = new RoomClient(socket) }
 
-  /**
-   * requestGraphData
-   *
-   * @returns {void}
-   */
-
-  const requestGraphData = (request: ContextRequest): void => {
-    applyEncodingFor(request)
-    dataService.current?.requestData(request, (progress: number | undefined): void => {
-      graph.current?.clear().showLoader(progress)
-    })
+  const requestGraphData = async (request: OpenFeedRequest): Promise<OpenFeedAnswer> => {
+    void applyEncodingFor(request)
+    graph.current?.clear().showLoader()
+    const answer = await feeds.current?.open(request) ?? { ok: false as const, reason: 'the scene is not ready' }
+    if (!answer.ok) {
+      console.warn(`EventsGraph | could not open ${request.oracle}/${request.context}: ${answer.reason}`)
+      graph.current?.hideLoader()
+    }
+    return answer
   }
 
   // A context's manifest may carry an encoding profile; without one the scene uses the default look.
-  const applyEncodingFor = async (request: ContextRequest): Promise<void> => {
+  const applyEncodingFor = async (request: OpenFeedRequest): Promise<void> => {
     try {
-      const manifests = await dataService.current?.fetchManifests() || []
-      const context = manifests.find((m) => m.oracle.id === request.collection)?.contexts.find((c) => c.id === request.context)
+      const manifests = await feeds.current?.fetchManifests() || []
+      const context = manifests.find((m) => m.oracle.id === request.oracle)?.contexts.find((c) => c.id === request.context)
       graph.current?.setEncodingProfile(context?.encoding)
     } catch (err) {
       console.warn('EventsGraph | could not read the oracle manifests', err)
@@ -59,15 +57,18 @@ const EventsGraph = ({ socket }: any) => {
     if (graphRef.current && !graph.current) {
       graph.current = new EventsGraphRenderer('events-graph', graphRef.current)
 
-      dataService.current = new GraphDataService(socket)
-      dataService.current
-        .onGraphMessage((message: Message): void => { graph.current?.applyMessage(message) })
-        .onFeedRejected(({ type, reason }): void => { console.warn(`EventsGraph | the server rejected a ${type}: ${reason}`) })
+      feeds.current = new FeedClient(socket)
+        .onMessage((message: Message): void => { graph.current?.applyMessage(message) })
+        .onRejected(({ type, reason }): void => { console.warn(`EventsGraph | the server rejected a ${type}: ${reason}`) })
+        .onEnded(({ status, reason }): void => {
+          if (status === 'failed') { console.warn(`EventsGraph | the feed failed: ${reason}`) }
+          graph.current?.hideLoader()
+        })
 
       if (agentAllowed) {
-        new AgentControl(socket, () => graph.current, (request: ContextRequest): void => {
+        new AgentControl(socket, () => graph.current, (request: OpenFeedRequest): Promise<OpenFeedAnswer> => {
           setAgentRequest(request)
-          requestGraphData(request)
+          return requestGraphData(request)
         }).start()
       }
 

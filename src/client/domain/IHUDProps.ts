@@ -1,4 +1,4 @@
-import { ContextRequest } from "../../contract"
+import { OpenFeedRequest } from "../../contract"
 import RoomClient from "../room/RoomClient"
 
 /**
@@ -8,8 +8,8 @@ import RoomClient from "../room/RoomClient"
  */
 
 export default interface IHUDProps {
-  onRequestControlsUpdate: (data: ContextRequest) => void
+  onRequestControlsUpdate: (data: OpenFeedRequest) => void
   room?: RoomClient
   // The last request an agent made, which the request menu shows.
-  selectedRequest?: ContextRequest
+  selectedRequest?: OpenFeedRequest
 }

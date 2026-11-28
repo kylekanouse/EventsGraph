@@ -51,7 +51,7 @@ const remote = (policy: Partial<SourcePolicy> = {}): Harness => {
 
 const run = async (harness: Harness, params: Record<string, unknown> = {}): Promise<{ payloads: Payload[], close: () => void }> => {
   const payloads: Payload[] = []
-  const close = await harness.registry.open({ collection: 'scripted', context: 'feed', isStream: true, params }, (p) => payloads.push(p))
+  const close = await harness.registry.open({ oracle: 'scripted', context: 'feed', params }, (p) => payloads.push(p))
   return { payloads, close }
 }
 
@@ -140,8 +140,8 @@ describe('OracleRegistry', () => {
   it('refuses an unknown oracle or context', async () => {
     registry.register(flaky)
     available = true
-    await expect(registry.open({ collection: 'nowhere', context: 'c', isStream: true, params: {} }, () => {})).rejects.toThrow('Unable to find oracle nowhere')
-    await expect(registry.open({ collection: 'flaky', context: 'c', isStream: true, params: {} }, () => {})).rejects.toThrow('flaky has no context c')
+    await expect(registry.open({ oracle: 'nowhere', context: 'c', params: {} }, () => {})).rejects.toThrow('Unable to find oracle nowhere')
+    await expect(registry.open({ oracle: 'flaky', context: 'c', params: {} }, () => {})).rejects.toThrow('flaky has no context c')
   })
 
   it('lists only reachable oracles, and retries an unreachable one at most once per interval', async () => {

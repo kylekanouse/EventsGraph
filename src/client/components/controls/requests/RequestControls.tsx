@@ -1,6 +1,6 @@
 import React from "react"
 import { Grid, Typography, FormLabel, FormControl, Select, MenuItem, SelectChangeEvent } from "@mui/material"
-import { ContextRequest, ManifestContext } from "../../../../contract"
+import { OpenFeedRequest, ManifestContext } from "../../../../contract"
 import IControlProps from "../../../domain/IControlsProps"
 import GeneratedRequestControls from './GeneratedRequestControls'
 import { fetchManifests } from '../../../lib/manifests'
@@ -15,7 +15,7 @@ interface IRequestControlsState {
 
 interface IRequestControlsProps extends IControlProps {
   // A request made outside the menu, by an agent; the menu shows its context.
-  selected?: ContextRequest
+  selected?: OpenFeedRequest
 }
 
 interface ContextOption {
@@ -48,8 +48,8 @@ export default class RequestControls extends React.Component<IRequestControlsPro
 
   // A context missing from the menu may belong to a source that came up after the manifests were read, so they are
   // read once more before giving up; then the menu shows no context rather than a wrong one.
-  private async _select(request: ContextRequest): Promise<void> {
-    const value = optionValue(request.collection, request.context)
+  private async _select(request: OpenFeedRequest): Promise<void> {
+    const value = optionValue(request.oracle, request.context)
     let options = this.state.options
     if (!options.some((option) => option.value === value)) {
       options = await this._loadOptions()
@@ -81,7 +81,7 @@ export default class RequestControls extends React.Component<IRequestControlsPro
     FocusManager.restoreSceneFocus()
   }
 
-  handleControlsUpdate = (request: ContextRequest): void => {
+  handleControlsUpdate = (request: OpenFeedRequest): void => {
     this.props.onControlsUpdate(request)
   }
 

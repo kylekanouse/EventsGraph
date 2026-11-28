@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { Payload, validateSnapshot } from '../../../contract'
 import GraphState from '../GraphState'
-import Session, { FeedOpener } from '../Session'
+import Session, { FeedOpener, SessionEvent } from '../Session'
 
 const graph = () => {
   const state = new GraphState()
@@ -87,18 +87,19 @@ describe('validateSnapshot', () => {
 describe('a session applying a feed to its graph', () => {
 
   const open = async () => {
-    const emitted: Array<{ event: string, payload: any }> = []
-    const session = new Session('s1', { emit: (event, payload) => emitted.push({ event, payload }) })
+    const events: SessionEvent[] = []
+    const session = new Session('s1')
+    session.on((event) => events.push(event))
     let sink: (payload: Payload) => void = () => {}
     const opener: FeedOpener = {
-      open: async (_request, s) => { sink = s; return () => {} },
+      prepare: async () => ({ start: async (s) => { sink = s; return () => {} } }),
     }
-    const sub = await session.openFeed({ collection: 'o', context: 'c', isStream: true, params: {} }, opener)
-    return { emitted, send: (p: Payload) => sink(p), sub: sub! }
+    const sub = await session.open({ oracle: 'o', context: 'c', params: {} }, opener)
+    return { events, send: (p: Payload) => sink(p), sub: sub! }
   }
 
   it('sends what the graph accepts, reports what it rejects, and keeps seqs contiguous', async () => {
-    const { emitted, send, sub } = await open()
+    const { events, send, sub } = await open()
 
     send({ type: 'snapshot', graph: { nodes: [{ id: 'a' }, { id: 'b' }], links: [{ source: 'a', target: 'b' }] } })
     send({ type: 'delta', delta: { upsertLinks: [{ source: 'a', target: 'q' }] } })
@@ -106,14 +107,43 @@ describe('a session applying a feed to its graph', () => {
     send({ type: 'delta', delta: { upsertNodes: [{ id: 'q' }], upsertLinks: [{ source: 'a', target: 'q' }] } })
     send({ type: 'activity', activity: activity({ node: 'q' }) })
 
-    const messages = emitted.filter((e) => e.event === 'graphMessage').map((e) => e.payload)
+    const messages = events.flatMap((e) => e.type === 'PayloadApplied' ? [e.message] : [])
     expect(messages.map((m) => [m.type, m.seq])).toEqual([['snapshot', 1], ['delta', 2], ['activity', 3]])
 
-    expect(emitted.filter((e) => e.event === 'feedRejected').map((e) => e.payload)).toEqual([
-      { feed: sub.feed, type: 'delta', reason: 'link a→q: unknown target node q' },
-      { feed: sub.feed, type: 'activity', reason: 'unknown node q' },
+    expect(events.filter((e) => e.type === 'PayloadRejected')).toEqual([
+      { type: 'PayloadRejected', feed: sub.feed, messageType: 'delta', reason: 'link a→q: unknown target node q' },
+      { type: 'PayloadRejected', feed: sub.feed, messageType: 'activity', reason: 'unknown node q' },
     ])
     expect(sub.graph.toGraph().nodes.map((n) => n.id)).toEqual(['a', 'b', 'q'])
     expect(sub.isOpen).toBe(true)
+  })
+})
+
+describe('a session\'s domain events', () => {
+
+  it('opens, answers before starting the source, and ends a feed with its reason', async () => {
+    const events: SessionEvent[] = []
+    const order: string[] = []
+    const session = new Session('s1')
+    session.on((event) => { events.push(event); order.push(event.type) })
+    const opener: FeedOpener = {
+      prepare: async () => ({ start: async (sink) => { order.push('started'); sink({ type: 'error', code: 'x', message: 'gone' }); return () => {} } }),
+    }
+    await session.open({ oracle: 'o', context: 'c', params: { n: 1 } }, opener, (answer) => order.push(answer.ok ? 'answered' : 'refused'))
+    expect(order).toEqual(['answered', 'FeedOpened', 'started', 'PayloadApplied', 'FeedEnded'])
+    expect(events[0]).toMatchObject({ type: 'FeedOpened', oracle: 'o', context: 'c', params: { n: 1 } })
+    expect(events[2]).toMatchObject({ type: 'FeedEnded', status: 'failed', reason: 'gone' })
+    expect(session.openFeeds).toEqual([])
+  })
+
+  it('answers a refusal and opens nothing when the opener cannot prepare the feed', async () => {
+    const events: SessionEvent[] = []
+    const session = new Session('s1')
+    session.on((event) => events.push(event))
+    const answers: unknown[] = []
+    const opener: FeedOpener = { prepare: async () => { throw new Error('no such context') } }
+    expect(await session.open({ oracle: 'o', context: 'c', params: {} }, opener, (answer) => answers.push(answer))).toBeUndefined()
+    expect(answers).toEqual([{ ok: false, reason: 'no such context' }])
+    expect(events).toEqual([])
   })
 })

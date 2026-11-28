@@ -1,4 +1,4 @@
-import { ContextRequest } from '../../contract'
+import { OpenFeedRequest } from '../../contract'
 
 /**
  * IControlsProps
@@ -7,5 +7,5 @@ import { ContextRequest } from '../../contract'
  */
 
  export default interface IControlProps {
-  onControlsUpdate: (data: ContextRequest) => void
+  onControlsUpdate: (data: OpenFeedRequest) => void
 }

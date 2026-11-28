@@ -3,7 +3,7 @@ import http from 'http'
 import { AddressInfo } from 'net'
 import { Server } from 'socket.io'
 import { io as connect, Socket as ClientSocket } from 'socket.io-client'
-import initializeSocketIO from '../../socket'
+import initializeSocketIO from '../../transport/socket'
 import SessionRegistry from '../SessionRegistry'
 import { buildRegistry } from '../../sources'
 
@@ -14,9 +14,13 @@ const once = <T>(socket: ClientSocket, event: string, timeoutMs: number = 3000):
   socket.once(event, (payload: T) => { clearTimeout(timer); resolve(payload) })
 })
 
-const feedRequest = (requestId: string) => JSON.stringify({ collection: 'basicnetwork', context: 'basicnetwork-live', isStream: true, params: {}, requestId })
+const live = { oracle: 'basicnetwork', context: 'basicnetwork-live', params: {} }
 
-describe('sessions over Socket.IO', () => {
+const dummy = { oracle: 'dummydata', context: 'dummydata-basic', params: {} }
+
+type Answer = { ok: true, feed: string } | { ok: false, reason: string }
+
+describe('the viewer protocol over Socket.IO', () => {
 
   let server: http.Server
   let io: Server
@@ -30,6 +34,8 @@ describe('sessions over Socket.IO', () => {
     await once(socket, 'connect')
     return socket
   }
+
+  const open = (socket: ClientSocket, request: unknown): Promise<Answer> => socket.emitWithAck('openFeed', request)
 
   beforeAll(async () => {
     server = http.createServer()
@@ -45,20 +51,24 @@ describe('sessions over Socket.IO', () => {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   })
 
+  it('answers the open before the feed\'s first message, even when the source sends at once', async () => {
+    const a = await client()
+    const order: string[] = []
+    a.on('feedMessage', (m: any) => order.push(`message:${m.type}`))
+    a.emit('openFeed', dummy, (answer: Answer) => order.push(answer.ok ? 'ack' : 'refused'))
+    await once(a, 'feedEnded')
+    expect(order).toEqual(['ack', 'message:snapshot', 'message:complete'])
+  })
+
   it('streams to two viewers at once, and closing one leaves the other running', async () => {
 
     const a = await client(), b = await client()
     const received = { a: [] as any[], b: [] as any[] }
-    a.on('graphMessage', (m: any) => received.a.push(m))
-    b.on('graphMessage', (m: any) => received.b.push(m))
+    a.on('feedMessage', (m: any) => received.a.push(m))
+    b.on('feedMessage', (m: any) => received.b.push(m))
 
-    const openedA = once<any>(a, 'feedOpened'), openedB = once<any>(b, 'feedOpened')
-    a.emit('getGraphFeed', feedRequest('ra'))
-    b.emit('getGraphFeed', feedRequest('rb'))
-    const [feedA, feedB] = await Promise.all([openedA, openedB])
-
-    expect(feedA.requestId).toBe('ra')
-    expect(feedB.requestId).toBe('rb')
+    const [feedA, feedB] = await Promise.all([open(a, live), open(b, live)])
+    if (!feedA.ok || !feedB.ok) { throw new Error('refused') }
     expect(feedA.feed).not.toBe(feedB.feed)
 
     await wait(1300)
@@ -67,9 +77,9 @@ describe('sessions over Socket.IO', () => {
     expect(received.b.every((m) => m.feed === feedB.feed)).toBe(true)
     expect(received.a.map((m) => m.seq)).toEqual(received.a.map((_m, i) => i + 1))
 
-    const closed = once<any>(a, 'feedClosed')
-    a.emit('closeFeed', { feed: feedA.feed })
-    expect((await closed).feed).toBe(feedA.feed)
+    const ended = once<any>(a, 'feedEnded')
+    expect(await a.emitWithAck('closeFeed', { feed: feedA.feed })).toEqual({ ok: true })
+    expect(await ended).toEqual({ feed: feedA.feed, status: 'closed' })
 
     const countA = received.a.length, countB = received.b.length
     await wait(2200)
@@ -77,31 +87,31 @@ describe('sessions over Socket.IO', () => {
     expect(received.b.length).toBeGreaterThan(countB)
   }, 10000)
 
-  it('gives each viewer its own feed id and seqs from 1', async () => {
-
-    const a = await client(), b = await client()
-    const firstA = once<any>(a, 'graphMessage'), firstB = once<any>(b, 'graphMessage')
-    a.emit('getGraphFeed', feedRequest('fa'))
-    b.emit('getGraphFeed', feedRequest('fb'))
-
-    const [ma, mb] = await Promise.all([firstA, firstB])
-    expect(ma.type).toBe('snapshot')
-    expect(ma.seq).toBe(1)
-    expect(mb.seq).toBe(1)
-    expect(ma.feed).not.toBe(mb.feed)
-  })
-
-  it('acknowledges closing every stream, and drops the session on disconnect', async () => {
-
+  it('switches feeds without delivering anything more from the old one', async () => {
     const a = await client()
-    a.emit('getGraphFeed', feedRequest('rc'))
-    await once(a, 'feedOpened')
+    const received: any[] = []
+    a.on('feedMessage', (m: any) => received.push(m))
+
+    const first = await open(a, live)
+    if (!first.ok) { throw new Error('refused') }
+    a.emit('closeFeed', { feed: first.feed })
+    const second = await open(a, live)
+    if (!second.ok) { throw new Error('refused') }
+
+    const switchedAt = received.length
+    await wait(1300)
+    expect(received.slice(switchedAt).length).toBeGreaterThan(0)
+    expect(received.slice(switchedAt).every((m) => m.feed === second.feed)).toBe(true)
+  }, 5000)
+
+  it('closes every feed on request, and drops the session on disconnect', async () => {
+    const a = await client()
+    const opened = await open(a, live)
+    if (!opened.ok) { throw new Error('refused') }
     const id = a.id as string
     expect(sessions.get(id)?.openFeeds.length).toBe(1)
 
-    const acked = once(a, 'streamsClosed')
-    a.emit('closeStream')
-    await acked
+    expect(await a.emitWithAck('closeFeeds', {})).toEqual({ ok: true, closed: [opened.feed] })
     expect(sessions.get(id)?.openFeeds.length).toBe(0)
 
     a.close()
@@ -109,10 +119,18 @@ describe('sessions over Socket.IO', () => {
     expect(sessions.get(id)).toBeUndefined()
   })
 
-  it('refuses a request outside the schema', async () => {
+  it('refuses a request outside the schema, an unknown context, and params outside its schema', async () => {
     const a = await client()
-    const error = once<any>(a, 'error')
-    a.emit('getGraphFeed', JSON.stringify({ collection: '' }))
-    expect((await error).message).toBe('Invalid request')
+    expect(await open(a, { oracle: '' })).toMatchObject({ ok: false, reason: expect.stringContaining('Invalid request') })
+    expect(await open(a, { ...dummy, collection: 'dummydata' })).toMatchObject({ ok: false })
+    expect(await open(a, { ...live, context: 'nowhere' })).toEqual({ ok: false, reason: 'basicnetwork has no context nowhere' })
+    expect(await open(a, { ...dummy, params: { variant: 'nope' } })).toEqual({ ok: false, reason: 'variant must be one of basic, request, singleNode' })
+    expect(sessions.get(a.id as string)?.openFeeds.length).toBe(0)
+  })
+
+  it('refuses a fifth open feed', async () => {
+    const a = await client()
+    for (let i = 0; i < 4; i++) { expect((await open(a, live)).ok).toBe(true) }
+    expect(await open(a, live)).toEqual({ ok: false, reason: 'At most 4 open feeds per session' })
   })
 })

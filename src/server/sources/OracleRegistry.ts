@@ -1,7 +1,11 @@
-import { ContextRequest, Manifest, ManifestSchema, Payload, checkParams } from '../../contract'
+import { Manifest, ManifestSchema, OpenFeedRequest, Payload, checkParams } from '../../contract'
 import { logger } from '../platform/logger'
 import { DEFAULT_POLICY, SourcePolicy, openThroughBoundary } from './boundary'
 import { Close, OracleAdapter } from './OracleAdapter'
+
+export interface PreparedFeed {
+  start(sink: (payload: Payload) => void): Promise<Close>
+}
 
 interface Entry {
   adapter: OracleAdapter
@@ -70,9 +74,9 @@ export default class OracleRegistry {
   }
 
   // Throws when the oracle or context is unknown or the params break the context's schema; nothing is opened then.
-  async open(request: ContextRequest, sink: (payload: Payload) => void): Promise<Close> {
+  async prepare(request: OpenFeedRequest): Promise<PreparedFeed> {
 
-    const id = request.collection.toLowerCase()
+    const id = request.oracle.toLowerCase()
     const entry = this._entries.get(id)
     if (!entry) { throw new Error(`Unable to find oracle ${id}`) }
 
@@ -83,6 +87,10 @@ export default class OracleRegistry {
     const params = checkParams(context.params, request.params || {})
     if (!params.ok) { throw new Error(params.reason) }
 
-    return openThroughBoundary(id, entry.adapter, context, params.params, entry.policy, sink)
+    return { start: (sink) => openThroughBoundary(id, entry.adapter, context, params.params, entry.policy, sink) }
+  }
+
+  async open(request: OpenFeedRequest, sink: (payload: Payload) => void): Promise<Close> {
+    return (await this.prepare(request)).start(sink)
   }
 }

@@ -29,7 +29,10 @@ const IMPLICIT_DEPENDENCIES: Record<string, string> = {
 }
 
 // Identifiers and package names of removed concepts. A phase that retires a concept adds its names.
-const RETIRED: Array<{ name: string, pattern: RegExp, reason: string }> = [
+// Tests that check a retired field is refused may name it.
+const REFUSAL_TESTS: string[] = ['src/contract/__tests__/requests.test.ts', 'src/server/session/__tests__/sessions.test.ts']
+
+const RETIRED: Array<{ name: string, pattern: RegExp, reason: string, allowedIn?: string[] }> = [
   { name: '3d-force-graph-vr', pattern: /3d-force-graph-vr/, reason: 'the scene engine is the only renderer' },
   { name: 'LegacyForceGraphRenderer', pattern: /LegacyForceGraphRenderer/, reason: 'the scene engine is the only renderer' },
   { name: 'rendererFromQuery', pattern: /rendererFromQuery/, reason: 'the scene engine is the only renderer' },
@@ -47,6 +50,12 @@ const RETIRED: Array<{ name: string, pattern: RegExp, reason: string }> = [
   { name: 'EventsGraphDataRepo', pattern: /EventsGraphDataRepo/, reason: 'OracleRegistry holds the oracles' },
   { name: 'IEventsGraphCollection', pattern: /IEventsGraphCollection/, reason: 'adapters implement OracleAdapter' },
   { name: 'FeedSources', pattern: /FeedSources|IFeedContext|isFeedContext/, reason: 'the session opens feeds through its FeedOpener port' },
+  { name: 'collection', pattern: /\bcollection\b/, reason: 'requests name an oracle', allowedIn: REFUSAL_TESTS },
+  { name: 'isStream', pattern: /isStream/, reason: 'the manifest says whether a context streams', allowedIn: REFUSAL_TESTS },
+  { name: 'requestId', pattern: /requestId/, reason: 'the open is acknowledged with its feed id', allowedIn: REFUSAL_TESTS },
+  { name: 'ContextRequest', pattern: /ContextRequest/, reason: 'requests are OpenFeedRequest' },
+  { name: 'old viewer events', pattern: /getGraphFeed|graphMessage|closeStream|streamsClosed|'feedOpened'|feedClosed|feedFailed/, reason: 'the viewer protocol is openFeed, feedMessage, feedRejected and feedEnded' },
+  { name: 'GraphDataService', pattern: /GraphDataService/, reason: 'FeedClient holds the viewer\'s feed' },
 ]
 
 const imported = (from: string, to: string): string[] => crossings(graph, from, to)
@@ -121,7 +130,7 @@ describe('architecture: retired concepts stay retired', () => {
   const scanned = [...graph.files.filter((file) => file !== 'src/__tests__/architecture.test.ts' && !vendored(file)), 'package.json', 'vite.config.ts']
   const texts = scanned.map((file) => ({ file, text: fs.readFileSync(path.join(root, file), 'utf8') }))
 
-  it.each(RETIRED)('$name ($reason)', ({ pattern }) => {
-    expect(texts.filter(({ text }) => pattern.test(text)).map(({ file }) => file)).toEqual([])
+  it.each(RETIRED)('$name ($reason)', ({ pattern, allowedIn = [] }) => {
+    expect(texts.filter(({ file, text }) => !allowedIn.includes(file) && pattern.test(text)).map(({ file }) => file)).toEqual([])
   })
 })

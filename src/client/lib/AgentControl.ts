@@ -1,12 +1,12 @@
 import { Socket } from 'socket.io-client'
-import { ContextRequest } from '../../contract'
+import { OpenFeedAnswer, OpenFeedRequest } from '../../contract'
 import EventsGraph from './EventsGraph'
 
 type Answer = { ok: true, [key: string]: unknown } | { ok: false, reason: string }
 
 interface AgentCommand {
   command?: unknown
-  request?: ContextRequest
+  request?: OpenFeedRequest
   node?: unknown
   kinds?: unknown
   kind?: unknown
@@ -29,24 +29,25 @@ export default class AgentControl {
 
   private _graph          : () => EventsGraph | null
 
-  private _request        : (request: ContextRequest) => void
+  private _request        : (request: OpenFeedRequest) => Promise<OpenFeedAnswer>
 
-  constructor(socket: Socket, graph: () => EventsGraph | null, request: (request: ContextRequest) => void) {
+  constructor(socket: Socket, graph: () => EventsGraph | null, request: (request: OpenFeedRequest) => Promise<OpenFeedAnswer>) {
     this._socket  = socket
     this._graph   = graph
     this._request = request
   }
 
-  private _answer(command: AgentCommand): Answer {
+  private async _answer(command: AgentCommand): Promise<Answer> {
 
     const graph = this._graph()
     if (!graph) { return { ok: false, reason: 'the scene is not ready' } }
 
     switch (command.command) {
-      case 'openFeed':
+      case 'openFeed': {
         if (!command.request) { return { ok: false, reason: 'no request' } }
-        this._request(command.request)
-        return { ok: true }
+        const opened = await this._request(command.request)
+        return opened.ok ? { ok: true, feed: opened.feed } : opened
+      }
       case 'focusNode':
         if (typeof command.node !== 'string') { return { ok: false, reason: 'no node named' } }
         return graph.focusNodeByRef(command.node)
@@ -73,13 +74,9 @@ export default class AgentControl {
     this._socket.on('connect', allow)
     if (this._socket.connected) { allow() }
     this._socket.on('agentCommand', (command: AgentCommand, ack?: (answer: Answer) => void): void => {
-      let answer: Answer
-      try {
-        answer = this._answer(command || {})
-      } catch (err) {
-        answer = { ok: false, reason: (err as Error).message }
-      }
-      if (typeof ack === 'function') { ack(answer) }
+      this._answer(command || {})
+        .catch((err: unknown): Answer => ({ ok: false, reason: (err as Error).message }))
+        .then((answer) => { if (typeof ack === 'function') { ack(answer) } })
     })
     return this
   }

@@ -7,7 +7,7 @@ const registry = buildRegistry()
 
 const open = async (params: Record<string, unknown>): Promise<Payload[]> => {
   const payloads: Payload[] = []
-  await registry.open({ collection: 'dummydata', context: 'dummydata-basic', isStream: false, params }, (p) => payloads.push(p))
+  await registry.open({ oracle: 'dummydata', context: 'dummydata-basic', params }, (p) => payloads.push(p))
   return payloads
 }
 

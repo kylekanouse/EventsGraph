@@ -3,7 +3,7 @@ import http from 'http'
 import { AddressInfo } from 'net'
 import { Server } from 'socket.io'
 import { io as connect, Socket as ClientSocket } from 'socket.io-client'
-import initializeSocketIO from '../../socket'
+import initializeSocketIO from '../../transport/socket'
 import { buildRegistry } from '../../sources'
 import RoomRegistry from '../RoomRegistry'
 import { cleanName } from '../presence'
@@ -127,9 +127,9 @@ describe('rooms and presence over Socket.IO', () => {
   it('carries presence, never data: a feed one participant opens reaches no one else', async () => {
     const a = await client(), b = await client()
     await join(a, 'demo'); await join(b, 'demo')
-    a.emit('getGraphFeed', JSON.stringify({ collection: 'basicnetwork', context: 'basicnetwork-live', isStream: true, params: {} }))
+    expect(await a.emitWithAck('openFeed', { oracle: 'basicnetwork', context: 'basicnetwork-live', params: {} })).toMatchObject({ ok: true })
     await wait(1500)
-    expect(received(a, 'graphMessage').length).toBeGreaterThan(0)
-    expect(b.events.filter(([e]) => ['graphMessage', 'feedOpened'].includes(e))).toEqual([])
+    expect(received(a, 'feedMessage').length).toBeGreaterThan(0)
+    expect(b.events.filter(([e]) => e.startsWith('feed'))).toEqual([])
   })
 })

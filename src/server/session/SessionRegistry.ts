@@ -1,5 +1,5 @@
 import { GraphLimits } from './GraphState'
-import Session, { SessionTransport } from './Session'
+import Session, { AskPage } from './Session'
 
 /**
  * SessionRegistry
@@ -19,9 +19,9 @@ export default class SessionRegistry {
 
   get size(): number { return this._sessions.size }
 
-  open(id: string, transport: SessionTransport): Session {
+  open(id: string, ask?: AskPage): Session {
     this._sessions.get(id)?.closeAll()
-    const session = new Session(id, transport, this._graphLimits)
+    const session = new Session(id, { ask, graphLimits: this._graphLimits })
     this._sessions.set(id, session)
     return session
   }

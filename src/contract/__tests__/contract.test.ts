@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ActivitySchema, ContextRequestSchema, EncodingProfileSchema, LinkSchema, ManifestSchema, MessageSchema, NodeSchema, PayloadSchema, createSchemas } from '..'
+import { ActivitySchema, EncodingProfileSchema, LinkSchema, ManifestSchema, MessageSchema, NodeSchema, PayloadSchema, createSchemas } from '..'
 
 describe('contract boundaries', () => {
 
@@ -10,11 +10,6 @@ describe('contract boundaries', () => {
   it('identifies a link by its endpoints only', () => {
     expect(LinkSchema.safeParse({ source: 'a', target: 'b' }).success).toBe(true)
     expect(LinkSchema.safeParse({ id: 'l1', source: 'a', target: 'b' }).success).toBe(false)
-  })
-
-  it('takes a request without a contract version', () => {
-    expect(ContextRequestSchema.safeParse({ collection: 'o', context: 'c' }).success).toBe(true)
-    expect(ContextRequestSchema.strict().safeParse({ collection: 'o', context: 'c', contractVersion: '2' }).success).toBe(false)
   })
 
   it('takes an activity on a link or on a node, not both and not neither', () => {

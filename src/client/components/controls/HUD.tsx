@@ -1,5 +1,5 @@
 import React from "react"
-import { ContextRequest } from "../../../contract"
+import { OpenFeedRequest } from "../../../contract"
 import IHUDProps from "../../domain/IHUDProps"
 import RequestControls from './requests/RequestControls'
 import Button from '../form/EGCircularButton'
@@ -55,10 +55,10 @@ export default class HUD extends React.Component<IHUDProps, IHUDState> {
   /**
    * onRequestControlUpdate
    *
-   * @param {ContextRequest} resp
+   * @param {OpenFeedRequest} resp
    */
 
-  onRequestControlsUpdate = (resp: ContextRequest): void => {
+  onRequestControlsUpdate = (resp: OpenFeedRequest): void => {
     this.props.onRequestControlsUpdate(resp)
   }
 

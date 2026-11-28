@@ -22,6 +22,29 @@ conventions.
 - **CI on Linux** (`.github/workflows/ci.yml`): lint, both typechecks,
   tests and the client build.
 
+### Changed (BREAKING)
+
+- **The viewer protocol.** Requests and answers are acknowledged
+  Socket.IO events; requests are objects, not JSON strings.
+
+  | Before | Now |
+  | :-- | :-- |
+  | `getGraphFeed` (JSON string) | `openFeed` (object), answered `{ ok: true, feed }` or `{ ok: false, reason }` |
+  | `feedOpened` | the `openFeed` answer |
+  | `graphMessage` | `feedMessage` |
+  | `feedClosed`, `feedFailed` | `feedEnded { feed, status, reason? }` |
+  | `closeStream` / `streamsClosed` | `closeFeeds`, answered `{ ok: true, closed }` |
+  | `closeFeed` | `closeFeed`, now answered `{ ok: true }` |
+  | `error` (for feed problems) | a refused `openFeed` answer |
+
+  The server answers an open before the feed's first message.
+- **Requests name an `oracle`, not a `collection`.** `isStream` and
+  `requestId` are gone: the manifest says whether a context streams,
+  and the open's answer names the feed.
+- **MCP control tools** take and report `oracle` instead of
+  `collection`; `open_feed` reports the feed id the viewer's page
+  opened.
+
 ### Removed (BREAKING)
 
 - **Contract v1.** `getGraphData` and `getGraphDataStream` are gone,
@@ -72,6 +95,12 @@ conventions.
 
 ### Changed
 
+- The session reports typed domain events (`FeedOpened`,
+  `PayloadApplied`, `PayloadRejected`, `FeedEnded`); the socket
+  transport and agent control subscribe to them.
+- The client's `FeedClient` replaces `GraphDataService`: switching feeds
+  closes the previous one without waiting, and messages from any other
+  feed are dropped.
 - **Every oracle passes the same feed boundary.** Built-in and remote
   sources alike get parameter checks against the manifest, contract
   validation within the configured limits, the attrs allow-list, a

@@ -1,6 +1,5 @@
-import { v4 as uuidv4 } from 'uuid'
 import { Manifest } from '../../contract'
-import Session from '../session/Session'
+import Session, { SessionEvent } from '../session/Session'
 import SessionRegistry from '../session/SessionRegistry'
 
 export const AGENT_COMMAND_EVENT: string = 'agentCommand'
@@ -15,7 +14,7 @@ export type FeedStatus = 'receiving' | 'completed' | 'failed' | 'waiting'
 
 export interface OpenFeedResult {
   session: string
-  collection: string
+  oracle: string
   context: string
   feed?: string
   status: FeedStatus
@@ -74,10 +73,10 @@ export default class SceneControl {
     return rest
   }
 
-  listSessions(): Array<{ session: string, feeds: Array<{ feed: string, collection: string, context: string, status: string }> }> {
+  listSessions(): Array<{ session: string, feeds: Array<{ feed: string, oracle: string, context: string, status: string }> }> {
     return this._sessions.list().filter((session) => session.agentControl).map((session) => ({
       session: session.id,
-      feeds: session.openFeeds.map((sub) => ({ feed: sub.feed, collection: sub.context.oracleId, context: sub.context.contextId, status: sub.status })),
+      feeds: session.openFeeds.map((sub) => ({ feed: sub.feed, oracle: sub.context.oracleId, context: sub.context.contextId, status: sub.status })),
     }))
   }
 
@@ -91,39 +90,46 @@ export default class SceneControl {
     }))
   }
 
-  async openFeed(input: { session?: string, collection: string, context: string, params?: Record<string, unknown> }): Promise<OpenFeedResult> {
+  // The page opens the feed through the same path as the HUD and answers with its id. Events are recorded from before
+  // the request, since the feed's first message can arrive before the page's answer.
+  async openFeed(input: { session?: string, oracle: string, context: string, params?: Record<string, unknown> }): Promise<OpenFeedResult> {
 
     const session = this._resolve(input.session)
-    const manifest = (await this._manifests()).find((m) => m.oracle.id === input.collection)
+    const manifest = (await this._manifests()).find((m) => m.oracle.id === input.oracle)
     const context = manifest?.contexts.find((c) => c.id === input.context)
-    if (!context) { throw new Error(`No context ${input.context} in ${input.collection}. Use list_oracles.`) }
+    if (!context) { throw new Error(`No context ${input.context} in ${input.oracle}. Use list_oracles.`) }
 
-    const requestId = uuidv4()
-    const request = {
-      collection: input.collection, context: input.context, params: input.params || {},
-      isStream: context.streamable, requestId,
+    const request = { oracle: input.oracle, context: input.context, params: input.params || {} }
+    const base = { session: session.id, oracle: input.oracle, context: input.context }
+
+    const seen: SessionEvent[] = []
+    let waiting: ((event: SessionEvent) => void) | undefined
+    const stopObserving = session.on((event) => { seen.push(event); waiting?.(event) })
+
+    const outcomeOf = (event: SessionEvent, feed: string): OpenFeedResult | undefined => {
+      if (event.feed !== feed) { return undefined }
+      if (event.type === 'FeedEnded') { return { ...base, feed, status: event.status === 'completed' ? 'completed' : 'failed', ...(event.reason ? { reason: event.reason } : {}) } }
+      if (event.type === 'PayloadApplied') { return { ...base, feed, status: event.message.type === 'complete' ? 'completed' : 'receiving' } }
+      return undefined
     }
-    const base = { session: session.id, collection: input.collection, context: input.context }
-
-    let stopObserving = (): void => {}
-    const outcome = new Promise<OpenFeedResult>((resolve) => {
-      let feed: string | undefined
-      const timer = setTimeout(() => resolve({ ...base, feed, status: 'waiting' }), this._timeoutMs)
-      const done = (result: OpenFeedResult): void => { clearTimeout(timer); resolve(result) }
-      stopObserving = session.observe((event, payload) => {
-        if (event === 'feedOpened' && payload?.requestId === requestId) { feed = payload.feed; return }
-        if (event === 'error' && feed === undefined) { done({ ...base, status: 'failed', reason: payload?.message }); return }
-        if (feed === undefined || payload?.feed !== feed) { return }
-        if (event === 'feedFailed') { done({ ...base, feed, status: 'failed', reason: payload.reason }) }
-        if (event === 'graphMessage') {
-          done({ ...base, feed, status: payload?.type === 'complete' ? 'completed' : 'receiving' })
-        }
-      })
-    })
 
     try {
-      await this._ask(session, { command: 'openFeed', request })
-      return await outcome
+      const answer = await this._ask(session, { command: 'openFeed', request })
+      if (typeof answer.feed !== 'string') { return { ...base, status: 'failed', reason: String(answer.reason || 'the page did not open a feed') } }
+      const feed = answer.feed
+
+      for (const event of seen) {
+        const outcome = outcomeOf(event, feed)
+        if (outcome) { return outcome }
+      }
+
+      return await new Promise<OpenFeedResult>((resolve) => {
+        const timer = setTimeout(() => resolve({ ...base, feed, status: 'waiting' }), this._timeoutMs)
+        waiting = (event): void => {
+          const outcome = outcomeOf(event, feed)
+          if (outcome) { clearTimeout(timer); resolve(outcome) }
+        }
+      })
     } finally {
       stopObserving()
     }

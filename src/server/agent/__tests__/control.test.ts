@@ -5,7 +5,7 @@ import { Server } from 'socket.io'
 import { io as connect, Socket as ClientSocket } from 'socket.io-client'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import initializeSocketIO from '../../socket'
+import initializeSocketIO from '../../transport/socket'
 import SessionRegistry from '../../session/SessionRegistry'
 import { buildRegistry } from '../../sources'
 import SceneControl from '../SceneControl'
@@ -17,16 +17,15 @@ const once = <T>(socket: ClientSocket, event: string): Promise<T> => new Promise
 
 type Answer = Record<string, unknown>
 
-// Stands in for the viewer's page: opens feeds the way GraphDataService does and answers the other commands.
+// Stands in for the viewer's page: opens feeds the way FeedClient does and answers with the feed id, as the page does.
 const viewer = async (url: string, allow: boolean, answers: { focusNode?: (node: string) => Answer } = {}) => {
   const socket = connect(url, { transports: ['websocket'], forceNew: true })
   await once(socket, 'connect')
   const messages: any[] = []
-  socket.on('graphMessage', (m) => messages.push(m))
+  socket.on('feedMessage', (m) => messages.push(m))
   socket.on('agentCommand', (command: any, ack: (answer: Answer) => void) => {
     if (command.command === 'openFeed') {
-      socket.emit('getGraphFeed', JSON.stringify(command.request))
-      ack({ ok: true })
+      socket.emit('openFeed', command.request, (answer: Answer) => ack(answer))
     } else if (command.command === 'focusNode') {
       ack(answers.focusNode ? answers.focusNode(command.node) : { ok: true, node: { id: command.node } })
     } else if (command.command === 'describeScene') {
@@ -102,12 +101,12 @@ describe('agent control over MCP', () => {
     const oracles = (await call(client, 'list_oracles')).value
     expect(oracles.find((o: any) => o.id === 'basicnetwork').contexts.map((c: any) => c.id)).toContain('basicnetwork-live')
 
-    const opened = await call(client, 'open_feed', { collection: 'basicnetwork', context: 'basicnetwork-live' })
+    const opened = await call(client, 'open_feed', { oracle: 'basicnetwork', context: 'basicnetwork-live' })
     expect(opened.value).toMatchObject({ session: page.sessionId, status: 'receiving' })
     expect(page.messages[0]).toMatchObject({ type: 'snapshot', feed: opened.value.feed })
 
     const listed = (await call(client, 'list_sessions')).value
-    expect(listed).toEqual([{ session: page.sessionId, feeds: [{ feed: opened.value.feed, collection: 'basicnetwork', context: 'basicnetwork-live', status: 'live' }] }])
+    expect(listed).toEqual([{ session: page.sessionId, feeds: [{ feed: opened.value.feed, oracle: 'basicnetwork', context: 'basicnetwork-live', status: 'live' }] }])
 
     const scene = (await call(client, 'describe_scene')).value
     expect(scene).toMatchObject({ session: page.sessionId, nodeCount: 3, kinds: { service: 3 }, feeds: [{ feed: opened.value.feed }] })
@@ -119,7 +118,7 @@ describe('agent control over MCP', () => {
   it('refuses a context that is not listed, and reports a feed the source refuses', async () => {
     const page = await viewer(url, true)
     sockets.push(page.socket)
-    const unknown = await call(client, 'open_feed', { collection: 'basicnetwork', context: 'nowhere' })
+    const unknown = await call(client, 'open_feed', { oracle: 'basicnetwork', context: 'nowhere' })
     expect(unknown).toEqual({ isError: true, value: 'No context nowhere in basicnetwork. Use list_oracles.' })
   })
 

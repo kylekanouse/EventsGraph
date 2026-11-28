@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import React, { act } from 'react'
 import { createRoot, Root } from 'react-dom/client'
-import { ContextRequest, Manifest } from '../../../../../contract'
+import { OpenFeedRequest, Manifest } from '../../../../../contract'
 
 const { manifests } = vi.hoisted(() => ({ manifests: { calls: 0, responses: [] as Manifest[][] } }))
 
@@ -32,7 +32,7 @@ describe('RequestControls showing a request made outside the menu', () => {
   let container: HTMLDivElement
   let root: Root
 
-  const render = async (selected?: ContextRequest): Promise<void> => {
+  const render = async (selected?: OpenFeedRequest): Promise<void> => {
     await act(async () => { root.render(React.createElement(RequestControls, { onControlsUpdate: () => {}, selected })) })
   }
 
@@ -57,11 +57,11 @@ describe('RequestControls showing a request made outside the menu', () => {
     await render()
     expect(shown()).toContain('Select Context')
 
-    await render({ collection: 'mesh', context: 'topology', isStream: true, params: { services: 12 } })
+    await render({ oracle: 'mesh', context: 'topology', params: { services: 12 } })
     expect(shown()).toBe('Mesh: Topology')
     expect(fieldValue()).toBe('12')
 
-    await render({ collection: 'mesh', context: 'topology', isStream: true, params: { services: 20 } })
+    await render({ oracle: 'mesh', context: 'topology', params: { services: 20 } })
     expect(fieldValue()).toBe('20')
   })
 
@@ -72,14 +72,14 @@ describe('RequestControls showing a request made outside the menu', () => {
       contexts: [{ id: 'dummydata-basic', label: 'Fixed graph', streamable: false, params: { type: 'object', properties: { variant: { type: 'string', enum: ['basic', 'singleNode'], default: 'basic' } } } }],
     }]]
     await render()
-    await render({ collection: 'dummydata', context: 'dummydata-basic', isStream: false, params: { variant: 'singleNode' } })
+    await render({ oracle: 'dummydata', context: 'dummydata-basic', params: { variant: 'singleNode' } })
     expect(shown()).toBe('Dummy data: Fixed graph')
   })
 
   it('reads the manifests again for a context it does not list yet', async () => {
     manifests.responses = [[], [live('late', 'Late source')]]
     await render()
-    await render({ collection: 'late', context: 'topology', isStream: true, params: {} })
+    await render({ oracle: 'late', context: 'topology', params: {} })
     expect(manifests.calls).toBe(2)
     expect(shown()).toBe('Late source: Topology')
     expect(fieldValue()).toBe('8')
@@ -87,8 +87,8 @@ describe('RequestControls showing a request made outside the menu', () => {
 
   it('shows no context rather than a wrong one when the request\'s context is not offered', async () => {
     await render()
-    await render({ collection: 'mesh', context: 'topology', isStream: true, params: {} })
-    await render({ collection: 'retired', context: 'gone', isStream: false, params: {} })
+    await render({ oracle: 'mesh', context: 'topology', params: {} })
+    await render({ oracle: 'retired', context: 'gone', params: {} })
     expect(shown()).toContain('Select Context')
     expect(fieldValue()).toBeUndefined()
   })

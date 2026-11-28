@@ -79,7 +79,7 @@ describe('the basic network oracle', () => {
   })
 
   it('opens the live context with its attrs intact, and refuses a context it does not have', async () => {
-    const request = (context: string) => ({ collection: 'basicnetwork', context, isStream: true, params: {} })
+    const request = (context: string) => ({ oracle: 'basicnetwork', context, params: {} })
     await expect(registry.open(request('nonexistent'), () => {})).rejects.toThrow('basicnetwork has no context nonexistent')
 
     const payloads: Payload[] = []
