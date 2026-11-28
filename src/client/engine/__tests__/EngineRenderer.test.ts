@@ -167,4 +167,18 @@ describe('EngineRenderer', () => {
     const hit = renderer.pick(new Ray(new Vector3(0, 0, 200), new Vector3(0, 0, -1)))
     expect(hit?.id).toBe('near')
   })
+
+  it('draws link activities and node pulses from one pool, and reports them in stats', async () => {
+    load()
+    await settle(renderer)
+
+    renderer.emitActivity({ id: '1', source: 'a', target: 'b' })
+    renderer.emitActivity({ id: '2', node: 'c' })
+    renderer.emitActivity({ id: '3', node: 'missing' })
+
+    const stats = renderer.stats()
+    expect(stats.activitiesInFlight).toBe(2)
+    expect(stats.activitiesRejected).toBe(1)
+    expect(scene.getObjectsByProperty('name', 'eg-activity-layer')).toHaveLength(1)
+  })
 })

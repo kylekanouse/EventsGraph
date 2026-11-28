@@ -10,11 +10,14 @@ import { placeNodes } from './layout/placement'
 import NodeLayer, { ACTIVE_SCALE } from './render/NodeLayer'
 import LinkLayer from './render/LinkLayer'
 import LabelLayer from './render/LabelLayer'
-import { createDefaultEncoder } from './render/defaultEncoding'
+import ActivityLayer from './render/ActivityLayer'
+import VoicePool from './audio/VoicePool'
+import { activityColor, createDefaultEncoder } from './render/defaultEncoding'
 import HoverPresenter from './host/HoverPresenter'
 
 // A change re-energises the layout this much instead of restarting it, so existing nodes barely move.
 const NUDGE_ALPHA: number = 0.3,
+      ACTIVITY_SOUND_URL: string = './assets/audio/bee_buzz.ogg',
       LINK_PICK_RADIUS: number = 1.5,
       INITIAL_CAPACITY: number = 256,
       STATE_HIDDEN: number = stateCode('hidden'),
@@ -29,6 +32,7 @@ export interface EngineRendererOptions {
   createLayoutPort?: () => LayoutPort
   layoutParams?: LayoutParams
   random?: () => number
+  now?: () => number
 }
 
 class EngineNodeHandle implements NodeHandle {
@@ -84,6 +88,12 @@ export default class EngineRenderer implements SceneRenderer {
 
   private _cameraPosition       : Vector3                             = new Vector3()
 
+  private _activities           : ActivityLayer                       = new ActivityLayer()
+
+  private _voices               : VoicePool
+
+  private _now                  : () => number
+
   private _hoverPresenter       : HoverPresenter
 
   private _handles              : Map<Id, EngineNodeHandle>           = new Map()
@@ -106,6 +116,7 @@ export default class EngineRenderer implements SceneRenderer {
 
     this._options         = options
     this._random          = options.random || Math.random
+    this._now             = options.now || ((): number => performance.now())
     this.store            = new SceneStore(createDefaultEncoder(), INITIAL_CAPACITY)
     this._linkLayer       = new LinkLayer(this.root)
     this._hoverPresenter  = new HoverPresenter(options.element, (): Object3D => this.root)
@@ -119,6 +130,8 @@ export default class EngineRenderer implements SceneRenderer {
     this.root.name = 'eg-scene-engine'
     this.root.add(this._nodeLayer.group)
     this.root.add(this._labelLayer.group)
+    this._activities.attachTo(this.root)
+    this._voices = new VoicePool(this.root, (): AudioListener | undefined => options.getAudioListener?.())
   }
 
   get size(): number { return this.store.size }
@@ -166,6 +179,7 @@ export default class EngineRenderer implements SceneRenderer {
     layout.sendTopology(change)
 
     changes.removedNodes.forEach((id: Id): void => { this._handles.delete(id) })
+    this._activities.retireNodes(slots.removedNodes)
 
     if (this._hover && !this._targetExists(this._hover)) { this.setHover(null) }
 
@@ -232,18 +246,35 @@ export default class EngineRenderer implements SceneRenderer {
 
   emitActivity(activity: SceneActivity): void {
 
+    const store = this.store,
+          now = this._now(),
+          p = this._layout.positions
+
     if (activity.source === undefined || activity.target === undefined) {
-      if (activity.node === undefined) { this._rejectActivity(activity, 'activity names no link'); return }
-      if (this.store.slotOf(activity.node) === undefined) { this._rejectActivity(activity, `unknown node ${activity.node}`) }
+
+      if (activity.node === undefined) { this._rejectActivity(activity, 'activity names no link or node'); return }
+
+      const slot = store.slotOf(activity.node)
+      if (slot === undefined) { this._rejectActivity(activity, `unknown node ${activity.node}`); return }
+
+      const color = Array.from(store.nodeColor.subarray(slot * 3, slot * 3 + 3)) as [number, number, number]
+      this._activities.emit({ source: slot, color: activityColor(store.nodeAt(slot)?.kind, color), radius: store.nodeSize[slot] }, now)
+      this._voices.play(ACTIVITY_SOUND_URL, p[slot * 3], p[slot * 3 + 1], p[slot * 3 + 2], now)
       return
     }
 
-    if (this.store.linkSlotOf(linkKey(activity.source, activity.target)) === undefined) {
-      this._rejectActivity(activity, `unknown link ${activity.source}→${activity.target}`)
-    }
+    const link = store.link(linkKey(activity.source, activity.target))
+    if (!link) { this._rejectActivity(activity, `unknown link ${activity.source}→${activity.target}`); return }
+
+    const color = Array.from(store.linkColor.subarray(link.slot * 3, link.slot * 3 + 3)) as [number, number, number],
+          s = link.sourceSlot * 3
+
+    this._activities.emit({ source: link.sourceSlot, target: link.targetSlot, color: activityColor(store.nodeAt(link.sourceSlot)?.kind, color) }, now)
+    this._voices.play(ACTIVITY_SOUND_URL, p[s], p[s + 1], p[s + 2], now)
   }
 
   clear(): void {
+    this._activities.clear()
     const applied = this.store.clear()
     this._handles.clear()
     this._afterApply(applied, 0)
@@ -390,6 +421,11 @@ export default class EngineRenderer implements SceneRenderer {
           camera = this._options.getCamera?.()
 
     this._labelLayer.sync(this.store, positions, this._hoverSlot(), camera ? camera.getWorldPosition(this._cameraPosition) : undefined, timeMs)
+    this._activities.sync(positions, this._now())
+
+    // Positional audio is heard from the listener's position, so the listener has to ride on the camera.
+    const listener = this._options.getAudioListener?.()
+    if (listener && camera && !listener.parent) { camera.add(listener) }
 
     if (!moved && !this._colorsDirty && !this._positionsDirty) { return }
 
@@ -409,6 +445,8 @@ export default class EngineRenderer implements SceneRenderer {
       drawCalls: this._options.getRenderer?.()?.info.render.calls,
       activitiesRejected: this._activitiesRejected,
       layoutMsPerTick: this._layout.msPerTick,
+      activitiesInFlight: this._activities.counts.inFlight,
+      activitiesDropped: this._activities.counts.dropped,
     }
   }
 
@@ -418,6 +456,8 @@ export default class EngineRenderer implements SceneRenderer {
     this._nodeLayer.dispose()
     this._linkLayer.dispose()
     this._labelLayer.dispose()
+    this._activities.dispose()
+    this._voices.dispose()
     this._hoverPresenter.dispose()
     this.root.removeFromParent()
   }

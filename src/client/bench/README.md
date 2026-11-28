@@ -34,8 +34,9 @@ A phase that hits its cap is listed in `timedOut`.
 ## Result
 
 The result appears in an overlay with a **Download JSON** link, on `window.__EVENTSGRAPH_BENCH__`, and in the
-console. Per phase it reports `frames`, `fps`, `p50Ms`, `p95Ms`, `maxMs`, `drawCalls`, `heapMB` and
-`layoutMsPerTick`. `heapMB` is present only in Chromium-based browsers; `layoutMsPerTick` only for the engine, whose
+console. Per phase it reports `frames`, `fps`, `p50Ms`, `p95Ms`, `maxMs`, `drawCalls`, `heapMB`,
+`layoutMsPerTick` and `activities` (in flight, dropped and rejected so far; the legacy renderer reports only
+rejections). `heapMB` is present only in Chromium-based browsers; `layoutMsPerTick` only for the engine, whose
 layout runs in a worker and reports its own tick time.
 
 Frames are sampled from A-Frame's tick, which keeps running inside an immersive WebXR session. Software

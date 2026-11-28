@@ -22,6 +22,17 @@ const snapshot = (): SceneSnapshot => ({
 
 const rayAt = (point: Vector3): Ray => new Ray(point.clone().add(new Vector3(0, 0, 500)), new Vector3(0, 0, -1))
 
+// A ray that reaches the node before any other: it arrives from the side away from the other nodes.
+const rayToward = (renderer: SceneRenderer, id: string): Ray => {
+  const target = renderer.node(id)?.position() as Vector3,
+        others = [...renderer.nodes()].filter((n) => n.id !== id).map((n) => n.position() as Vector3),
+        centroid = others.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(Math.max(1, others.length)),
+        away = target.clone().sub(centroid)
+  if (away.lengthSq() < 1e-6) { away.set(0, 0, 1) }
+  away.normalize()
+  return new Ray(target.clone().addScaledVector(away, 500), away.negate())
+}
+
 // Every SceneRenderer adapter must pass this suite.
 export const describeSceneRendererContract = (name: string, harness: SceneRendererHarness): void => {
 
@@ -160,7 +171,7 @@ export const describeSceneRendererContract = (name: string, harness: SceneRender
       const position = renderer.node('a')?.position()
       expect(position).toBeTruthy()
 
-      const hit = renderer.pick(rayAt(position as Vector3))
+      const hit = renderer.pick(rayToward(renderer, 'a'))
       expect(hit?.kind).toBe('node')
       expect(hit?.id).toBe('a')
 
@@ -172,13 +183,13 @@ export const describeSceneRendererContract = (name: string, harness: SceneRender
       renderer.applySnapshot(snapshot())
       await harness.settle(renderer)
 
-      const position = renderer.node('a')?.position() as Vector3
+      const ray = rayToward(renderer, 'a')
       renderer.setNodeState('a', 'hidden')
 
-      expect(renderer.pick(rayAt(position))?.id).not.toBe('a')
+      expect(renderer.pick(ray)?.id).not.toBe('a')
 
       renderer.setNodeState('a', 'default')
-      expect(renderer.pick(rayAt(position))?.id).toBe('a')
+      expect(renderer.pick(ray)?.id).toBe('a')
     })
 
     it('picks a link when no node is under the ray', async () => {

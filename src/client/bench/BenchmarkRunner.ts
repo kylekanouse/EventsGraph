@@ -10,6 +10,13 @@ export interface BenchTarget {
   onLayoutStopped(cb: () => void): unknown
   drawCalls(): number | undefined
   layoutMsPerTick?(): number | undefined
+  activityCounts?(): ActivityCounts | undefined
+}
+
+export interface ActivityCounts {
+  inFlight?: number
+  dropped?: number
+  rejected: number
 }
 
 export interface FrameSampler {
@@ -24,6 +31,7 @@ export interface PhaseResult extends FrameSummary {
   drawCalls?: number
   heapMB?: number
   layoutMsPerTick?: number
+  activities?: ActivityCounts
 }
 
 export interface BenchResult {
@@ -131,6 +139,7 @@ export const runBenchmark = async (
       drawCalls: target.drawCalls(),
       heapMB: heapMB(),
       layoutMsPerTick: (msPerTick === undefined) ? undefined : Math.round(msPerTick * 100) / 100,
+      activities: target.activityCounts?.(),
     }
   }
 

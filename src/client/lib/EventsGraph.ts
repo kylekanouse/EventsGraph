@@ -540,6 +540,11 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
   layoutMsPerTick(): number | undefined { return this._renderer.stats().layoutMsPerTick }
 
+  activityCounts(): { inFlight?: number, dropped?: number, rejected: number } {
+    const stats = this._renderer.stats()
+    return { inFlight: stats.activitiesInFlight, dropped: stats.activitiesDropped, rejected: stats.activitiesRejected }
+  }
+
   /**
    * updateProgressText
    *
