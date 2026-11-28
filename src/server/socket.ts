@@ -7,6 +7,8 @@ import { logger } from './lib/logger'
 import EventsGraphDataRepo from './lib/repos/EventsGraphDataRepo'
 import SessionRegistry from './session/SessionRegistry'
 import Session, { FeedSources } from './session/Session'
+import RoomRegistry from './room/RoomRegistry'
+import { registerRoomHandlers } from './room/roomHandlers'
 
 const parseRequest = (socket: Socket, raw: unknown): IEventsGraphCollectionContextRequest | undefined => {
 
@@ -33,7 +35,7 @@ const defaultSources: FeedSources = {
 }
 
 // Each connection is its own session: its requests, feeds and messages never reach another viewer.
-export default (io: Server, sources: FeedSources = defaultSources, sessions: SessionRegistry = new SessionRegistry()): SessionRegistry => {
+export default (io: Server, sources: FeedSources = defaultSources, sessions: SessionRegistry = new SessionRegistry(), rooms: RoomRegistry = new RoomRegistry()): SessionRegistry => {
 
   io.on("connection", (socket: Socket) => {
 
@@ -77,6 +79,9 @@ export default (io: Server, sources: FeedSources = defaultSources, sessions: Ses
       logger.info({ session: session.id, allow: session.agentControl }, 'SOCKET: agent control')
       if (typeof ack === 'function') { ack({ allow: session.agentControl, session: session.id }) }
     })
+
+    // Rooms carry presence only and never touch the session's feeds.
+    registerRoomHandlers(socket, rooms)
 
     socket.on("disconnect", (reason: string) => {
       logger.info({ reason, session: session.id }, 'SOCKET: disconnect')

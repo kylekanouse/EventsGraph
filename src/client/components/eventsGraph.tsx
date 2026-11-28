@@ -6,6 +6,7 @@ import HUD from './controls/HUD'
 import { parseBenchParams } from '../bench/fixtures'
 import { startBenchmark } from '../bench/BenchmarkRunner'
 import AgentControl, { agentControlFromQuery } from '../lib/AgentControl'
+import RoomClient from '../room/RoomClient'
 
 /**
  * EventsGraph
@@ -22,6 +23,8 @@ const EventsGraph = ({ socket }: any) => {
   const graph         = useRef<EventsGraphRenderer | null>(null)
   const dataService   = useRef<GraphDataService | null>(null)
   const profiled      = useRef<boolean>(false)
+  const room          = useRef<RoomClient | null>(null)
+  if (!room.current) { room.current = new RoomClient(socket) }
 
   /**
    * requestGraphData
@@ -121,6 +124,11 @@ const EventsGraph = ({ socket }: any) => {
         new AgentControl(socket, () => graph.current, requestGraphData).start()
       }
 
+      // ?room=<name>&name=<display name> joins a room once the scene exists.
+      const query = new URLSearchParams(window.location.search)
+      const roomName = query.get('room')
+      if (roomName) { void room.current?.join(roomName, query.get('name') || undefined) }
+
       const benchParams = parseBenchParams(window.location.search)
       if (benchParams) {
         startBenchmark(graph.current, benchParams)
@@ -136,7 +144,7 @@ const EventsGraph = ({ socket }: any) => {
   return (
     <div className='events-graph-app' data-mode='scene-focus'>
       <div className="eventsgraph-graph-wrapper" >
-        <HUD onRequestControlsUpdate={requestGraphData}></HUD>
+        <HUD onRequestControlsUpdate={requestGraphData} room={room.current ?? undefined}></HUD>
         {agentAllowed && <div className="eg-agent-badge" role="status">Agent control on</div>}
         <div className="graph" ref={graphRef}></div>
       </div>

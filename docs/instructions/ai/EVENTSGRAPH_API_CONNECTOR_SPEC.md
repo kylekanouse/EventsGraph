@@ -549,6 +549,24 @@ An agent acts only on sessions whose viewer opened EventsGraph with `?agent` in 
 
 Hidden nodes' links stay drawn. The HUD's context menu does not change when an agent opens a feed.
 
+### Rooms and Presence
+
+Viewers can share a room and see each other as avatars, while each keeps seeing only the graph their own session
+was given: a room carries presence, never graph data. Join from the HUD's Room panel, or open EventsGraph with
+`?room=<name>&name=<display name>`.
+
+- A room name is 1 to 40 lowercase letters, digits or dashes. A room holds at most 8 people and exists while someone
+  is in it; a viewer is in one room at a time.
+- Each page sends its head pose, and its hands' when controllers are tracked, about ten times a second while it
+  moves and every 2 seconds when it does not. The server relays a participant's poses to the others at most about
+  20 times a second and drops the rest, and refuses poses that are not finite or are far outside the scene.
+- Poses are in the scene's world coordinates, so the scene's origin is the room's shared origin. Layouts are not
+  shared, so the same node can be in different places for different participants.
+- Others see a participant id, a display name (control characters removed, at most 40 characters) and a colour,
+  never the viewer's connection id.
+- Avatars are a head with a visor showing where the person faces, their name, and their hands. They work with both
+  renderers.
+
 ---
 
 ## 7. API Endpoint Specification
@@ -636,6 +654,11 @@ requests, feeds and messages never reach another viewer. The Socket.IO events ar
 | `closeStream` | Client → Server | (no payload); closes all of the viewer's feeds, answered with `streamsClosed` |
 | `agentControl` | Client → Server | `{ allow: boolean }`; acknowledged with `{ allow, session }`. Sent by a page opened with `?agent` |
 | `agentCommand` | Server → Client | A command from agent control (`openFeed`, `focusNode`, `filterKinds`, `describeScene`); the page acknowledges with `{ ok: true, ... }` or `{ ok: false, reason }` |
+| `joinRoom` | Client → Server | `{ room, name? }`; acknowledged with `{ ok: true, room, you, participants }` or `{ ok: false, reason }` |
+| `leaveRoom` | Client → Server | (no payload); acknowledged with `{ ok: true }` |
+| `pose` | Client → Server | `{ head, left?, right? }`, each `{ p: [x, y, z], q: [x, y, z, w] }` in world space |
+| `participantJoined` / `participantLeft` | Server → Client | `{ id, name, color }` / `{ id }`, to the others in the room |
+| `participantMoved` | Server → Client | `{ id, pose }`, to the others in the room; may be dropped under load |
 | `error` | Server → Client | `{ message: string, errors?: object[] }` |
 
 A request may carry a `requestId`, which `feedOpened` echoes so the client can tell which request a feed answers.

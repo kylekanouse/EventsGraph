@@ -1,4 +1,5 @@
 import { ContextRequest as IEventsGraphCollectionContextRequest } from "../../contract"
+import RoomClient from "../room/RoomClient"
 
 /**
  * IHUDProps
@@ -8,4 +9,5 @@ import { ContextRequest as IEventsGraphCollectionContextRequest } from "../../co
 
 export default interface IHUDProps {
   onRequestControlsUpdate: (data: IEventsGraphCollectionContextRequest) => void
+  room?: RoomClient
 }

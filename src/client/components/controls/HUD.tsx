@@ -4,6 +4,7 @@ import IHUDProps from "../../domain/IHUDProps"
 import RequestControls from './requests/RequestControls'
 import Button from '../form/EGCircularButton'
 import ActiveNodesDisplay from './displays/ActiveNodesDisplay'
+import RoomControls from './room/RoomControls'
 import BottomDrawer from './BottomDrawer'
 import FocusManager from '../../lib/FocusManager'
 import InteractionModeManager from '../../lib/InteractionModeManager'
@@ -109,6 +110,7 @@ export default class HUD extends React.Component<IHUDProps, IHUDState> {
             : "display-window closed"}
           >
             <RequestControls onControlsUpdate={this.onRequestControlsUpdate}></RequestControls>
+            {this.props.room && <RoomControls room={this.props.room} />}
             <ActiveNodesDisplay />
           </div>
         </div>
