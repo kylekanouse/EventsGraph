@@ -174,7 +174,7 @@ Data flows into EventsGraph as **Nodes**, **Links**, and **Events**. These are m
 4. Server emits "graphStream" for each callback
 5. Client merges new graph data with existing graph
 6. Events trigger animated particles along links with positional audio
-7. Stream continues until client emits "closeStream"
+7. Stream continues until the client emits "closeFeed" for it, or "closeStream", or disconnects
 ```
 
 ---
@@ -421,9 +421,63 @@ EventsGraphDataRepo
 
 3. **Register the Oracle** in `EventsGraphDataRepo` constructor's `_repo` Map
 
-### External API Alternative
+### Remote Sources (No Code in EventsGraph)
 
-Instead of implementing an Oracle inside EventsGraph, an external API can serve data in the expected response format. The Oracle/Context in EventsGraph would then simply fetch from your API and pass through the response. The critical requirement is that **the response matches `IEventsGraphCollectionContextResponse`**.
+A source can run as its own process, on any host and in any language, and EventsGraph connects to it over HTTP and
+server-sent events. Nothing in EventsGraph changes for a new source: it is added to configuration.
+
+**Endpoints a remote source implements** (all contract v2, schemas in `src/contract/`):
+
+| Method and path | Answers |
+| :-- | :-- |
+| `GET /eventsgraph/v2/manifest` | A `Manifest`: the oracle, its contexts, each context's parameter schema, whether it streams, and an optional encoding profile |
+| `POST /eventsgraph/v2/contexts/{contextId}/query` | A `snapshot` message for the params in the JSON body. Used for contexts that do not stream |
+| `GET /eventsgraph/v2/contexts/{contextId}/feed?params=<urlencoded JSON>` | `text/event-stream`. Each event's `event:` is the message `type`, `id:` is its `seq`, `data:` is the message JSON. Starts with a `snapshot` |
+| `GET /eventsgraph/v2/health` | `{ "ok": true }` |
+
+- **Closing a feed is closing the HTTP connection.** Stop work when the client disconnects.
+- **Resume.** After a dropped connection EventsGraph reconnects with `Last-Event-ID` set to the last `seq` it
+  received. Continue the `seq` after it; sending a fresh `snapshot` first is valid.
+- **Order.** `seq` must increase within a feed. EventsGraph drops a message whose `seq` is not after the last one.
+- **Parameters.** A context's `params` is a small JSON Schema subset (`string`, `number`, `integer`, `boolean`,
+  `enum`, an array of strings, `required`, `default`, `minimum`, `maximum`, `maxLength`). EventsGraph generates the
+  HUD form from it and checks requests against it before calling the source.
+
+**Configuration.** `src/server/sources.json` lists the sources EventsGraph may call (path configurable with
+`EVENTSGRAPH_SOURCES_FILE`; `src/server/sources.example.json` is a template). EventsGraph only calls these base
+URLs, never one a browser supplies:
+
+```json
+{
+  "oracles": [
+    {
+      "id": "example-remote",
+      "adapter": "http-sse",
+      "baseUrl": "http://127.0.0.1:8070",
+      "authTokenEnv": "EXAMPLE_REMOTE_TOKEN",
+      "timeoutMs": 10000,
+      "fieldPolicy": { "node": ["status", "weight"], "link": [], "activity": [] }
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+| :-- | :-- |
+| `id` | The collection id in EventsGraph; it replaces the manifest's own id and must not clash with another oracle |
+| `authTokenEnv` | Optional. The environment variable holding a bearer token; the token never reaches the browser |
+| `timeoutMs` | Connect and request timeout (default 10000) |
+| `idleTimeoutMs` | A feed silent for this long is reconnected (default 45000); send `: comment` lines as a heartbeat |
+| `maxMessageBytes` | Largest message, manifest or query answer accepted (default 1 MiB) |
+| `maxMessagesPerSecond` | Messages over this rate are dropped (default 200) |
+| `maxReconnects` | Reconnect attempts before the feed fails (default 5) |
+| `fieldPolicy` | The `attrs` keys allowed to reach the browser, per node, link and activity. Every other `attrs` key is dropped. None by default |
+
+Every manifest and message is validated against the contract; an invalid message is dropped, and a source that
+keeps sending them is disconnected. A source that is down when EventsGraph starts is retried when the HUD next
+lists the oracles.
+
+**Reference source.** `examples/remote-source/` is a working source in one file with no dependencies; start there.
 
 ---
 
@@ -494,18 +548,28 @@ Your API should expose an endpoint that accepts a request and returns graph data
 
 ### 7.3 Transport
 
-EventsGraph currently uses **Socket.IO** as its primary transport (not REST). The Socket.IO events are:
+EventsGraph uses **Socket.IO** between its server and the browser. Each connection is its own session: a viewer's
+requests, feeds and messages never reach another viewer. The Socket.IO events are:
 
 | Event | Direction | Payload |
 |-------|-----------|---------|
 | `getGraphData` | Client → Server | JSON string of request |
 | `graphData` | Server → Client | `IEventsGraphCollectionContextResponse` object |
-| `getGraphDataStream` | Client → Server | JSON string of request |
-| `graphStream` | Server → Client | `IEventsGraphCollectionContextResponse` object (repeated) |
-| `closeStream` | Client → Server | (no payload) |
+| `getGraphDataStream` | Client → Server | JSON string of request (a v1 stream) |
+| `graphStream` | Server → Client | `IEventsGraphCollectionContextResponse` object (repeated), with the `feed` it belongs to and its `seq` |
+| `getGraphFeed` | Client → Server | JSON string of request with `contractVersion: '2'` (a v2 feed) |
+| `graphMessage` | Server → Client | A contract v2 message (repeated) |
+| `feedOpened` | Server → Client | `{ feed, requestId?, collection, context, contractVersion }` for each stream or feed opened |
+| `feedClosed` / `feedFailed` | Server → Client | `{ feed }` / `{ feed, reason }` |
+| `closeFeed` | Client → Server | `{ feed }`; answered with `feedClosed` |
+| `closeStream` | Client → Server | (no payload); closes all of the viewer's feeds, answered with `streamsClosed` |
 | `error` | Server → Client | `{ message: string, errors?: object[] }` |
 
-If you are building a bridging Oracle that calls an external HTTP API, the Oracle translates between Socket.IO and your REST endpoint.
+A request may carry a `requestId`, which `feedOpened` echoes so the client can tell which request a feed answers.
+A viewer can have at most 4 feeds open at once. EventsGraph assigns each feed its id and numbers its messages
+from 1, whatever the source stamped on them.
+
+A source in its own process does not use Socket.IO: see §6, Remote Sources.
 
 ---
 
@@ -584,11 +648,12 @@ For real-time data visualization (live events, monitoring, IoT data), implement 
 
 Streaming can also add new nodes to the graph. When `graphData` is present in a stream message, the nodes and links are **merged** into the existing graph. The system automatically creates a link from the new data's first node to the last-added node, forming an expanding graph. Contract v2 feeds below do not do this: they send their own links.
 
-### Contract v2 feeds (in-process contexts only)
+### Contract v2 feeds
 
-An in-process context can stream contract v2 instead: a `snapshot`, then `delta` messages that add, update and
+An in-process context or a remote source can stream contract v2 instead: a `snapshot`, then `delta` messages that add, update and
 remove nodes and links, and `activity` messages on a link or on a node. Each message carries `contractVersion: '2'`,
-a `feed` id and a `seq` that increases by one per feed; the renderer ignores stale ones. The schemas are in
+a `feed` id and a `seq` that increases by one per feed (EventsGraph assigns both per viewer); the renderer ignores
+stale ones. The schemas are in
 `src/contract/v2.ts`, and the server validates every message before it reaches the browser.
 
 - The client requests a v2 context with `contractVersion: '2'` in the request, over the `getGraphFeed` socket event,
@@ -600,7 +665,7 @@ a `feed` id and a `seq` that increases by one per feed; the renderer ignores sta
   colour, charge, link distance, particles, pulses and sound. Profile URLs must be paths on this app.
 - `basicnetwork/basicnetwork-live` is the example.
 
-Remote sources over HTTP and server-sent events are not built yet, so an external endpoint still speaks v1.
+A remote source speaks v2 the same way, over HTTP and server-sent events (see §6, Remote Sources).
 
 ---
 

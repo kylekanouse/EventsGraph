@@ -7,7 +7,10 @@ import RequestTweetSearchControls, { ControlsID as RequestTweetSearchControlsID 
 import RequestTwitterUserControls, { ControlsID as RequestTwitterUserControlsID} from './twitter/RequestTwitterUserControls'
 import RequestTweetsLookupControls, { ControlsID as RequestTweetsLookupControlsID} from './twitter/RequestTweetsLookupControls'
 import RequestBasicNetworkOperations, { ControlsID as RequestBasicNetworkOperationsControlsID } from './basicnetwork/RequestBasicNetworkOperations'
-import RequestBasicNetworkLive, { ControlsID as RequestBasicNetworkLiveControlsID } from './basicnetwork/RequestBasicNetworkLive'
+import GeneratedRequestControls from './GeneratedRequestControls'
+import { ManifestContext } from '../../../../contract'
+import { fetchManifests } from '../../../lib/manifests'
+import { constants } from '../../../../server/constants'
 import RequestDummyData, { ControlsID as RequestDummyDataBasicControlsID } from './dummydata/RequestDummyData'
 import FocusManager from '../../../lib/FocusManager'
 
@@ -20,7 +23,17 @@ import FocusManager from '../../../lib/FocusManager'
 
 interface IRequestControlsState {
   controlType: string
+  generated: GeneratedOption[]
 }
+
+interface GeneratedOption {
+  value: string
+  text: string
+  oracleId: string
+  context: ManifestContext
+}
+
+const GENERATED_PREFIX: string = 'generated:'
 
 /**
  * controlOptions
@@ -29,7 +42,6 @@ interface IRequestControlsState {
 const controlOptions = [
   { value: RequestDummyDataBasicControlsID, text: 'Dummy Data Basic' },
   { value: RequestBasicNetworkOperationsControlsID, text: 'BasicNetwork Operations' },
-  { value: RequestBasicNetworkLiveControlsID, text: 'BasicNetwork Live (v2)' },
   { value: RequestTweetFilterStreamControlsID, text: 'Twitter Filtered Stream' },
   { value: RequestTweetSearchControlsID, text: 'Twitter Search Tweets' },
   { value: RequestTweetsLookupControlsID, text: 'Twitter Tweets Lookup' },
@@ -54,9 +66,25 @@ export default class RequestControls extends React.Component<IControlProps, IReq
 
     super(props)
 
-    this.state                      = {controlType: ''}
+    this.state                      = {controlType: '', generated: []}
     this.handleSelectChange         = this.handleSelectChange.bind(this)
     this.handleControlsUpdate       = this.handleControlsUpdate.bind(this)
+  }
+
+  // Contexts that speak contract v2 and have no hand-written form get one generated from their manifest.
+  componentDidMount(): void {
+    const handwritten = new Set(controlOptions.map((option) => option.value))
+    fetchManifests().then((manifests) => {
+      const generated = manifests.flatMap((manifest) => manifest.contexts
+        .filter((context) => context.contractVersion === '2' && !handwritten.has(manifest.oracle.id + constants.SEP + context.id))
+        .map((context) => ({
+          value: `${GENERATED_PREFIX}${manifest.oracle.id}:${context.id}`,
+          text: `${manifest.oracle.label}: ${context.label}`,
+          oracleId: manifest.oracle.id,
+          context,
+        })))
+      this.setState({ generated })
+    }).catch((err) => { console.warn('RequestControls | could not read the oracle manifests', err) })
   }
 
   /**
@@ -99,6 +127,9 @@ export default class RequestControls extends React.Component<IControlProps, IReq
                 {controlOptions.map(opt => (
                   <MenuItem key={opt.value} value={opt.value}>{opt.text}</MenuItem>
                 ))}
+                {this.state.generated.map(opt => (
+                  <MenuItem key={opt.value} value={opt.value}>{opt.text}</MenuItem>
+                ))}
               </Select>
             </FormControl>
           </Grid>
@@ -112,9 +143,9 @@ export default class RequestControls extends React.Component<IControlProps, IReq
           {this.state.controlType === RequestBasicNetworkOperationsControlsID &&
             <RequestBasicNetworkOperations onControlsUpdate={this.handleControlsUpdate}></RequestBasicNetworkOperations> 
           }
-          {this.state.controlType === RequestBasicNetworkLiveControlsID &&
-            <RequestBasicNetworkLive onControlsUpdate={this.handleControlsUpdate}></RequestBasicNetworkLive>
-          }
+          {this.state.generated.filter((opt) => opt.value === this.state.controlType).map((opt) => (
+            <GeneratedRequestControls key={opt.value} oracleId={opt.oracleId} context={opt.context} onControlsUpdate={this.handleControlsUpdate}></GeneratedRequestControls>
+          ))}
           {this.state.controlType === RequestTweetSearchControlsID &&
             <RequestTweetSearchControls onControlsUpdate={this.handleControlsUpdate}></RequestTweetSearchControls>
           }

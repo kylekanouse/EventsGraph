@@ -5,7 +5,8 @@ import { ManifestSchema } from '../../../contract'
 import { logger } from '../../lib/logger'
 
 router.route('/oracles')
-  .get((_req: Request, res: Response) => {
+  .get(async (_req: Request, res: Response) => {
+    await EventsGraphDataRepo.refreshUnavailable()
     const oracles = EventsGraphDataRepo.getManifests().filter((manifest) => {
       const checked = ManifestSchema.safeParse(manifest)
       if (!checked.success) { logger.error({ oracle: manifest.oracle.id, issues: checked.error.issues }, 'GET oracles: invalid manifest') }

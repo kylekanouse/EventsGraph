@@ -15,3 +15,6 @@ test/*.log
 # so it does NOT match src/server/ (the TypeScript sources).
 /server/
 !/server/.gitkeep
+
+# Local remote-source configuration; src/server/sources.example.json is the template
+/src/server/sources.json

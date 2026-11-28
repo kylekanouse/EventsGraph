@@ -64,6 +64,8 @@ export const ContextResponseV1Schema = z.object({
   graphData: z.union([GraphDataV1Schema, z.literal('')]).optional(),
   eventData: z.union([EventDataV1Schema, z.literal('')]).optional(),
   meta: ResponseMetaV1Schema,
+  feed: z.string().optional(),
+  seq: z.number().int().nonnegative().optional(),
 })
 
 export const ContextRequestSchema = z.object({
@@ -72,6 +74,8 @@ export const ContextRequestSchema = z.object({
   isStream: z.boolean().optional().default(false),
   params: z.record(z.unknown()).optional().default({}),
   contractVersion: z.enum(['1', '2']).optional(),
+  // Echoed in feedOpened, so a viewer can tell which of its requests a feed answers.
+  requestId: z.string().max(100).optional(),
 })
 
 export type GraphNodeV1 = z.infer<typeof GraphNodeV1Schema>

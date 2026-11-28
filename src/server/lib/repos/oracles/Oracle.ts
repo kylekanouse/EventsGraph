@@ -3,7 +3,7 @@ import IEventsGraphCollectionContextRequest from '../../../domain/IEventsGraphCo
 import IEventsGraphCollectionContext from '../../../domain/IEventsGraphCollectionContext'
 import IUpdateGraphDataCallback from '../../../domain/IUpdateGraphDataCallback'
 import IEventsGraphCollection from '../../../domain/IEventsGraphCollection'
-import IFeedContext, { isFeedContext } from '../../../domain/IFeedContext'
+import IFeedContext, { CloseFeed, FeedSend, isFeedContext } from '../../../domain/IFeedContext'
 import { CONTRACT_VERSION, Manifest } from '../../../../contract'
 
 /**
@@ -90,6 +90,12 @@ import { CONTRACT_VERSION, Manifest } from '../../../../contract'
   public findFeedContext(request: IEventsGraphCollectionContextRequest): IFeedContext | undefined {
     const context = this.findContextByID(this._getContextfromRequest(request))
     return isFeedContext(context) ? context : undefined
+  }
+
+  public openFeed(request: IEventsGraphCollectionContextRequest, send: FeedSend): CloseFeed {
+    const context = this.findFeedContext(request)
+    if (!context) { throw new Error(`No contract v2 feed for ${request.collection}/${request.context}`) }
+    return context.openFeed(request, send)
   }
 
   public getContextIDs(): string[] {

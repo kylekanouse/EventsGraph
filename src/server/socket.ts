@@ -2,211 +2,78 @@ import { Server, Socket } from "socket.io"
 import EventsGraphService from './lib/EventsGraphService'
 import IEventsGraphCollectionContextRequest from "./domain/IEventsGraphCollectionContextRequest"
 import IEventsGraphCollectionContextResponse from "./domain/IEventsGraphCollectionContextResponse"
-import IGraphEvent from './domain/IGraphEvent'
-import IUpdateGraphDataCallback from "./domain/IUpdateGraphDataCallback"
-import { RateLimiter } from "limiter"
-import { throttle } from "./lib/Throttler"
-import IStreamCallback from "./domain/IStreamCallback"
 import { GraphDataRequestSchema } from './domain/schemas'
 import { logger } from './lib/logger'
 import EventsGraphDataRepo from './lib/repos/EventsGraphDataRepo'
-import { CONTRACT_VERSION, Message, MessageSchema } from '../contract'
+import SessionRegistry from './session/SessionRegistry'
+import Session, { FeedSources } from './session/Session'
 
-let socket: Socket | Server | undefined
-let limiter: RateLimiter
-let currentCloseStream: IStreamCallback = () => {}
+const parseRequest = (socket: Socket, raw: unknown): IEventsGraphCollectionContextRequest | undefined => {
 
-/**
- * Throttler
- */
-
-const throttledSend = throttle((data: IEventsGraphCollectionContextResponse) => sendGraphDataStreamResponse(data), 10000, {start: true})
-
-/**
- * sendGraphEven
- *
- * @author Kyle Kanouse
- * @description Main function to send event data
- * @param socket sendGraphEvent
- * @constant
- * @returns
- */
-
-const sendGraphEvent = () =>
-  (event: IGraphEvent) => { 
-    if (socket) { socket.emit("graphEvent", event) } 
+  let parsed: unknown
+  try {
+    parsed = (typeof raw === 'string') ? JSON.parse(raw) : raw
+  } catch {
+    socket.emit('error', { message: 'Invalid JSON' })
+    return undefined
   }
 
-/**
- * sendGraphDataResponse
- * 
- * @param {IEventsGraphCollectionContextResponse | undefined} data
- */
-
-const sendGraphDataStreamResponse = (data?: IEventsGraphCollectionContextResponse): void => { 
-  
-  if (socket&&data) { 
-
-    socket.emit("graphStream", data) 
+  const result = GraphDataRequestSchema.safeParse(parsed)
+  if (!result.success) {
+    socket.emit('error', { message: 'Invalid request', errors: result.error.issues })
+    return undefined
   }
+
+  return result.data as IEventsGraphCollectionContextRequest
 }
 
-/**
- * graphStreamUpdate
- *
- * @param {Error} error
- * @param {IEventsGraphCollectionContextResponse} data
- */
-
-const graphStreamUpdate: IUpdateGraphDataCallback = (error: Error | null, data?: IEventsGraphCollectionContextResponse, closeStream?: IStreamCallback): void => {
-
-  if (closeStream) {
-    currentCloseStream = closeStream
-  }
-
-  if (data) {
-    sendGraphDataStreamResponse(data)
-  }
+const defaultSources: FeedSources = {
+  getDataStream: (request, cb) => EventsGraphService.getDataStream(request, cb),
+  openFeed: (request, send) => EventsGraphDataRepo.openFeed(request, send),
 }
 
-const throttledGraphStreamUpdate: IUpdateGraphDataCallback = (error: Error | null, data?: IEventsGraphCollectionContextResponse): void => {
-  if (data) {
-    throttledSend(data)
-  }
-}
+// Each connection is its own session: its requests, feeds and messages never reach another viewer.
+export default (io: Server, sources: FeedSources = defaultSources, sessions: SessionRegistry = new SessionRegistry()): SessionRegistry => {
 
-/**
- * getRequestFromJSON
- *
- * @param {any} json
- * @returns {IEventsGraphCollectionContextRequest}
- */
+  io.on("connection", (socket: Socket) => {
 
-const getRequestFromJSON = (json: any): IEventsGraphCollectionContextRequest => {
-  return JSON.parse(json) as IEventsGraphCollectionContextRequest
-}
+    const session: Session = sessions.open(socket.id, { emit: (event, payload) => socket.emit(event, payload) })
 
-// EXPORT
-export default (io: Server): void => {
+    socket.on("getGraphData", (raw: unknown): void => {
+      const request = parseRequest(socket, raw)
+      if (!request) { return }
 
-  const events            : Set<IGraphEvent> = new Set()
-  let contextRequest      : IEventsGraphCollectionContextRequest
-
-  // Establish Socket connection
-  io.on("connection", (s: Socket ) => {
-    // console.log('SOCKET | connection()')
-    socket = s
-
-    // listen for get Graph node data
-    socket.on("getGraphData", (request: any): void => {
-      // console.log('SOCKET | ------------ getGraphData() | request = ', request)
-
-      // Validate request with Zod
-      let parsed: any
-      try {
-        parsed = JSON.parse(request)
-      } catch (err) {
-        logger.error('SOCKET: error parsing JSON request string')
-        socket?.emit('error', { message: 'Invalid JSON' })
-        return
-      }
-
-      const parseResult = GraphDataRequestSchema.safeParse(parsed)
-      if (!parseResult.success) {
-        socket?.emit('error', { message: 'Invalid request', errors: parseResult.error.issues })
-        return
-      }
-      contextRequest = parseResult.data as IEventsGraphCollectionContextRequest
-
-      // Get data from EventsGraph service
-      EventsGraphService.getData(contextRequest).then((res: IEventsGraphCollectionContextResponse) => {
-
-        socket?.emit("graphData", res)
-
-      }).catch((res) => {
-        logger.error({ err: res }, 'EventsGraphService error')
+      EventsGraphService.getData(request).then((res: IEventsGraphCollectionContextResponse) => {
+        socket.emit("graphData", res)
+      }).catch((err) => {
+        logger.error({ err }, 'EventsGraphService error')
       })
     })
 
-    /**
-     * getGraphStream
-     */
-
-    socket.on("getGraphDataStream", (request: any): void => {
-      logger.info({ request }, 'SOCKET: getGraphDataStream')
-
-      // Validate request with Zod
-      let parsed: any
-      try {
-        parsed = JSON.parse(request)
-      } catch (err) {
-        logger.error('SOCKET: error parsing JSON request string for stream')
-        socket?.emit('error', { message: 'Invalid JSON' })
-        return
-      }
-
-      const parseResult = GraphDataRequestSchema.safeParse(parsed)
-      if (!parseResult.success) {
-        socket?.emit('error', { message: 'Invalid request', errors: parseResult.error.issues })
-        return
-      }
-      contextRequest = parseResult.data as IEventsGraphCollectionContextRequest
-
-      // Get Stream data from service
-      EventsGraphService.getDataStream(contextRequest, graphStreamUpdate)
+    socket.on("getGraphDataStream", (raw: unknown): void => {
+      const request = parseRequest(socket, raw)
+      if (request) { session.openV1Stream(request, sources) }
     })
 
-    // A contract v2 feed. Every outbound message is validated, so a faulty source cannot send the browser anything
-    // outside the contract.
-    socket.on("getGraphFeed", (request: any): void => {
-
-      let parsed: any
-      try {
-        parsed = JSON.parse(request)
-      } catch {
-        socket?.emit('error', { message: 'Invalid JSON' })
-        return
-      }
-
-      const parseResult = GraphDataRequestSchema.safeParse(parsed)
-      if (!parseResult.success) {
-        socket?.emit('error', { message: 'Invalid request', errors: parseResult.error.issues })
-        return
-      }
-
-      currentCloseStream()
-
-      const send = (message: Message): void => {
-        const checked = MessageSchema.safeParse(message)
-        if (checked.success) {
-          socket?.emit("graphMessage", checked.data)
-          return
-        }
-        logger.error({ issues: checked.error.issues }, 'SOCKET: feed sent a message outside the contract')
-        socket?.emit("graphMessage", {
-          contractVersion: CONTRACT_VERSION, feed: message.feed, seq: message.seq, type: 'error',
-          code: 'invalid-message', message: 'The source sent a message outside the contract',
-        })
-      }
-
-      try {
-        currentCloseStream = EventsGraphDataRepo.openFeed(parseResult.data as IEventsGraphCollectionContextRequest, send)
-      } catch (err) {
-        logger.error({ err }, 'SOCKET: getGraphFeed')
-        socket?.emit('error', { message: (err as Error).message })
-      }
+    socket.on("getGraphFeed", (raw: unknown): void => {
+      const request = parseRequest(socket, raw)
+      if (request) { void session.openV2Feed(request, sources) }
     })
 
-    /**
-     * closeStream
-     */
+    socket.on("closeFeed", (payload: { feed?: unknown } | undefined): void => {
+      if (typeof payload?.feed === 'string') { session.closeFeed(payload.feed) }
+    })
+
     socket.on("closeStream", (): void => {
-      currentCloseStream()
+      session.closeAll()
+      socket.emit("streamsClosed", {})
     })
 
-    socket.on("disconnect", (reson: string) => { 
-      logger.info({ reason: reson }, 'SOCKET: disconnect')
-      currentCloseStream()
+    socket.on("disconnect", (reason: string) => {
+      logger.info({ reason, session: session.id }, 'SOCKET: disconnect')
+      sessions.close(session.id)
     })
   })
+
+  return sessions
 }

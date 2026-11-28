@@ -1,0 +1,203 @@
+// A remote Events Graph source in one file with no dependencies. It speaks contract v2 over HTTP:
+//   GET  /eventsgraph/v2/manifest
+//   POST /eventsgraph/v2/contexts/{contextId}/query          (body: params JSON)   -> a snapshot message
+//   GET  /eventsgraph/v2/contexts/{contextId}/feed?params=..   -> text/event-stream of messages
+//   GET  /eventsgraph/v2/health
+// Run: node server.mjs [--port 8070]. Set EXAMPLE_REMOTE_TOKEN to require "Authorization: Bearer <token>".
+
+import http from 'node:http'
+import { randomUUID } from 'node:crypto'
+
+const argPort = process.argv.indexOf('--port')
+const PORT = Number(argPort > 0 ? process.argv[argPort + 1] : process.env.PORT ?? 8070)
+const HOST = process.env.HOST || '127.0.0.1'
+const TOKEN = process.env.EXAMPLE_REMOTE_TOKEN
+const HEARTBEAT_MS = 15000
+const STATUSES = ['ok', 'ok', 'ok', 'degraded', 'down']
+
+const manifest = {
+  contractVersion: '2',
+  oracle: { id: 'example-remote', label: 'Example remote source', description: 'A mock service mesh that changes while you watch' },
+  contexts: [
+    {
+      id: 'topology',
+      label: 'Service topology (live)',
+      streamable: true,
+      contractVersion: '2',
+      params: {
+        type: 'object',
+        properties: {
+          services: { type: 'integer', title: 'Services', minimum: 3, maximum: 40, default: 8 },
+          rate: { type: 'number', title: 'Messages per second', minimum: 0.2, maximum: 20, default: 2 },
+        },
+      },
+      fields: { node: ['status', 'weight', 'owner'], activity: ['latencyMs'] },
+      encoding: {
+        nodes: [
+          { match: { kind: 'gateway' }, color: '#58a6ff', size: 9 },
+          { match: { kind: 'database' }, color: '#bc8cff', size: 7 },
+          {
+            match: { kind: 'service' },
+            color: { from: 'attrs.status', map: { ok: '#3fb950', degraded: '#d29922', down: '#f85149' }, default: '#8b949e' },
+            size: { from: 'attrs.weight', scale: 'sqrt', domain: [1, 10], range: [3, 9] },
+            charge: { from: 'attrs.weight', domain: [1, 10], range: [-30, -240] },
+          },
+        ],
+        links: [{ match: { kind: 'calls' }, distance: 40 }, { match: { kind: 'reads' }, distance: 25, color: '#6e7681' }],
+        activities: [
+          { match: { kind: 'request' }, particle: { color: '#58a6ff', width: 3, speed: { from: 'magnitude', domain: [0, 1], range: [0.006, 0.03] } } },
+          { match: { kind: 'error' }, pulse: { color: '#f85149', scale: 1.8, decayMs: 900 } },
+        ],
+      },
+    },
+    {
+      id: 'inventory',
+      label: 'Host inventory (one-shot)',
+      streamable: false,
+      contractVersion: '2',
+      params: {
+        type: 'object',
+        properties: { region: { type: 'string', title: 'Region', enum: ['north', 'south'], default: 'north' } },
+      },
+    },
+  ],
+}
+
+const pick = (items) => items[Math.floor(Math.random() * items.length)]
+
+const clamp = (value, min, max, fallback) => (typeof value === 'number' && Number.isFinite(value)) ? Math.min(max, Math.max(min, value)) : fallback
+
+const topology = (count) => {
+  const nodes = [{ id: 'gateway', label: 'Gateway', kind: 'gateway' }, { id: 'db', label: 'Database', kind: 'database' }]
+  const links = []
+  for (let i = 1; i <= count; i++) {
+    const id = `svc-${i}`
+    nodes.push({ id, label: `Service ${i}`, kind: 'service', attrs: { status: pick(STATUSES), weight: 1 + Math.floor(Math.random() * 10), owner: `team-${1 + (i % 3)}` } })
+    links.push({ source: i <= 3 ? 'gateway' : `svc-${1 + Math.floor(Math.random() * Math.min(i - 1, 3))}`, target: id, kind: 'calls' })
+    if (Math.random() < 0.4) { links.push({ source: id, target: 'db', kind: 'reads' }) }
+  }
+  return { nodes, links }
+}
+
+const inventory = (region) => ({
+  nodes: Array.from({ length: 6 }, (_, i) => ({ id: `${region}-host-${i + 1}`, label: `${region} host ${i + 1}`, kind: 'host', group: region })),
+  links: Array.from({ length: 5 }, (_, i) => ({ source: `${region}-host-1`, target: `${region}-host-${i + 2}`, kind: 'rack' })),
+})
+
+const authorised = (req) => !TOKEN || req.headers.authorization === `Bearer ${TOKEN}`
+
+const json = (res, status, body) => {
+  res.writeHead(status, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify(body))
+}
+
+const readBody = (req, limit = 64 * 1024) => new Promise((resolve, reject) => {
+  let size = 0, body = ''
+  req.on('data', (chunk) => { size += chunk.length; if (size > limit) { reject(new Error('body too large')); req.destroy() } else { body += chunk } })
+  req.on('end', () => resolve(body))
+  req.on('error', reject)
+})
+
+// One feed per connection. A reconnect with Last-Event-ID continues the seq and starts again from a fresh snapshot.
+const openFeed = (req, res, params) => {
+
+  const feed = randomUUID()
+  const services = Math.round(clamp(params.services, 3, 40, 8))
+  const rate = clamp(params.rate, 0.2, 20, 2)
+  const resumeFrom = Number(req.headers['last-event-id'])
+  let seq = Number.isInteger(resumeFrom) && resumeFrom >= 0 ? resumeFrom : 0
+  let next = services + 1
+
+  const graph = topology(services)
+  const nodes = new Map(graph.nodes.map((n) => [n.id, n]))
+  let links = graph.links
+  const added = []
+
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' })
+
+  const send = (type, body) => {
+    seq += 1
+    const message = { contractVersion: '2', feed, seq, type, ...body }
+    res.write(`event: ${type}\nid: ${seq}\ndata: ${JSON.stringify(message)}\n\n`)
+  }
+
+  send('snapshot', { graph: { nodes: [...nodes.values()], links } })
+
+  const step = () => {
+    const services = [...nodes.values()].filter((n) => n.kind === 'service')
+    const roll = Math.random()
+    if (roll < 0.55 && links.length) {
+      const link = pick(links)
+      send('activity', { activity: { id: `${feed}:${seq + 1}`, at: new Date().toISOString(), kind: 'request', source: link.source, target: link.target, magnitude: Math.round(Math.random() * 100) / 100, attrs: { latencyMs: Math.round(Math.random() * 300) } } })
+    } else if (roll < 0.65 && services.length) {
+      send('activity', { activity: { id: `${feed}:${seq + 1}`, at: new Date().toISOString(), kind: 'error', node: pick(services).id } })
+    } else if (roll < 0.8 && added.length < 10) {
+      const id = `svc-${next++}`
+      const node = { id, label: `Service ${next - 1}`, kind: 'service', attrs: { status: 'ok', weight: 2, owner: 'team-new' } }
+      const link = { source: pick(services.filter((n) => !added.includes(n.id))).id, target: id, kind: 'calls' }
+      nodes.set(id, node)
+      links.push(link)
+      added.push(id)
+      send('delta', { delta: { upsertNodes: [node], upsertLinks: [link] } })
+    } else if (roll < 0.9 && added.length) {
+      const id = added.shift()
+      nodes.delete(id)
+      links = links.filter((l) => l.source !== id && l.target !== id)
+      send('delta', { delta: { removeNodes: [id] } })
+    } else if (services.length) {
+      const node = pick(services)
+      const updated = { ...node, attrs: { ...node.attrs, status: pick(STATUSES), weight: 1 + Math.floor(Math.random() * 10) } }
+      nodes.set(node.id, updated)
+      send('delta', { delta: { upsertNodes: [updated] } })
+    }
+  }
+
+  const timer = setInterval(step, 1000 / rate)
+  const heartbeat = setInterval(() => res.write(': ping\n\n'), HEARTBEAT_MS)
+
+  req.on('close', () => {
+    clearInterval(timer)
+    clearInterval(heartbeat)
+    console.log(`feed ${feed} closed by the client`)
+  })
+}
+
+const server = http.createServer(async (req, res) => {
+
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`)
+
+  if (url.pathname === '/eventsgraph/v2/health') { return json(res, 200, { ok: true }) }
+
+  if (!authorised(req)) { return json(res, 401, { error: 'unauthorised' }) }
+
+  if (req.method === 'GET' && url.pathname === '/eventsgraph/v2/manifest') { return json(res, 200, manifest) }
+
+  const match = url.pathname.match(/^\/eventsgraph\/v2\/contexts\/([^/]+)\/(query|feed)$/)
+  if (!match) { return json(res, 404, { error: 'not found' }) }
+
+  const [, contextId, action] = match
+
+  try {
+    if (action === 'query' && req.method === 'POST') {
+      const params = JSON.parse((await readBody(req)) || '{}')
+      const graph = contextId === 'inventory' ? inventory(params.region === 'south' ? 'south' : 'north')
+        : contextId === 'topology' ? topology(Math.round(clamp(params.services, 3, 40, 8))) : undefined
+      if (!graph) { return json(res, 404, { error: 'unknown context' }) }
+      return json(res, 200, { contractVersion: '2', feed: randomUUID(), seq: 1, type: 'snapshot', graph })
+    }
+
+    if (action === 'feed' && req.method === 'GET') {
+      if (contextId !== 'topology') { return json(res, 404, { error: 'context does not stream' }) }
+      return openFeed(req, res, JSON.parse(url.searchParams.get('params') || '{}'))
+    }
+  } catch {
+    return json(res, 400, { error: 'invalid params' })
+  }
+
+  return json(res, 405, { error: 'method not allowed' })
+})
+
+server.listen(PORT, HOST, () => {
+  const { port } = server.address()
+  console.log(`listening on http://${HOST}:${port}`)
+})

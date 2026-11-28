@@ -1,0 +1,15 @@
+{
+  "name": "eventsgraph-example-remote-source",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A remote Events Graph source: manifest, query and a server-sent event feed over plain HTTP",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}

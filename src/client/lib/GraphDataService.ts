@@ -1,9 +1,14 @@
 import { Socket } from 'socket.io-client'
-import { ContextRequest as IEventsGraphCollectionContextRequest, ContextResponseV1 as IEventsGraphCollectionContextResponse, EventDataV1 as IEventData, GraphDataV1 as IGraphData, Manifest, ManifestSchema, Message, ResponseMetaV1 as IResponseMeta } from '../../contract'
+import { v4 as uuidv4 } from 'uuid'
+import { ContextRequest as IEventsGraphCollectionContextRequest, ContextResponseV1 as IEventsGraphCollectionContextResponse, Manifest, Message } from '../../contract'
+import { fetchManifests } from './manifests'
 
 type GraphDataCallback = (response: IEventsGraphCollectionContextResponse) => void
 
 type GraphMessageCallback = (message: Message) => void
+
+// How long to wait for the server to confirm it closed the previous streams before sending the next request anyway.
+const CLOSE_ACK_TIMEOUT_MS: number = 3000
 
 /**
  * GraphDataService
@@ -16,11 +21,21 @@ export default class GraphDataService {
 
   private _socket: Socket
   private _isStreaming: boolean = false
+  private _requestId: string | undefined
+  private _feed: string | undefined
   private _graphDataCallback: GraphDataCallback | undefined
   private _graphStreamCallback: GraphDataCallback | undefined
 
   constructor(socket: Socket) {
     this._socket = socket
+    this._socket.on("feedOpened", (opened: { feed: string, requestId?: string }): void => {
+      if (opened.requestId !== undefined && opened.requestId === this._requestId) { this._feed = opened.feed }
+    })
+  }
+
+  // Messages from a feed this viewer has moved on from are dropped.
+  private _isCurrent(feed: string | undefined): boolean {
+    return feed === undefined || feed === this._feed
   }
 
   /**
@@ -48,18 +63,25 @@ export default class GraphDataService {
   onGraphStream(callback: GraphDataCallback): GraphDataService {
     this._graphStreamCallback = callback
     this._socket.on("graphStream", (data: IEventsGraphCollectionContextResponse) => {
-      if (this._graphStreamCallback) {
+      if (this._graphStreamCallback && this._isCurrent(data.feed)) {
         this._graphStreamCallback(data)
       }
     })
-    this._socket.off("graphStream", this._graphDataCallback as any)
+    return this
+  }
+
+  onGraphMessage(callback: GraphMessageCallback): GraphDataService {
+    this._socket.on("graphMessage", (message: Message): void => {
+      if (this._isCurrent(message.feed)) { callback(message) }
+    })
     return this
   }
 
   /**
    * requestData
    *
-   * @description Send a data request through the socket, handling stream close/open
+   * @description Send a data request through the socket; an open stream is closed first, and the request waits
+   *              for the server to confirm it
    * @param request
    * @param onBeforeEmit callback invoked before emitting (e.g., to clear graph / show loader)
    */
@@ -71,22 +93,31 @@ export default class GraphDataService {
 
     const emitEvent: string = (request.contractVersion === '2') ? 'getGraphFeed' : 'getGraphData' + ((request.isStream) ? 'Stream' : '')
     const progress: number | undefined = (request.isStream) ? 0 : undefined
+    const requestId = uuidv4()
+
+    const send = (): void => {
+      this._requestId = requestId
+      this._feed = undefined
+      onBeforeEmit(progress)
+      this._socket.emit(emitEvent, JSON.stringify({ ...request, requestId }))
+    }
 
     if (this._isStreaming) {
+      this._requestId = undefined
+      this._feed = undefined
+      let sent = false
+      const sendOnce = (): void => { if (!sent) { sent = true; send() } }
+      this._socket.once('streamsClosed', sendOnce)
+      setTimeout(sendOnce, CLOSE_ACK_TIMEOUT_MS)
       this._socket.emit('closeStream')
-
-      // Delay so services can stop sending events before new graph request
-      setTimeout((): void => {
-        onBeforeEmit(progress)
-        this._socket.emit(emitEvent, JSON.stringify(request))
-      }, 2000)
     } else {
-      onBeforeEmit(progress)
-      this._socket.emit(emitEvent, JSON.stringify(request))
+      send()
     }
 
     this._isStreaming = request.isStream || request.contractVersion === '2'
   }
+
+  fetchManifests(): Promise<Manifest[]> { return fetchManifests() }
 
   /**
    * dispose
@@ -94,25 +125,10 @@ export default class GraphDataService {
    * @description Clean up socket listeners
    */
 
-  onGraphMessage(callback: GraphMessageCallback): GraphDataService {
-    this._socket.on("graphMessage", callback)
-    return this
-  }
-
-  // Manifests that fail validation are left out.
-  async fetchManifests(): Promise<Manifest[]> {
-    const response = await fetch('/api/oracles')
-    if (!response.ok) { throw new Error(`GET /api/oracles: ${response.status}`) }
-    const body = await response.json() as { oracles?: unknown[] }
-    return (body.oracles || []).flatMap((manifest) => {
-      const checked = ManifestSchema.safeParse(manifest)
-      return checked.success ? [checked.data] : []
-    })
-  }
-
   dispose(): void {
     this._socket.off("graphData")
     this._socket.off("graphStream")
     this._socket.off("graphMessage")
+    this._socket.off("feedOpened")
   }
 }

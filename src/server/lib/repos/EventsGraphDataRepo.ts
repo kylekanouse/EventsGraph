@@ -9,7 +9,8 @@ import { isStreamable } from '../Utils'
 import IUpdateGraphDataCallback from '../../domain/IUpdateGraphDataCallback'
 import { CloseFeed, FeedSend } from '../../domain/IFeedContext'
 import { Manifest } from '../../../contract'
-import Oracle from './oracles/Oracle'
+import RemoteHttpSseOracle from '../../sources/RemoteHttpSseOracle'
+import { logger } from '../logger'
 
 const ERROR_NO_COLLECTION_PREFIX: string = 'Unable to find collection'
 const ERROR_NO_STREAM_COLLECTION: string = ERROR_NO_COLLECTION_PREFIX.concat('', 'that is streamable')
@@ -93,18 +94,40 @@ class EventsGraphDataRepo implements IEventsGraphDataRepo {
    * @returns {IEventsGraphCollection | undefined}
    */
 
+  // Remote sources whose manifest could not be read are left out.
   public getManifests(): Manifest[] {
-    return [...this._repo.values()].map((collection) => collection.getManifest())
+    return [...this._repo.values()].filter((collection) => collection.isAvailable?.() !== false).map((collection) => collection.getManifest())
+  }
+
+  // An id already taken, by an in-process oracle or an earlier source, is refused.
+  public registerRemote(oracle: RemoteHttpSseOracle): boolean {
+    if (this._repo.has(oracle.getID())) {
+      logger.error({ oracle: oracle.getID() }, 'sources: id already taken, source ignored')
+      return false
+    }
+    this._repo.set(oracle.getID(), oracle)
+    return true
+  }
+
+  public remoteOracles(): RemoteHttpSseOracle[] {
+    return [...this._repo.values()].filter((collection): collection is RemoteHttpSseOracle => collection instanceof RemoteHttpSseOracle)
+  }
+
+  // Retries sources that were unreachable, at most once per interval, so one started after Events Graph appears.
+  public async refreshUnavailable(minIntervalMs: number = 10000): Promise<void> {
+    const now = Date.now()
+    await Promise.all(this.remoteOracles()
+      .filter((oracle) => !oracle.isAvailable() && now - oracle.lastRefreshAt >= minIntervalMs)
+      .map((oracle) => oracle.refresh()))
   }
 
   // Throws when the context is unknown or does not speak contract v2.
-  public openFeed(request: IEventsGraphCollectionContextRequest, send: FeedSend): CloseFeed {
+  public openFeed(request: IEventsGraphCollectionContextRequest, send: FeedSend): CloseFeed | Promise<CloseFeed> {
     const collection = this.findCollectionByID(this._getCollectionIDfromRequest(request))
-    const context = (collection instanceof Oracle) ? collection.findFeedContext(request) : undefined
-    if (!context) {
+    if (!collection?.openFeed) {
       throw new Error(`No contract v2 feed for ${request.collection}/${request.context}`)
     }
-    return context.openFeed(request, send)
+    return collection.openFeed(request, send)
   }
 
   public findCollectionByID(id: string): IEventsGraphCollection | undefined {

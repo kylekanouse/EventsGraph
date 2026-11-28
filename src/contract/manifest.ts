@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { EncodingProfileSchema } from './encoding'
+import { EMPTY_PARAMS_SCHEMA, ParamsSchemaSchema } from './params'
 import { CONTRACT_VERSION } from './v2'
 
 const Id = z.string().min(1).max(100)
@@ -8,9 +9,9 @@ export const ManifestContextSchema = z.object({
   id: Id,
   label: z.string().max(200),
   streamable: z.boolean(),
-  contractVersion: z.enum(['1', '2']),
-  // A small JSON Schema subset that a generated HUD form will read; unchecked until that form exists.
-  params: z.record(z.unknown()).default({}),
+  // Tells the client how to request the context. A remote manifest speaks v2, so that is the default.
+  contractVersion: z.enum(['1', '2']).default('2'),
+  params: ParamsSchemaSchema.default(EMPTY_PARAMS_SCHEMA),
   encoding: EncodingProfileSchema.optional(),
   fields: z.object({
     node: z.array(Id).optional(),

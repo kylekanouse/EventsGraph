@@ -1,0 +1,12 @@
+{
+  "oracles": [
+    {
+      "id": "example-remote",
+      "adapter": "http-sse",
+      "baseUrl": "http://127.0.0.1:8070",
+      "label": "Example remote source",
+      "timeoutMs": 10000,
+      "fieldPolicy": { "node": ["status", "weight"], "link": [], "activity": [] }
+    }
+  ]
+}

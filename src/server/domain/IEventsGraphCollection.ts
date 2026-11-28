@@ -1,6 +1,8 @@
 import IEventsGraphCollectionContext from "./IEventsGraphCollectionContext"
 import IEventsGraphDataService from "./IEventsGraphDataService"
 import { Manifest } from "../../contract"
+import IEventsGraphCollectionContextRequest from "./IEventsGraphCollectionContextRequest"
+import { CloseFeed, FeedSend } from "./IFeedContext"
 
 /**
  * IEventsGraphCollection
@@ -43,4 +45,7 @@ export default interface IEventsGraphCollection extends IEventsGraphDataService 
 
   findContextByID(id: string): IEventsGraphCollectionContext | undefined;
   getManifest(): Manifest;
+  // Absent when the collection has no contract v2 contexts.
+  openFeed?(request: IEventsGraphCollectionContextRequest, send: FeedSend): CloseFeed | Promise<CloseFeed>;
+  isAvailable?(): boolean;
 }

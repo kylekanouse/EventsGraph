@@ -3,7 +3,7 @@ import IEventsGraphCollectionContextRequest from "../../domain/IEventsGraphColle
 import IEventsGraphCollectionContextResponse from "../../domain/IEventsGraphCollectionContextResponse"
 import IUpdateGraphDataCallback from "../../domain/IUpdateGraphDataCallback"
 import { isFeedContext } from "../../domain/IFeedContext"
-import { EncodingProfile, ManifestContext } from "../../../contract"
+import { EMPTY_PARAMS_SCHEMA, EncodingProfile, ManifestContext } from "../../../contract"
 
 /**
  * Context
@@ -44,7 +44,7 @@ export abstract class Context implements IEventsGraphCollectionContext {
       label: this._label || this._id,
       streamable: this.isStreamable(),
       contractVersion: isFeedContext(this) ? '2' : '1',
-      params: {},
+      params: EMPTY_PARAMS_SCHEMA,
     }
     if (this._encoding) { description.encoding = this._encoding }
     return description

@@ -77,12 +77,12 @@ describe('manifests and feeds', () => {
     expect(live?.encoding?.activities?.length).toBeGreaterThan(0)
   })
 
-  it('opens a feed only on a context that speaks v2', () => {
+  it('opens a feed only on a context that speaks v2', async () => {
     const request = (context: string) => ({ collection: 'basicnetwork', context, isStream: true, params: {} })
     expect(() => EventsGraphDataRepo.openFeed(request('basicnetwork-operations'), () => {})).toThrow()
 
     const messages: Message[] = []
-    const close = EventsGraphDataRepo.openFeed(request('basicnetwork-live'), (m) => messages.push(m))
+    const close = await EventsGraphDataRepo.openFeed(request('basicnetwork-live'), (m) => messages.push(m))
     close()
     expect(messages[0].type).toBe('snapshot')
   })

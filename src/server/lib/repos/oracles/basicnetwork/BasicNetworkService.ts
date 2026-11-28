@@ -19,37 +19,6 @@ import { MockData } from './MockData'
 const eventIntervalTime: number = 1000
 
 /**
- * eventsInterval
- *
- * @type {ReturnType<typeof setInterval>}
- */
-
-let eventsInterval: ReturnType<typeof setInterval>
-
-/**
- * closeStrream
- *
- * @description closure function to clear interval sustaining events
- */
-
-const closeStream = () => {
-  clearInterval(eventsInterval)
-}
-
-/**
- * sendDummyEvent
- *
- * @param {IEventsGraphCollectionContextRequest} request
- * @param {IUpdateGraphDataCallback} cb
- */
-
-const sendDummyEvent = (request: IEventsGraphCollectionContextRequest, cb: IUpdateGraphDataCallback): void => {
-
-  // Send dummy event back through calllback
-  cb( null, buildResponse( request, undefined, MockData.getRandomEventData() ), closeStream)
-}
-
-/**
  * BasicNetworkService
  *
  * @namespace
@@ -78,19 +47,17 @@ export namespace BasicNetworkService {
    * @param {IEventsGraphCollectionContextRequest} request
    */
 
+   // Each stream has its own interval, so two viewers streaming this context do not stop each other's events.
    export function listenToStream(params: any | undefined, request: IEventsGraphCollectionContextRequest, cb: IUpdateGraphDataCallback) : void {
 
-    // Send initial graph data
-    cb( null, buildResponse( request, MockData.getDummyGraphData() ), closeStream )
-
-    logger.info({ eventsInterval }, 'BasicNetwork: listenToStream')
-    if (eventsInterval) {
-      closeStream()
-    }
-
-    // Setup interval to mimic stream of event data
-    eventsInterval = setInterval( () => {
-      sendDummyEvent(request, cb)
+    const eventsInterval = setInterval( () => {
+      cb( null, buildResponse( request, undefined, MockData.getRandomEventData() ), closeStream )
     }, eventIntervalTime )
+
+    const closeStream = (): void => { clearInterval(eventsInterval) }
+
+    logger.info('BasicNetwork: listenToStream')
+
+    cb( null, buildResponse( request, MockData.getDummyGraphData() ), closeStream )
   }
 }
