@@ -42,9 +42,19 @@ const create = (scene: Scene = new Scene()): EngineRenderer => new EngineRendere
   random: () => 0.5,
 })
 
+const separated = (renderer: SceneRenderer): boolean => {
+  const nodes = [...renderer.nodes()].map((n) => ({ p: n.position(), r: n.radius() }))
+  return nodes.every((a, i) => nodes.slice(i + 1).every((b) => !a.p || !b.p || a.p.distanceTo(b.p) >= a.r + b.r))
+}
+
+// New nodes start on top of each other and the layout runs on timers, so a fixed wait can end before the first
+// frame on a busy machine. Waits until no two nodes overlap instead, and gives up after two seconds.
 const settle = async (renderer: SceneRenderer): Promise<void> => {
-  await wait(5)
-  renderer.tick(0, 16)
+  const end = Date.now() + 2000
+  do {
+    await wait(5)
+    renderer.tick(0, 16)
+  } while (!separated(renderer) && Date.now() < end)
 }
 
 describeSceneRendererContract('EngineRenderer', { create, settle })

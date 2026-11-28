@@ -22,23 +22,33 @@ const snapshot = (): SceneSnapshot => ({
 
 const rayAt = (point: Vector3): Ray => new Ray(point.clone().add(new Vector3(0, 0, 500)), new Vector3(0, 0, -1))
 
-// A ray that reaches the node before any other: of a few directions, the first with no other node between the
-// ray's origin and the target.
+// Where a ray enters a sphere, or undefined when it misses; from inside a sphere, where it leaves, as pick() does.
+const entry = (ray: Ray, centre: Vector3, r: number): number | undefined => {
+  const oc = centre.clone().sub(ray.origin), tca = oc.dot(ray.direction), d2 = oc.lengthSq() - tca * tca
+  if (d2 > r * r) { return undefined }
+  const thc = Math.sqrt(r * r - d2), t = tca - thc
+  return t >= 0 ? t : tca + thc
+}
+
+// A ray that enters the node's sphere before any other node's, from the first of several directions that has one.
+// Spheres are compared where the ray enters them, so a large node centred behind the target still counts.
 const rayToward = (renderer: SceneRenderer, id: string): Ray => {
   const target = renderer.node(id)?.position() as Vector3,
+        radius = renderer.node(id)?.radius() as number,
         others = [...renderer.nodes()].filter((n) => n.id !== id).map((n) => ({ p: n.position() as Vector3, r: n.radius() })),
         centroid = others.reduce((sum, o) => sum.add(o.p), new Vector3()).divideScalar(Math.max(1, others.length)),
-        away = target.clone().sub(centroid),
-        candidates = [away, new Vector3(0, 0, 1), new Vector3(0, 0, -1), new Vector3(1, 0, 0), new Vector3(-1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, -1, 0)]
+        axes = [[0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]],
+        diagonals = [1, -1].flatMap((x) => [1, -1].flatMap((y) => [1, -1].map((z) => [x, y, z]))),
+        candidates = [target.clone().sub(centroid), ...[...axes, ...diagonals].map(([x, y, z]) => new Vector3(x, y, z))]
           .filter((d) => d.lengthSq() > 1e-6).map((d) => d.clone().normalize())
 
-  const clear = (d: Vector3): boolean => others.every(({ p, r }) => {
-    const v = p.clone().sub(target), along = v.dot(d)
-    return along <= 0 || v.sub(d.clone().multiplyScalar(along)).length() > r + 1
-  })
+  for (const d of candidates) {
+    const ray = new Ray(target.clone().addScaledVector(d, 500), d.clone().negate()),
+          reach = entry(ray, target, radius) as number
+    if (others.every(({ p, r }) => { const t = entry(ray, p, r); return t === undefined || t > reach + 1 })) { return ray }
+  }
 
-  const d = candidates.find(clear) || candidates[0]
-  return new Ray(target.clone().addScaledVector(d, 500), d.clone().negate())
+  throw new Error(`no ray reaches ${id} before every other node: the nodes overlap, so the layout has not separated them`)
 }
 
 // Every SceneRenderer adapter must pass this suite.
