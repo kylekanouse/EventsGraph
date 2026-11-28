@@ -225,6 +225,25 @@ export const describeSceneRendererContract = (name: string, harness: SceneRender
       expect(hit?.id).toBe(linkKey('a', 'b'))
     })
 
+    it('neither picks a link to a hidden node nor counts its activity as rejected', async () => {
+      renderer.applySnapshot(snapshot())
+      await harness.settle(renderer)
+
+      const a = renderer.node('a')?.position() as Vector3,
+            b = renderer.node('b')?.position() as Vector3,
+            ray = rayAt(a.clone().lerp(b, 0.5)),
+            pickable = renderer.pick(ray)?.id === linkKey('a', 'b'),
+            rejected = renderer.stats().activitiesRejected
+
+      renderer.setNodeState('b', 'hidden')
+      expect(renderer.pick(ray)?.id).not.toBe(linkKey('a', 'b'))
+      renderer.emitActivity({ id: 'x', kind: 'call', source: 'a', target: 'b' })
+      expect(renderer.stats().activitiesRejected).toBe(rejected)
+
+      renderer.setNodeState('b', 'default')
+      expect(renderer.pick(ray)?.id === linkKey('a', 'b')).toBe(pickable)
+    })
+
     it('ignores a snapshot or delta whose seq is not after the last one on its feed', async () => {
       renderer.applySnapshot({ ...snapshot(), feed: 'f', seq: 5 })
       await harness.settle(renderer)

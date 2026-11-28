@@ -219,6 +219,8 @@ export default class EngineRenderer implements SceneRenderer {
     this._hoverPresenter.linkLabel(link.label, (p[s] + p[t]) / 2, (p[s + 1] + p[t + 1]) / 2, (p[s + 2] + p[t + 2]) / 2)
   }
 
+  private _hiddenSlot(slot: Slot): boolean { return this.store.nodeState[slot] === STATE_HIDDEN }
+
   private _rejectActivity(activity: SceneActivity, reason: string): void {
     this._activitiesRejected++
     this._emit('activityRejected', { activityId: activity.id, reason })
@@ -274,6 +276,9 @@ export default class EngineRenderer implements SceneRenderer {
       target = link.targetSlot
       context = { kind: store.nodeAt(source)?.kind, color: rgb(store.linkColor, link.slot), size: store.nodeSize[source], onNode: false }
     }
+
+    // A hidden node is filtered out by the viewer, not invalid, so its activity is skipped rather than rejected.
+    if (this._hiddenSlot(source) || (target !== undefined && this._hiddenSlot(target))) { return }
 
     const instruction = this._encoding.activity(activity, context)
 
@@ -357,6 +362,7 @@ export default class EngineRenderer implements SceneRenderer {
     let best: PickResult = null
 
     for (const slot of store.linkSlots()) {
+      if (this._hiddenSlot(store.linkSource[slot]) || this._hiddenSlot(store.linkTarget[slot])) { continue }
       const s = store.linkSource[slot] * 3, t = store.linkTarget[slot] * 3
       start.set(p[s], p[s + 1], p[s + 2])
       end.set(p[t], p[t + 1], p[t + 2])

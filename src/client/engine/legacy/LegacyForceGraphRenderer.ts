@@ -148,6 +148,8 @@ export default class LegacyForceGraphRenderer implements SceneRenderer {
 
   private _pickTargets              : Object3D[]                            = []
 
+  private _linkVisibilityQueued     : boolean                               = false
+
   private _pickTargetsDirty         : boolean                               = true
 
   private _raycaster                : Raycaster                             = new Raycaster()
@@ -201,6 +203,7 @@ export default class LegacyForceGraphRenderer implements SceneRenderer {
       .linkDirectionalParticleResolution(linkParticleResolution)
       .linkDirectionalParticleColor((link: any) => eventTypeColors.get(link.source?.type) || '')
       .linkDirectionalParticleWidth(linkParticleWidth)
+      .linkVisibility((link: object): boolean => !this._linkHidden(link as LibLink))
       .nodeThreeObject((obj: object): Object3D => {
         const node = obj as LibNode
         return getIcon3D(node.icon, node.val, node.color)
@@ -300,6 +303,20 @@ export default class LegacyForceGraphRenderer implements SceneRenderer {
     })
 
     this._pickTargetsDirty = !complete
+  }
+
+  private _linkHidden(link: LibLink): boolean {
+    return this._states.get(endpointId(link.source)) === 'hidden' || this._states.get(endpointId(link.target)) === 'hidden'
+  }
+
+  // The library redraws links only when the accessor itself changes, so a fresh one is set once per batch of changes.
+  private _queueLinkVisibility(): void {
+    if (this._linkVisibilityQueued) { return }
+    this._linkVisibilityQueued = true
+    queueMicrotask((): void => {
+      this._linkVisibilityQueued = false
+      this._forceGraph.linkVisibility((link: object): boolean => !this._linkHidden(link as LibLink))
+    })
   }
 
   private _applyVisual(id: Id, state: NodeState): void {
@@ -502,6 +519,8 @@ export default class LegacyForceGraphRenderer implements SceneRenderer {
       return
     }
 
+    if (this._linkHidden(link)) { return }
+
     this._forceGraph.emitParticle(link as object)
     this._playActivitySound(link)
   }
@@ -576,7 +595,7 @@ export default class LegacyForceGraphRenderer implements SceneRenderer {
 
     this._links.forEach((link: LibLink, key: Id): void => {
       const source = endpointNode(link.source), target = endpointNode(link.target)
-      if (!source || !target || source.x === undefined || target.x === undefined) { return }
+      if (!source || !target || source.x === undefined || target.x === undefined || this._linkHidden(link)) { return }
 
       start.set(source.x, source.y || 0, source.z || 0)
       end.set(target.x, target.y || 0, target.z || 0)
@@ -593,6 +612,8 @@ export default class LegacyForceGraphRenderer implements SceneRenderer {
   setNodeState(id: Id, state: NodeState): void {
 
     if (!this._nodes.has(id)) { return }
+
+    if ((this._states.get(id) === 'hidden') !== (state === 'hidden')) { this._queueLinkVisibility() }
 
     if (state === 'default') {
       this._states.delete(id)

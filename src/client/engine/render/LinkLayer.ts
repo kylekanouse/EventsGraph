@@ -1,12 +1,15 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, LineBasicMaterial, LineSegments } from 'three'
-import SceneStore from '../scene/SceneStore'
+import SceneStore, { stateCode } from '../scene/SceneStore'
 
 const LINK_OPACITY: number = 0.3
+
+const STATE_HIDDEN: number = stateCode('hidden')
 
 /**
  * LinkLayer
  *
- * @description Every link in one LineSegments draw, rewritten from the displayed positions
+ * @description Every link in one LineSegments draw, rewritten from the displayed positions. A link to a hidden node
+ *              is not drawn.
  */
 
 export default class LinkLayer {
@@ -63,11 +66,12 @@ export default class LinkLayer {
 
     for (let slot = 0; slot < highWater; slot++) {
       const o = slot * 6
-      if (!store.linkLive[slot]) {
+      const source = store.linkSource[slot], target = store.linkTarget[slot]
+      if (!store.linkLive[slot] || store.nodeState[source] === STATE_HIDDEN || store.nodeState[target] === STATE_HIDDEN) {
         out.fill(0, o, o + 6)
         continue
       }
-      const s = store.linkSource[slot] * 3, t = store.linkTarget[slot] * 3
+      const s = source * 3, t = target * 3
       out[o] = positions[s]; out[o + 1] = positions[s + 1]; out[o + 2] = positions[s + 2]
       out[o + 3] = positions[t]; out[o + 4] = positions[t + 1]; out[o + 5] = positions[t + 2]
     }

@@ -50,6 +50,10 @@ vi.mock('3d-force-graph-vr', async () => {
 
     emitParticle(link: any) { this.emitted.push(link); return this.proxy }
 
+    linkVisible: ((link: any) => boolean) | undefined
+
+    linkVisibility(fn: (link: any) => boolean) { this.linkVisible = fn; this.calls.push('linkVisibility'); return this.proxy }
+
     refresh() { return this.proxy }
 
     _destructor() {}
@@ -171,6 +175,27 @@ describe('LegacyForceGraphRenderer', () => {
 
     renderer.setHover({ kind: 'link', id: linkKey('a', 'b') })
     expect(scene.children.filter((child: any) => child.text === 'a to b')).toHaveLength(1)
+  })
+
+  it('hides a hidden node\'s links with a fresh accessor once per batch, and sends no particle along them', async () => {
+    const link = fake().data.links[0], before = fake().linkVisible, set = (): number => fake().calls.filter((c: string) => c === 'linkVisibility').length
+    const count = set()
+    expect(fake().linkVisible(link)).toBe(true)
+
+    renderer.setNodeState('b', 'hidden')
+    renderer.setNodeState('a', 'hidden')
+    await Promise.resolve()
+    expect(set()).toBe(count + 1)
+    expect(fake().linkVisible).not.toBe(before)
+    expect(fake().linkVisible(link)).toBe(false)
+
+    renderer.emitActivity({ id: 'x', source: 'a', target: 'b' })
+    expect(fake().emitted).toHaveLength(0)
+
+    renderer.setNodeState('a', 'default')
+    renderer.setNodeState('b', 'default')
+    await Promise.resolve()
+    expect(fake().linkVisible(link)).toBe(true)
   })
 
   it('emits a particle on the link object the library holds', () => {

@@ -76,6 +76,28 @@ describe('EngineRenderer', () => {
     links: [{ source: 'a', target: 'b', label: 'a to b' }, { source: 'b', target: 'c' }],
   })
 
+  it('draws no link to a hidden node, and no activity on it, until the node is shown again', async () => {
+    load()
+    await settle(renderer)
+
+    const lines = scene.getObjectByName('eg-link-layer') as any,
+          slot = renderer.store.link(linkKey('a', 'b'))!.slot,
+          segment = (): number[] => Array.from((lines.geometry.getAttribute('position').array as Float32Array).slice(slot * 6, slot * 6 + 6))
+
+    expect(segment().some((v) => v !== 0)).toBe(true)
+
+    renderer.setNodeState('b', 'hidden')
+    renderer.tick(0, 16)
+    expect(segment()).toEqual([0, 0, 0, 0, 0, 0])
+    renderer.emitActivity({ id: 'x', kind: 'call', source: 'a', target: 'b' })
+    renderer.emitActivity({ id: 'y', kind: 'call', node: 'b' })
+    expect(renderer.stats().activitiesInFlight).toBe(0)
+
+    renderer.setNodeState('b', 'default')
+    renderer.tick(0, 16)
+    expect(segment().some((v) => v !== 0)).toBe(true)
+  })
+
   it('draws every node and link in a fixed number of draws', async () => {
     load()
     await settle(renderer)

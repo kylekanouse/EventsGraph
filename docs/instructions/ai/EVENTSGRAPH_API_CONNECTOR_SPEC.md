@@ -544,10 +544,10 @@ An agent acts only on sessions whose viewer opened EventsGraph with `?agent` in 
 | `open_feed` | `{ collection, context, params? }`. The viewer's page requests the context the way the HUD does, so the request is checked and encoded the same way. Answers with the feed id and `receiving`, `completed`, `failed` (with the reason) or `waiting` |
 | `close_feed` | Closes the session's feeds; the scene keeps what it shows |
 | `focus_node` | `{ node }`, an id or an exact label. Focuses the node and moves the camera to it, as a click does |
-| `filter_kinds` | `{ kinds? }`. Shows only nodes of those kinds, including nodes that arrive later; no kinds shows all. Loading another context clears it |
+| `filter_kinds` | `{ kinds? }`. Shows only nodes of those kinds, including nodes that arrive later; no kinds shows all. A hidden node's links and activities are not drawn. Loading another context clears it |
 | `describe_scene` | `{ kind?, limit? }`. Node and link counts, counts by kind, the focused node, the filter, the open feeds and a list of nodes |
 
-Hidden nodes' links stay drawn. The HUD's context menu does not change when an agent opens a feed.
+The HUD's context menu does not change when an agent opens a feed.
 
 ### Rooms and Presence
 
