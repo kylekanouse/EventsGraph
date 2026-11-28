@@ -79,6 +79,8 @@ conventions.
 
 ### Removed
 
+- The `src/server/README.md` and `src/client/README.md` boilerplate,
+  which described MongoDB, Less and webpack.
 - Source files nothing imported, including the MongoDB configuration
   and model, a request throttler, the client `Event` / `LinkEvent` /
   `Sound` classes, mock activity data and unused domain interfaces.
@@ -95,6 +97,11 @@ conventions.
 
 ### Changed
 
+- **The connector spec is rewritten** around the current model: the
+  graph contract, the three ways to provide data, the feed boundary,
+  encoding profiles, the viewer protocol, agent control and rooms.
+- **The README** says how to run Events Graph, where sources are
+  configured, how the code is laid out, and what the checks enforce.
 - **The client imports nothing from the server.** Its constants and
   text and number helpers live under `src/client/`; the architecture
   tests and an ESLint error enforce it.
