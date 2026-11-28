@@ -1,7 +1,7 @@
 import { Camera, Mesh, MeshBasicMaterial, Object3D, Scene, SphereGeometry, Sprite, SpriteMaterial, TextureLoader, Material, MeshPhongMaterial, DoubleSide, DodecahedronGeometry, Sphere, BufferGeometry, PlaneGeometry } from "three"
 import SpriteText from "three-spritetext"
-import { constants } from "../../server/constants"
-import { normalize } from "../../server/lib/Utils"
+import { constants } from "../constants"
+import { normalize } from "./math"
 import TWEEN, { Tween } from "./tween/tween"
 import { createOcean, Ocean } from "@uboot/uboot"
 

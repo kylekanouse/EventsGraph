@@ -1,5 +1,5 @@
 import Observer from "../Observer"
-import { constants } from "../../../server/constants"
+import { constants } from "../../constants"
 import { CommandMessage } from "../../types/CommandMessage"
 
 /**

@@ -8,20 +8,6 @@ const graph = buildImportGraph(root)
 
 const ENTRIES = ['src/client/index.tsx', 'src/server/index.ts']
 
-// Client files that still import server code. Each phase that removes one deletes its line here; the list only shrinks.
-const CLIENT_TO_SERVER_BASELINE: string[] = [
-  'src/client/components/controls/requests/GeneratedRequestControls.tsx -> src/server/constants.ts',
-  'src/client/engine/render/defaultEncoding.ts -> src/server/lib/Utils.ts',
-  'src/client/lib/Loader.ts -> src/server/lib/Utils.ts',
-  'src/client/lib/SceneManager.ts -> src/server/constants.ts',
-  'src/client/lib/Utils.ts -> src/server/constants.ts',
-  'src/client/lib/Utils.ts -> src/server/lib/Utils.ts',
-  'src/client/lib/observers/CommandsObserved.ts -> src/server/constants.ts',
-  'src/client/lib/observers/KeysControllerOberved.ts -> src/server/constants.ts',
-  'src/client/lib/observers/NodeFocusedObserved.ts -> src/server/constants.ts',
-  'src/client/lib/observers/VRControlsClickedObserved.ts -> src/server/constants.ts',
-]
-
 // Packages no source file imports but the app still needs.
 const IMPLICIT_DEPENDENCIES: Record<string, string> = {
   '@emotion/react': 'styling engine required by @mui/material',
@@ -56,6 +42,7 @@ const RETIRED: Array<{ name: string, pattern: RegExp, reason: string, allowedIn?
   { name: 'ContextRequest', pattern: /ContextRequest/, reason: 'requests are OpenFeedRequest' },
   { name: 'old viewer events', pattern: /getGraphFeed|graphMessage|closeStream|streamsClosed|'feedOpened'|feedClosed|feedFailed/, reason: 'the viewer protocol is openFeed, feedMessage, feedRejected and feedEnded' },
   { name: 'GraphDataService', pattern: /GraphDataService/, reason: 'FeedClient holds the viewer\'s feed' },
+  { name: 'ContractAdapter', pattern: /ContractAdapter|FromContract\b/, reason: 'the scene\'s types are the contract\'s' },
 ]
 
 const imported = (from: string, to: string): string[] => crossings(graph, from, to)
@@ -74,8 +61,8 @@ describe('architecture: dependency rules', () => {
     expect(imported('src/server/', 'src/client/')).toEqual([])
   })
 
-  it('client imports of server code only shrink', () => {
-    expect(imported('src/client/', 'src/server/')).toEqual(CLIENT_TO_SERVER_BASELINE)
+  it('the client never imports server code', () => {
+    expect(imported('src/client/', 'src/server/')).toEqual([])
   })
 
   it('rooms and sessions never import each other', () => {

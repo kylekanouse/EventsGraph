@@ -1,5 +1,5 @@
 import { PlaneGeometry, MeshLambertMaterial, Mesh, DoubleSide, Scene, Camera, WebGLRenderer, Group } from 'three'
-import { constants } from "../../server/constants"
+import { constants } from "../constants"
 import { getCamera, getScene } from "./Utils"
 
 export interface SceneHost {

@@ -118,7 +118,7 @@ export default class Node extends GraphEntity<Node, NodeHandle> {
    * @returns {string | undefined}
    */
 
-  get type(): string | undefined { return this._handle.kind }
+  get kind(): string | undefined { return this._handle.kind }
 
   get desc(): string | undefined { return this._handle.desc }
 

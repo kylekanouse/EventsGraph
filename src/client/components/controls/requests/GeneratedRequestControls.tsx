@@ -3,7 +3,7 @@ import { Box, Button, FormControl, FormControlLabel, FormHelperText, InputLabel,
 import { ManifestContext, ParamProperty, checkParams } from '../../../../contract'
 import IControlProps from '../../../domain/IControlsProps'
 import FocusManager from '../../../lib/FocusManager'
-import { constants } from '../../../../server/constants'
+import { constants } from '../../../constants'
 
 interface GeneratedRequestControlsProps extends IControlProps {
   oracleId: string

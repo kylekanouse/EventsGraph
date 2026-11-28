@@ -1,6 +1,6 @@
 /// <reference path='../types/index.d.ts' />
 import { Scene, Camera, Group } from 'three'
-import { EncodingProfile, Message, MessageSchema } from '../../contract'
+import { EncodingProfile, Message } from '../../contract'
 import Node from './Node'
 import ThreeMeshUI from 'three-mesh-ui'
 import VRControlsUI from './VRControlsUI'
@@ -18,9 +18,7 @@ import KeysController from './KeysController'
 import Entity from './Entity'
 import Stats from 'stats.js'
 import { Id, SceneRenderer } from '../engine/scene/SceneRenderer'
-import { activityFromContract, deltaFromContract, snapshotFromContract } from '../engine/scene/ContractAdapter'
-import { createProfileEncoding } from '../encoding/encode'
-import { createDefaultEncoding } from '../engine/render/defaultEncoding'
+import SceneFeed from '../feed/SceneFeed'
 import SceneEntityBridge from './SceneEntityBridge'
 import AFramePointerSource from '../engine/host/AFramePointerSource'
 import AFrameSceneHost from '../engine/host/AFrameSceneHost'
@@ -72,6 +70,8 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   private _interactionManager         : NodeInteractionManager
   private _progressManager            : StreamProgressManager
 
+  private _feed                       : SceneFeed
+
   private _kindFilter                 : Set<string> | undefined
 
   private _hiddenByFilter             : Set<Id>                       = new Set()
@@ -95,6 +95,11 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     this._progressManager     = new StreamProgressManager(loadingText, () => this.scene)
 
     this._renderer            = this._createEngine(ele)
+    this._feed                = new SceneFeed(this._renderer, {
+                                  hideLoader: (): void => { this.hideLoader() },
+                                  updateProgress: (progress: number): void => { this.updateProgressText(progress) },
+                                  firstData: (): void => { this._audioManager.playInitLoadingSound() },
+                                })
     this._bridge              = new SceneEntityBridge(this._renderer)
     this._interactionManager  = new NodeInteractionManager({
                                   renderer: this._renderer,
@@ -302,13 +307,6 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     ;[...this._hiddenByFilter].forEach((id) => { if (!this._renderer.node(id)) { this._hiddenByFilter.delete(id) } })
   }
 
-  private _beforeData(): void {
-    if (this._renderer.size === 0) {
-      this._audioManager.playInitLoadingSound()
-    }
-    this.hideLoader()
-  }
-
   /**
    * _onNodeClicked
    *
@@ -483,58 +481,9 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     return this
   }
 
-  /**
-   * applyMessage
-   *
-   * @description applies one contract message to the scene
-   * @param {Message} message
-   * @returns {EventsGraph}
-   */
+  applyMessage(message: Message): EventsGraph { this._feed.apply(message); return this }
 
-  applyMessage(message: Message): EventsGraph {
-
-    const checked = MessageSchema.safeParse(message)
-    if (!checked.success) {
-      console.warn('EventsGraph | message outside the contract ignored', checked.error.issues)
-      return this
-    }
-
-    const valid = checked.data
-
-    switch (valid.type) {
-      case 'snapshot':
-        this._beforeData()
-        this._renderer.applySnapshot(snapshotFromContract(valid))
-        break
-      case 'delta': {
-        this._beforeData()
-        const result = this._renderer.applyDelta(deltaFromContract(valid))
-        if (!result.ok) { console.warn('EventsGraph | delta rejected: ' + result.reason) }
-        break
-      }
-      case 'activity':
-        this._renderer.emitActivity(activityFromContract(valid.activity))
-        break
-      case 'progress':
-        this.updateProgressText(valid.progress)
-        break
-      case 'complete':
-        this.hideLoader()
-        break
-      case 'error':
-        console.warn(`EventsGraph | feed ${valid.feed} error ${valid.code}: ${valid.message}`)
-        this.hideLoader()
-        break
-    }
-
-    return this
-  }
-
-  // No profile restores today's look.
-  setEncodingProfile(profile?: EncodingProfile): EventsGraph {
-    this._renderer.setEncoding(profile ? createProfileEncoding(profile) : createDefaultEncoding())
-    return this
-  }
+  setEncodingProfile(profile?: EncodingProfile): EventsGraph { this._feed.setEncodingProfile(profile); return this }
 
   onLayoutStopped(cb: () => void): EventsGraph { this._renderer.on('settled', () => cb()); return this }
 
@@ -593,7 +542,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
       nodeCount: stats.nodes,
       linkCount: stats.links,
       kinds,
-      focused: focused ? { id: String(focused.id), label: focused.label, kind: focused.type } : null,
+      focused: focused ? { id: String(focused.id), label: focused.label, kind: focused.kind } : null,
       filter: this._kindFilter ? [...this._kindFilter] : null,
       nodes: listed,
     }

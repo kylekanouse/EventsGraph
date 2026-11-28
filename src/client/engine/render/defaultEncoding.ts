@@ -1,5 +1,5 @@
 import { Color } from 'three'
-import { normalize } from '../../../server/lib/Utils'
+import { normalize } from '../../lib/math'
 import {
   ActivityContext, ActivityInstruction, LinkInstruction, NodeInstruction, Rgb, SceneActivity, SceneEncoding, SceneLink,
   SceneNode,

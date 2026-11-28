@@ -1,32 +1,14 @@
 import { Ray, Vector3 } from 'three'
+import { Activity, Link, Node } from '../../../contract'
 
 export type Id = string
 
 export type NodeState = 'default' | 'active' | 'dimmed' | 'hidden'
 
-export type Attrs = Record<string, string | number | boolean>
+// The scene conforms to the published contract: its nodes and links are the contract's.
+export type SceneNode = Node
 
-export interface SceneNode {
-  id: Id
-  label?: string
-  kind?: string
-  group?: number | string
-  val?: number
-  color?: string
-  icon?: string
-  desc?: string
-  url?: string
-  attrs?: Attrs
-}
-
-export interface SceneLink {
-  source: Id
-  target: Id
-  label?: string
-  kind?: string
-  val?: number
-  attrs?: Attrs
-}
+export type SceneLink = Link
 
 // A message from a feed carries a seq that increases per feed; anything at or below the last applied seq is stale.
 export interface FeedPosition {
@@ -46,17 +28,8 @@ export interface SceneDelta extends FeedPosition {
   removeLinks?: Array<{ source: Id, target: Id }>
 }
 
-export interface SceneActivity {
-  id: Id
-  kind?: string
-  source?: Id
-  target?: Id
-  node?: Id
-  magnitude?: number
-  label?: string
-  durationMs?: number
-  attrs?: Attrs
-}
+// The scene never reads an activity's instant, and draws one without a kind in the default way.
+export type SceneActivity = Omit<Activity, 'at' | 'kind'> & { kind?: string }
 
 export interface ChangeSet {
   addedNodes: Id[]

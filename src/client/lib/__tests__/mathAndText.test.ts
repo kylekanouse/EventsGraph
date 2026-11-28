@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { addNewLinesToWords, normalize } from '../Utils'
+import { normalize } from '../math'
+import { addNewLinesToWords } from '../text'
 
 describe('addNewLinesToWords', () => {
   it('returns text unchanged when word count is at or below limit', () => {

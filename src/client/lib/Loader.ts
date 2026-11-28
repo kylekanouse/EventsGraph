@@ -1,6 +1,6 @@
 import { Group } from 'three'
 import SpriteText from 'three-spritetext'
-import { addNewLinesToWords } from '../../server/lib/Utils'
+import { addNewLinesToWords } from './text'
 
 const defaultLoadingText          : string = "Loading"
 let animatedText                  : string = '...'

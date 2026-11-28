@@ -98,7 +98,7 @@ export default [
   {
     files: ['src/client/**/*.ts', 'src/client/**/*.tsx'],
     rules: {
-      'no-restricted-imports': ['warn', {
+      'no-restricted-imports': ['error', {
         patterns: [{ group: ['**/server/**'], message: 'The client reaches the server only through src/contract.' }],
       }],
     },

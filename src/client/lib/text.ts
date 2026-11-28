@@ -8,5 +8,3 @@ export const addNewLinesToWords = (text: string, numWords: number): string => {
   for (let i = 0; i < words.length; i += numWords) { lines.push(words.slice(i, i + numWords).join(' ')) }
   return lines.join('\n ')
 }
-
-export const normalize = (val: number, max: number, min: number): number => Math.max(0, Math.min(1, (val - min) / (max - min)))

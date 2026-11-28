@@ -1,6 +1,5 @@
 import Observer from "../Observer"
 import Node from '../Node'
-import { constants } from "../../../server/constants"
 import ObserverController from "../ObserverController"
 import INodeConditionalCallback from "../../domain/INodeConditionalCallback"
 import NodeFocusedConditional from "../conditionals/NodeFocusedConditional"

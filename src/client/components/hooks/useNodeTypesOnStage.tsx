@@ -17,8 +17,8 @@ const useNodeTypesOnStage: () => string[] = (): string[] => {
 
   // Collect node types
   const callbackfn: (node: Node) => void = (node: Node): void => {
-    if (node.type) {
-      types.add(node.type as string)
+    if (node.kind) {
+      types.add(node.kind)
     }
   }
 

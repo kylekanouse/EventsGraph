@@ -95,6 +95,13 @@ conventions.
 
 ### Changed
 
+- **The client imports nothing from the server.** Its constants and
+  text and number helpers live under `src/client/`; the architecture
+  tests and an ESLint error enforce it.
+- The scene's nodes, links and activities are the contract's types;
+  `SceneFeed` applies feed messages to the scene, and the mapping layer
+  between contract and scene is gone.
+- Client nodes report `kind` rather than `type`, as the contract does.
 - The session reports typed domain events (`FeedOpened`,
   `PayloadApplied`, `PayloadRejected`, `FeedEnded`); the socket
   transport and agent control subscribe to them.

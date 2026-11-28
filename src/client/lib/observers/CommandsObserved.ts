@@ -1,6 +1,6 @@
 import Observer from "../Observer"
 import EventsGraph from '../EventsGraph'
-import { constants } from "../../../server/constants"
+import { constants } from "../../constants"
 import { CommandMessage } from "../../types/CommandMessage"
 import ICommand from '../../domain/ICommand'
 import Command from "../Command"
