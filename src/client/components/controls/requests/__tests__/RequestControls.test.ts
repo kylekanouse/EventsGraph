@@ -15,12 +15,6 @@ vi.mock('../../../../lib/manifests', () => ({
   },
 }))
 
-// Vite defines these at build time; the hand-written Twitter forms read them when their modules load.
-Object.entries({
-  __TWITTER_DEFAULT_FILTERED_STREAM_SAMPLE_SIZE__: 10, __TWITTER_TEST_TWEET_ID__: '1', __TWITTER_TEST_TWEET_IDS__: '1,2',
-  __TWITTER_TEST_TWEET_SEARCH_QUERY__: 'q', __TWITTER_TEST_USERNAME_IDS__: 'a,b',
-}).forEach(([name, value]) => vi.stubGlobal(name, value))
-
 const { default: RequestControls } = await import('../RequestControls')
 
 ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
@@ -90,7 +84,7 @@ describe('RequestControls showing a request made outside the menu', () => {
   it('shows no context rather than a wrong one when the request\'s context is not offered', async () => {
     await render()
     await render({ collection: 'mesh', context: 'topology', isStream: true, params: {}, contractVersion: '2' })
-    await render({ collection: 'twitter', context: 'tweet-lookup', isStream: false, params: {} })
+    await render({ collection: 'retired', context: 'gone', isStream: false, params: {} })
     expect(shown()).toContain('Select Context')
     expect(fieldValue()).toBeUndefined()
   })

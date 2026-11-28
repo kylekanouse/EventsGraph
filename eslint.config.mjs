@@ -43,18 +43,9 @@ export default [
         fetch: 'readonly',
 
         // Vite define globals
-        __ENV__: 'readonly',
         __ENABLE_STATS__: 'readonly',
-        __API_SERVICE_URL__: 'readonly',
-        __API_BASE_PATH__: 'readonly',
         __WS_SERVICE_URL__: 'readonly',
-        __MAIN_FONT_URL__: 'readonly',
         __INIT_SOUND_LOAD_URL__: 'readonly',
-        __TWITTER_TEST_TWEET_ID__: 'readonly',
-        __TWITTER_TEST_TWEET_IDS__: 'readonly',
-        __TWITTER_TEST_TWEET_SEARCH_QUERY__: 'readonly',
-        __TWITTER_TEST_USERNAME_IDS__: 'readonly',
-        __TWITTER_DEFAULT_FILTERED_STREAM_SAMPLE_SIZE__: 'readonly',
         __OBSERVER_GRAPH_LOADED_CHANNEL_ID__: 'readonly',
         __OBSERVER_ENTITY_CLICKED_CHANNEL_ID__: 'readonly',
         __OBSERVER_ENTITY_ACTIVE_CHANNEL_ID__: 'readonly',

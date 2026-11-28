@@ -94,17 +94,15 @@ Data flows into EventsGraph as **Nodes**, **Links**, and **Events**. These are m
 │  │            EventsGraphDataRepo                     │   │
 │  │  Collections: Map<string, IEventsGraphCollection>  │   │
 │  │                                                     │   │
-│  │  ┌─────────┐  ┌──────────────┐  ┌───────────┐    │   │
-│  │  │ Twitter │  │ BasicNetwork │  │ DummyData │    │   │
-│  │  │ Oracle  │  │   Oracle     │  │  Oracle   │    │   │
-│  │  └────┬────┘  └──────┬───────┘  └─────┬─────┘    │   │
-│  │       │               │                │           │   │
-│  │  Contexts:       Contexts:        Contexts:       │   │
-│  │  - tweet-lookup  - basicnetwork   - dummydata     │   │
-│  │  - tweets-lookup   -operations      -basic        │   │
-│  │  - search-tweets                                   │   │
-│  │  - user-lookup                                     │   │
-│  │  - filtered-stream                                 │   │
+│  │  ┌──────────────┐  ┌───────────┐  ┌──────────────┐ │   │
+│  │  │ BasicNetwork │  │ DummyData │  │ Remote / MCP │ │   │
+│  │  │   Oracle     │  │  Oracle   │  │   Oracles    │ │   │
+│  │  └──────┬───────┘  └─────┬─────┘  └──────┬───────┘ │   │
+│  │         │                │               │          │   │
+│  │  Contexts:          Contexts:       Contexts from   │   │
+│  │  - basicnetwork-    - dummydata-    each source's   │   │
+│  │    operations         basic         manifest        │   │
+│  │  - basicnetwork-live                                │   │
 │  └──────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────┘
 ```
@@ -401,8 +399,8 @@ EventsGraph uses a layered abstraction for data sources:
 
 ```
 EventsGraphDataRepo
-  └── Collection (Oracle)     — e.g., "twitter", "basicnetwork", "my-api"
-       └── Context            — e.g., "tweet-lookup", "network-topology"
+  └── Collection (Oracle)     — e.g., "basicnetwork", "my-api"
+       └── Context            — e.g., "basicnetwork-live", "network-topology"
             └── getData()     — returns IEventsGraphCollectionContextResponse
             └── getDataStream() — pushes incremental responses via callback
 ```

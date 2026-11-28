@@ -35,21 +35,10 @@ export default defineConfig(({ mode }) => {
       },
     },
     define: {
-      // Environment variables from .env (replicate webpack DefinePlugin)
-      __ENV__: JSON.stringify(env.ENV || 'DEV'),
+      // From src/server/.env
       __ENABLE_STATS__: env.ENABLE_STATS === 'true',
-      __API_SERVICE_URL__: JSON.stringify(env.CLIENT_BASE_URL || ''),
-      __API_BASE_PATH__: JSON.stringify(env.BASE_API_ENDPOINT_PATH || ''),
       __WS_SERVICE_URL__: JSON.stringify(env.WS_URL || ''),
-      __MAIN_FONT_URL__: JSON.stringify(env.MAIN_FONT_URL || ''),
       __INIT_SOUND_LOAD_URL__: JSON.stringify(env.INIT_GRAPH_LOAD_SOUND_URL || ''),
-
-      // Twitter test values
-      __TWITTER_TEST_TWEET_ID__: JSON.stringify(env.TWITTER_TEST_TWEET_ID || ''),
-      __TWITTER_TEST_TWEET_IDS__: JSON.stringify(env.TWITTER_TEST_TWEET_IDS || ''),
-      __TWITTER_TEST_TWEET_SEARCH_QUERY__: JSON.stringify(env.TWITTER_TEST_TWEET_SEARCH_QUERY || ''),
-      __TWITTER_TEST_USERNAME_IDS__: JSON.stringify(env.TWITTER_TEST_USERNAME_IDS || ''),
-      __TWITTER_DEFAULT_FILTERED_STREAM_SAMPLE_SIZE__: JSON.stringify(env.DEFAULT_VALUE_TWEET_STREAM_BATCH_COUNT || '10'),
 
       // Observer channel IDs (static strings)
       __OBSERVER_GRAPH_LOADED_CHANNEL_ID__: JSON.stringify('graphLoaded'),

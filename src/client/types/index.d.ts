@@ -9,63 +9,13 @@ declare module '*.jpg'
 declare module '*.gif'
 declare module '*.less'
 
-/**
- * Environment VARS
- * 
- * @description vars configured in webpack.config using DefinePlugin
- */
-
-declare var __ENV__: 'PROD' | 'STAGE' | 'DEV'
-
-/**
- * @description enable / disable stats monitoring
- * @type {boolean}
- */
+// Defined by vite.config.ts at build time.
 
 declare var __ENABLE_STATS__: boolean
 
-/**
- * @description used to store root API URL endpoint
- * @type {string}
- */
-
-declare var __API_SERVICE_URL__: string
-
-/**
- * @description used to store Web socket endpoint
- * @type {string}
- */
-
 declare var __WS_SERVICE_URL__: string
 
-/**
- * @description the base path of API from domain endpoint
- * @type {string}
- */
-
-declare var __API_BASE_PATH__: string
-
-
-declare var __MAIN_FONT_URL__: string
-
-declare var __INIT_SOUND_LOAD_URL__: stirng
-
-/**
- * TESTING
- */
-declare var __TWITTER_TEST_TWEET_ID__: string
-
-declare var __TWITTER_TEST_TWEET_IDS__: string
-
-declare var __TWITTER_TEST_TWEET_SEARCH_QUERY__: string
-
-declare var __TWITTER_TEST_USERNAME_IDS__: string
-
-declare var __TWITTER_DEFAULT_FILTERED_STREAM_SAMPLE_SIZE__: number
-
-/**
- * Observer Info
- */
+declare var __INIT_SOUND_LOAD_URL__: string
 
 declare var __OBSERVER_GRAPH_LOADED_CHANNEL_ID__: string
 

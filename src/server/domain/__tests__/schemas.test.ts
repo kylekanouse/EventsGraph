@@ -7,15 +7,15 @@ describe('GraphDataRequestSchema', () => {
 
   it('passes with all required fields present', () => {
     const result = GraphDataRequestSchema.safeParse({
-      collection: 'twitter',
-      context: 'tweet-lookup',
+      collection: 'dummydata',
+      context: 'dummydata-basic',
       isStream: false,
       params: { query: 'hello' },
     })
     expect(result.success).toBe(true)
     if (result.success) {
-      expect(result.data.collection).toBe('twitter')
-      expect(result.data.context).toBe('tweet-lookup')
+      expect(result.data.collection).toBe('dummydata')
+      expect(result.data.context).toBe('dummydata-basic')
       expect(result.data.isStream).toBe(false)
       expect(result.data.params).toEqual({ query: 'hello' })
     }
@@ -56,7 +56,7 @@ describe('GraphDataRequestSchema', () => {
 
   it('fails when context is missing', () => {
     const result = GraphDataRequestSchema.safeParse({
-      collection: 'twitter',
+      collection: 'dummydata',
     })
     expect(result.success).toBe(false)
   })
@@ -65,8 +65,8 @@ describe('GraphDataRequestSchema', () => {
 
   it('fails when isStream is not a boolean', () => {
     const result = GraphDataRequestSchema.safeParse({
-      collection: 'twitter',
-      context: 'tweet-lookup',
+      collection: 'dummydata',
+      context: 'dummydata-basic',
       isStream: 'yes',
     })
     expect(result.success).toBe(false)
@@ -86,7 +86,7 @@ describe('GraphDataRequestSchema', () => {
 
   it('fails when context exceeds max length', () => {
     const result = GraphDataRequestSchema.safeParse({
-      collection: 'twitter',
+      collection: 'dummydata',
       context: 'b'.repeat(101),
     })
     expect(result.success).toBe(false)
@@ -96,8 +96,8 @@ describe('GraphDataRequestSchema', () => {
 
   it('fails when params is not an object', () => {
     const result = GraphDataRequestSchema.safeParse({
-      collection: 'twitter',
-      context: 'tweet-lookup',
+      collection: 'dummydata',
+      context: 'dummydata-basic',
       params: 'not-an-object',
     })
     expect(result.success).toBe(false)

@@ -24,6 +24,10 @@ conventions.
 
 ### Removed (BREAKING)
 
+- **The Twitter oracle**, its five contexts, its request forms, icons,
+  constants, build-time globals and environment variables, and the
+  `twitter-v2` dependency. Requests for the `twitter` collection now
+  fail with `Unable to find collection twitter`.
 - **The `/api/graphdata` placeholder route and the unmounted
   `/api/test` routes.** The first answered with a fixed greeting; the
   others needed a MongoDB connection that nothing opened.
@@ -47,6 +51,15 @@ conventions.
 - `webpack.config.js` (the client builds with Vite), the root
   `.env.example` (nothing read its variables), and empty READMEs.
 - The `window.InteractionModeManager` global.
+- The server `Entity` / `EntityCollection` framework and the graph
+  helpers only the Twitter oracle used.
+- Client build-time globals nothing read (`__ENV__`,
+  `__API_SERVICE_URL__`, `__API_BASE_PATH__`, `__MAIN_FONT_URL__`).
+
+### Changed
+
+- `src/server/.env.example` lists only the variables the server and the
+  client build read.
 
 ### Fixed
 
@@ -65,7 +78,7 @@ conventions.
 ### Unchanged
 
 - **The Oracle / Collection / Context extension point is
-  untouched.** Twitter, BasicNetwork, and DummyData are unaffected,
+  untouched.** BasicNetwork and DummyData are unaffected,
   and the generic connector spec at
   `docs/instructions/ai/EVENTSGRAPH_API_CONNECTOR_SPEC.md` remains
   authoritative for building a new oracle.

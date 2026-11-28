@@ -9,7 +9,6 @@ import InputLabel from '@mui/material/InputLabel'
 import MenuItem from '@mui/material/MenuItem'
 import DummyDataType from '../../../../../server/lib/repos/oracles/dummydata/data/DummyDataType'
 import IControlProps from "../../../../domain/IControlsProps"
-import DummyRequests from '../../../../data/mock.twitter.tweet-looup.request'
 import { ContextRequest as IEventsGraphCollectionContextRequest } from "../../../../../contract"
 import FocusManager from '../../../../lib/FocusManager'
 
@@ -75,11 +74,12 @@ const RequestDummyData: (props: IControlProps) => ReactElement = (props: IContro
 
   const handleClick: () => void = (): void => {
 
-    // Use Dummy data request for request object
-    const request: IEventsGraphCollectionContextRequest = DummyRequests.dummyDataRequest
-
-    // Add selected type to params property
-    request.params.type = selectedType
+    const request: IEventsGraphCollectionContextRequest = {
+      collection: constants.DUMMY_DATA_COLLECTION_ID,
+      context: constants.DUMMY_DATA_BASIC_CONTEXT_ID,
+      isStream: false,
+      params: { type: selectedType },
+    }
 
     // Make update callback
     props.onControlsUpdate( request )

@@ -3,7 +3,6 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import { constants } from '../../../../../server/constants'
 import IControlProps from '../../../../domain/IControlsProps'
-import DummyRequests from '../../../../data/mock.twitter.tweet-looup.request'
 import FocusManager from '../../../../lib/FocusManager'
 
 /**
@@ -24,7 +23,7 @@ const submitButtonText    : string = constants.CONTROLS_SUBMIT_BUTTON_TEXT
 export const ControlsID: string = collectionID + constants.SEP + context
 
 /**
- * RequestTweetSearchControls
+ * RequestBasicNetworkOperations
  *
  * @extends {React.Component}
  * @exports
@@ -58,7 +57,12 @@ export default class RequestBasicNetworkOperationsControls extends React.Compone
    */
 
   handleClicked(): void { 
-    this.props.onControlsUpdate( DummyRequests.basicnetworkOperationsRequest )
+    this.props.onControlsUpdate({
+      collection: constants.BASICNETWORK_COLLECTION_ID,
+      context: constants.BASICNETWORK_OPERATIONS_CONTEXT_ID,
+      isStream: true,
+      params: {},
+    })
     FocusManager.restoreSceneFocus()
   }
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import EventsGraphDataRepo from '../../repos/EventsGraphDataRepo'
 
-// The repo is exported as a singleton with Twitter, BasicNetwork, DummyData pre-registered.
+// The repo is exported as a singleton with BasicNetwork and DummyData pre-registered.
 
 describe('EventsGraphDataRepo', () => {
 
@@ -11,8 +11,7 @@ describe('EventsGraphDataRepo', () => {
     it('returns all registered collection IDs', () => {
       const ids = EventsGraphDataRepo.getCollectionIDs()
       expect(Array.isArray(ids)).toBe(true)
-      expect(ids.length).toBeGreaterThanOrEqual(3)
-      expect(ids).toContain('twitter')
+      expect(ids.length).toBeGreaterThanOrEqual(2)
       expect(ids).toContain('basicnetwork')
       expect(ids).toContain('dummydata')
     })
@@ -35,9 +34,9 @@ describe('EventsGraphDataRepo', () => {
 
   describe('findCollectionByID', () => {
     it('returns correct oracle for known ID', () => {
-      const collection = EventsGraphDataRepo.findCollectionByID('twitter')
+      const collection = EventsGraphDataRepo.findCollectionByID('dummydata')
       expect(collection).toBeDefined()
-      expect(collection!.getID()).toBe('twitter')
+      expect(collection!.getID()).toBe('dummydata')
     })
 
     it('returns correct oracle for basicnetwork', () => {

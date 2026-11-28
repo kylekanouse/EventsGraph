@@ -6,9 +6,9 @@ import IUpdateGraphDataCallback from '../../../../../domain/IUpdateGraphDataCall
 import { BasicNetworkService } from '../BasicNetworkService'
 
 /**
- * ContextTweetLookup
+ * ContextBasicNetworkServicesOperations
  *
- * @description main context for dealing with a single or multiple tweet
+ * @description One-shot mock network, then a stream of random events
  * @class
  */
 class ContextBasicNetworkServicesOperations extends Context {

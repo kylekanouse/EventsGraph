@@ -4,9 +4,9 @@ import CBasicNetworkServicesOperations from './basicnetwork/contexts/BasicNetwor
 import CBasicNetworkLive from './basicnetwork/contexts/BasicNetworkLive'
 
 /**
- * TwitterOracle
+ * BasicNetwork
  *
- * @description Main entry point to access Twitter data
+ * @description Mock service network oracle
  * @type class
  */
 

@@ -2,7 +2,6 @@ import IEventsGraphDataRepo from '../../domain/IEventsGraphDataRepo'
 import IEventsGraphCollection from '../../domain/IEventsGraphCollection'
 import IEventsGraphCollectionContextRequest from '../../domain/IEventsGraphCollectionContextRequest'
 import IEventsGraphCollectionContextResponse from '../../domain/IEventsGraphCollectionContextResponse'
-import Twitter from './oracles/Twitter'
 import BasicNetwork from './oracles/BasicNetwork'
 import DummyData from './oracles/DummyData'
 import { isStreamable } from '../Utils'
@@ -48,7 +47,6 @@ class EventsGraphDataRepo implements IEventsGraphDataRepo {
 
   constructor() {
     const entries: [string, IEventsGraphCollection][] = [
-      [Twitter.getID(), Twitter],
       [BasicNetwork.getID(), BasicNetwork],
       [DummyData.getID(), DummyData],
     ]

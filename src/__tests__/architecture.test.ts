@@ -16,11 +16,6 @@ const CLIENT_TO_SERVER_BASELINE: string[] = [
   'src/client/components/controls/requests/basicnetwork/RequestBasicNetworkOperations.tsx -> src/server/constants.ts',
   'src/client/components/controls/requests/dummydata/RequestDummyData.tsx -> src/server/constants.ts',
   'src/client/components/controls/requests/dummydata/RequestDummyData.tsx -> src/server/lib/repos/oracles/dummydata/data/DummyDataType.d.ts',
-  'src/client/components/controls/requests/twitter/RequestTweetFilterStreamControls.tsx -> src/server/constants.ts',
-  'src/client/components/controls/requests/twitter/RequestTweetSearchControls.tsx -> src/server/constants.ts',
-  'src/client/components/controls/requests/twitter/RequestTweetsLookupControls.tsx -> src/server/constants.ts',
-  'src/client/components/controls/requests/twitter/RequestTwitterUserControls.tsx -> src/server/constants.ts',
-  'src/client/data/mock.twitter.tweet-looup.request.ts -> src/server/constants.ts',
   'src/client/engine/render/defaultEncoding.ts -> src/server/lib/Utils.ts',
   'src/client/lib/Loader.ts -> src/server/lib/Utils.ts',
   'src/client/lib/SceneManager.ts -> src/server/constants.ts',
@@ -39,11 +34,13 @@ const IMPLICIT_DEPENDENCIES: Record<string, string> = {
 }
 
 // Identifiers and package names of removed concepts. A phase that retires a concept adds its names.
-const RETIRED: Array<{ token: string, reason: string }> = [
+const RETIRED: Array<{ token: string, reason: string, ignoreCase?: boolean }> = [
   { token: '3d-force-graph-vr', reason: 'the scene engine is the only renderer' },
   { token: 'LegacyForceGraphRenderer', reason: 'the scene engine is the only renderer' },
   { token: 'rendererFromQuery', reason: 'the scene engine is the only renderer' },
   { token: 'mongoose', reason: 'Events Graph has no database' },
+  { token: 'twitter', reason: 'the Twitter oracle is removed', ignoreCase: true },
+  { token: 'tweet', reason: 'the Twitter oracle is removed', ignoreCase: true },
 ]
 
 const imported = (from: string, to: string): string[] => crossings(graph, from, to)
@@ -111,7 +108,8 @@ describe('architecture: retired concepts stay retired', () => {
   const scanned = [...graph.files.filter((file) => file !== 'src/__tests__/architecture.test.ts'), 'package.json', 'vite.config.ts']
   const texts = scanned.map((file) => ({ file, text: fs.readFileSync(path.join(root, file), 'utf8') }))
 
-  it.each(RETIRED)('$token ($reason)', ({ token }) => {
-    expect(texts.filter(({ text }) => text.includes(token)).map(({ file }) => file)).toEqual([])
+  it.each(RETIRED)('$token ($reason)', ({ token, ignoreCase }) => {
+    const found = (text: string): boolean => ignoreCase ? text.toLowerCase().includes(token.toLowerCase()) : text.includes(token)
+    expect(texts.filter(({ text }) => found(text)).map(({ file }) => file)).toEqual([])
   })
 })

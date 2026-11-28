@@ -2,10 +2,6 @@ import React from "react"
 import { Box, Grid, Typography, FormLabel, FormControl, Select, MenuItem, SelectChangeEvent } from "@mui/material"
 import { ContextRequest as IEventsGraphCollectionContextRequest } from "../../../../contract"
 import IControlProps from "../../../domain/IControlsProps"
-import RequestTweetFilterStreamControls, { ControlsID as RequestTweetFilterStreamControlsID  } from "./twitter/RequestTweetFilterStreamControls"
-import RequestTweetSearchControls, { ControlsID as RequestTweetSearchControlsID } from './twitter/RequestTweetSearchControls'
-import RequestTwitterUserControls, { ControlsID as RequestTwitterUserControlsID} from './twitter/RequestTwitterUserControls'
-import RequestTweetsLookupControls, { ControlsID as RequestTweetsLookupControlsID} from './twitter/RequestTweetsLookupControls'
 import RequestBasicNetworkOperations, { ControlsID as RequestBasicNetworkOperationsControlsID } from './basicnetwork/RequestBasicNetworkOperations'
 import GeneratedRequestControls from './GeneratedRequestControls'
 import { ManifestContext } from '../../../../contract'
@@ -49,10 +45,6 @@ const GENERATED_PREFIX: string = 'generated:'
 const controlOptions = [
   { value: RequestDummyDataBasicControlsID, text: 'Dummy Data Basic' },
   { value: RequestBasicNetworkOperationsControlsID, text: 'BasicNetwork Operations' },
-  { value: RequestTweetFilterStreamControlsID, text: 'Twitter Filtered Stream' },
-  { value: RequestTweetSearchControlsID, text: 'Twitter Search Tweets' },
-  { value: RequestTweetsLookupControlsID, text: 'Twitter Tweets Lookup' },
-  { value: RequestTwitterUserControlsID, text: 'Twitter User Lookup' },
 ]
 
 /**
@@ -183,18 +175,6 @@ export default class RequestControls extends React.Component<IRequestControlsPro
           {this.state.generated.filter((opt) => opt.value === this.state.controlType).map((opt) => (
             <GeneratedRequestControls key={`${opt.value}:${this.state.formKey}`} oracleId={opt.oracleId} context={opt.context} params={this.state.prefill} onControlsUpdate={this.handleControlsUpdate}></GeneratedRequestControls>
           ))}
-          {this.state.controlType === RequestTweetSearchControlsID &&
-            <RequestTweetSearchControls onControlsUpdate={this.handleControlsUpdate}></RequestTweetSearchControls>
-          }
-          {this.state.controlType === RequestTweetFilterStreamControlsID &&
-            <RequestTweetFilterStreamControls onControlsUpdate={this.handleControlsUpdate}></RequestTweetFilterStreamControls>
-          }
-          {this.state.controlType === RequestTwitterUserControlsID &&
-            <RequestTwitterUserControls onControlsUpdate={this.handleControlsUpdate}></RequestTwitterUserControls>
-          }
-          {this.state.controlType === RequestTweetsLookupControlsID &&
-            <RequestTweetsLookupControls onControlsUpdate={this.handleControlsUpdate}></RequestTweetsLookupControls>
-          }
           </Grid>
         </Grid>
         }

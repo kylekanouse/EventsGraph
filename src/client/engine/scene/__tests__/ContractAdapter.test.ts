@@ -48,8 +48,8 @@ describe('ContractAdapter (v1)', () => {
   })
 
   it('maps a v1 event to an activity on its link', () => {
-    const activity = activityFromV1({ id: 'e1', action: 'post', category: 'tweet', source: 'a', target: 'b', val: 4 })
-    expect(activity).toEqual({ id: 'e1', kind: 'tweet', source: 'a', target: 'b', magnitude: 4, label: undefined })
+    const activity = activityFromV1({ id: 'e1', action: 'post', category: 'post', source: 'a', target: 'b', val: 4 })
+    expect(activity).toEqual({ id: 'e1', kind: 'post', source: 'a', target: 'b', magnitude: 4, label: undefined })
   })
 
   it('gives an event without an id a stable one from its endpoints and timestamp', () => {
