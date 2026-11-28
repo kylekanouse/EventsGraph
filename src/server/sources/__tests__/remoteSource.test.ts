@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { spawn, ChildProcess } from 'child_process'
 import path from 'path'
-import { ManifestSchema, Message, MessageSchema } from '../../../contract'
-import RemoteHttpSseOracle from '../RemoteHttpSseOracle'
+import { ContextRequest, ManifestSchema, MessageSchema, Payload, PayloadSchema, checkParams } from '../../../contract'
+import RemoteHttpSseOracle, { RemoteDeps } from '../RemoteHttpSseOracle'
 import { RemoteSourceConfigSchema } from '../config'
 import { SseParser } from '../sse'
-import EventsGraphDataRepo from '../../lib/repos/EventsGraphDataRepo'
-import { checkParams } from '../../../contract'
+import OracleRegistry from '../OracleRegistry'
+import { buildRegistry, policyFor } from '..'
 
 const EXAMPLE = path.resolve(__dirname, '../../../../examples/remote-source/server.mjs')
 
@@ -86,56 +86,62 @@ describe('remote source protocol: the example source', () => {
     expect(message.seq).toBe(42)
   })
 
-  describe('through RemoteHttpSseOracle', () => {
+  describe('through RemoteHttpSseOracle and the registry', () => {
+
+    const through = (extra: Record<string, unknown> = {}, deps?: RemoteDeps) => {
+      const oracle = new RemoteHttpSseOracle(config(extra), deps)
+      const registry = new OracleRegistry()
+      registry.register(oracle, policyFor(oracle.config))
+      const open = (request: Omit<ContextRequest, 'collection'>, sink: (p: Payload) => void) => registry.open({ ...request, collection: oracle.id }, sink)
+      return { oracle, registry, open }
+    }
 
     it('reads the manifest under the configured id', async () => {
-      const oracle = new RemoteHttpSseOracle(config({ id: 'mesh', label: 'Mesh' }))
+      const { oracle } = through({ id: 'mesh', label: 'Mesh' })
       expect(await oracle.refresh()).toBe(true)
-      expect(oracle.getManifest().oracle).toMatchObject({ id: 'mesh', label: 'Mesh' })
-      expect(oracle.getContextIDs()).toEqual(['topology', 'inventory'])
+      expect(oracle.manifest()?.oracle).toMatchObject({ id: 'mesh', label: 'Mesh' })
+      expect(oracle.manifest()?.contexts.map((c) => c.id)).toEqual(['topology', 'inventory'])
     })
 
-    it('streams valid messages and lets only allowed attrs through', async () => {
-      const oracle = new RemoteHttpSseOracle(config())
-      const messages: Message[] = []
+    it('streams valid payloads and lets only allowed attrs through', async () => {
+      const { open } = through()
+      const payloads: Payload[] = []
       const closedBefore = logs.join('').split('closed by the client').length
-      const close = await oracle.openFeed({ collection: 'example-remote', context: 'topology', isStream: true, params: { rate: 20 } }, (m) => messages.push(m))
-      await until(() => messages.length >= 6)
+      const close = await open({ context: 'topology', isStream: true, params: { rate: 20 } }, (p) => payloads.push(p))
+      await until(() => payloads.length >= 6)
       close()
 
-      messages.forEach((m) => expect(MessageSchema.safeParse(m).success).toBe(true))
-      const snapshot = messages[0]
+      payloads.forEach((p) => expect(PayloadSchema.safeParse(p).success).toBe(true))
+      const snapshot = payloads[0]
       expect(snapshot.type).toBe('snapshot')
       if (snapshot.type !== 'snapshot') { return }
       const service = snapshot.graph.nodes.find((n) => n.kind === 'service')!
       expect(Object.keys(service.attrs || {}).sort()).toEqual(['status', 'weight'])
-      messages.filter((m) => m.type === 'activity').forEach((m) => expect(m.type === 'activity' && m.activity.attrs).toBeUndefined())
+      payloads.filter((p) => p.type === 'activity').forEach((p) => expect(p.type === 'activity' && p.activity.attrs).toBeUndefined())
 
-      const count = messages.length
+      const count = payloads.length
       await wait(300)
-      expect(messages.length).toBe(count)
+      expect(payloads.length).toBe(count)
       await until(() => logs.join('').split('closed by the client').length > closedBefore)
     })
 
     it('turns a one-shot context into a snapshot and completion', async () => {
-      const oracle = new RemoteHttpSseOracle(config())
-      const messages: Message[] = []
-      await oracle.openFeed({ collection: 'example-remote', context: 'inventory', isStream: false, params: { region: 'north' } }, (m) => messages.push(m))
-      expect(messages.map((m) => m.type)).toEqual(['snapshot', 'complete'])
+      const { open } = through()
+      const payloads: Payload[] = []
+      await open({ context: 'inventory', isStream: false, params: { region: 'north' } }, (p) => payloads.push(p))
+      expect(payloads.map((p) => p.type)).toEqual(['snapshot', 'complete'])
     })
 
     it('refuses params outside the context\'s schema before calling the source', async () => {
-      const oracle = new RemoteHttpSseOracle(config())
-      await expect(oracle.openFeed({ collection: 'example-remote', context: 'topology', isStream: true, params: { services: 500 } }, () => {}))
-        .rejects.toThrow('services is above 40')
-      await expect(oracle.openFeed({ collection: 'example-remote', context: 'nowhere', isStream: true, params: {} }, () => {}))
-        .rejects.toThrow('no context nowhere')
+      const { open } = through()
+      await expect(open({ context: 'topology', isStream: true, params: { services: 500 } }, () => {})).rejects.toThrow('services is above 40')
+      await expect(open({ context: 'nowhere', isStream: true, params: {} }, () => {})).rejects.toThrow('has no context nowhere')
     })
 
-    it('resumes a dropped feed from its last seq', async () => {
+    it('resumes a dropped feed from its cursor without repeating an activity', async () => {
       let connections = 0
       const lastIds: Array<string | null> = []
-      const oracle = new RemoteHttpSseOracle(config({ maxReconnects: 3 }), {
+      const { open } = through({ maxReconnects: 3 }, {
         env: {},
         fetch: async (input, init) => {
           const headers = new Headers(init?.headers)
@@ -152,39 +158,37 @@ describe('remote source protocol: the example source', () => {
           return fetch(input, init)
         },
       })
-      const messages: Message[] = []
-      const close = await oracle.openFeed({ collection: 'example-remote', context: 'topology', isStream: true, params: { rate: 20 } }, (m) => messages.push(m))
-      await until(() => connections >= 2 && messages.filter((m) => m.type === 'snapshot').length >= 2, 8000)
+      const payloads: Payload[] = []
+      const close = await open({ context: 'topology', isStream: true, params: { rate: 20 } }, (p) => payloads.push(p))
+      await until(() => connections >= 2 && payloads.filter((p) => p.type === 'snapshot').length >= 2, 8000)
       close()
 
       expect(lastIds[0]).toBeNull()
       expect(Number(lastIds[1])).toBeGreaterThan(0)
-      const seqs = messages.map((m) => m.seq)
-      expect(seqs).toEqual([...seqs].sort((a, b) => a - b))
-      expect(new Set(seqs).size).toBe(seqs.length)
+      const ids = payloads.flatMap((p) => p.type === 'activity' ? [p.activity.id] : [])
+      expect(new Set(ids).size).toBe(ids.length)
     }, 10000)
 
     it('reports an unreachable source instead of throwing, and leaves it out of the listing', async () => {
-      const oracle = new RemoteHttpSseOracle(config({ id: 'down', baseUrl: 'http://127.0.0.1:9', timeoutMs: 1000 }))
+      const { oracle, registry } = through({ id: 'down', baseUrl: 'http://127.0.0.1:9', timeoutMs: 1000 })
       expect(await oracle.refresh()).toBe(false)
-      expect(oracle.isAvailable()).toBe(false)
+      expect(oracle.manifest()).toBeUndefined()
       expect(oracle.lastError).toBeTruthy()
-
-      expect(EventsGraphDataRepo.registerRemote(oracle)).toBe(true)
-      expect(EventsGraphDataRepo.getManifests().some((m) => m.oracle.id === 'down')).toBe(false)
+      expect(registry.listManifests().some((m) => m.oracle.id === 'down')).toBe(false)
     })
 
     it('registers a source under a free id only, and lists it once its manifest is read', async () => {
-      expect(EventsGraphDataRepo.registerRemote(new RemoteHttpSseOracle(config({ id: 'basicnetwork' })))).toBe(false)
+      const registry = buildRegistry()
+      expect(registry.register(new RemoteHttpSseOracle(config({ id: 'basicnetwork' })))).toBe(false)
 
       const oracle = new RemoteHttpSseOracle(config({ id: 'listed' }))
-      expect(EventsGraphDataRepo.registerRemote(oracle)).toBe(true)
-      await EventsGraphDataRepo.refreshUnavailable(0)
-      expect(EventsGraphDataRepo.getManifests().find((m) => m.oracle.id === 'listed')?.contexts).toHaveLength(2)
+      expect(registry.register(oracle, policyFor(oracle.config))).toBe(true)
+      await registry.refreshUnavailable(0)
+      expect(registry.listManifests().find((m) => m.oracle.id === 'listed')?.contexts).toHaveLength(2)
 
-      const messages: Message[] = []
-      await EventsGraphDataRepo.openFeed({ collection: 'listed', context: 'inventory', isStream: false, params: {} }, (m) => messages.push(m))
-      expect(messages[0].type).toBe('snapshot')
+      const payloads: Payload[] = []
+      await registry.open({ collection: 'listed', context: 'inventory', isStream: false, params: {} }, (p) => payloads.push(p))
+      expect(payloads[0].type).toBe('snapshot')
     })
   })
 })

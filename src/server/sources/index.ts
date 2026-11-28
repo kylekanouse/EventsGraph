@@ -1,0 +1,30 @@
+import { DEFAULT_LIMITS } from '../../contract'
+import { DEFAULT_POLICY, SourcePolicy } from './boundary'
+import { McpSourceConfig, RemoteSourceConfig, SourcesConfig } from './config'
+import { inProcessOracles } from './inprocess'
+import McpOracle, { McpDeps } from './McpOracle'
+import OracleRegistry from './OracleRegistry'
+import RemoteHttpSseOracle, { RemoteDeps } from './RemoteHttpSseOracle'
+
+export const policyFor = (config: RemoteSourceConfig | McpSourceConfig): SourcePolicy => ({
+  ...DEFAULT_POLICY,
+  limits: DEFAULT_LIMITS,
+  fieldPolicy: config.fieldPolicy,
+  maxPayloadsPerSecond: config.adapter === 'http-sse' ? config.maxMessagesPerSecond : DEFAULT_POLICY.maxPayloadsPerSecond,
+})
+
+export interface RegistryDeps {
+  remote?: RemoteDeps
+  mcp?: McpDeps
+}
+
+// The in-process oracles, then the configured sources in file order; a configured id already taken is ignored.
+export const buildRegistry = (config: SourcesConfig = { oracles: [] }, deps: RegistryDeps = {}): OracleRegistry => {
+  const registry = new OracleRegistry()
+  inProcessOracles().forEach((oracle) => registry.register(oracle))
+  config.oracles.forEach((source) => {
+    const adapter = source.adapter === 'mcp' ? new McpOracle(source, deps.mcp) : new RemoteHttpSseOracle(source, deps.remote)
+    registry.register(adapter, policyFor(source))
+  })
+  return registry
+}

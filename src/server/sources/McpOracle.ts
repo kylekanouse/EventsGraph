@@ -4,16 +4,13 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import { ResourceUpdatedNotificationSchema, Tool } from '@modelcontextprotocol/sdk/types.js'
 import {
-  CONTRACT_VERSION, ContextRequest, EMPTY_PARAMS_SCHEMA, Link, Manifest, ManifestContext, ManifestSchema, Message, MessageSchema, Node,
-  SnapshotMessage, checkParams, validateSnapshot,
+  CONTRACT_VERSION, EMPTY_PARAMS_SCHEMA, Link, Manifest, ManifestContext, ManifestSchema, Node, PayloadSchema,
+  SnapshotPayload, validateSnapshot,
 } from '../../contract'
-import IEventsGraphCollectionContext from '../domain/IEventsGraphCollectionContext'
-import { CloseFeed, FeedSend } from '../domain/IFeedContext'
-import { logger } from '../lib/logger'
+import { logger } from '../platform/logger'
 import { McpContextConfig, McpSourceConfig } from './config'
-import { applyFieldPolicy } from './fieldPolicy'
 import { diffGraphs, graphFromJson, isEmptyDelta, paramsFromInputSchema } from './mcpMapping'
-import RemoteOracle from './RemoteOracle'
+import { Close, OracleAdapter, PayloadSink } from './OracleAdapter'
 
 const MAX_TOOL_PAGES: number = 20
 
@@ -62,10 +59,12 @@ type Graph = { nodes: Node[], links: Link[] }
  *
  * @description An oracle backed by an MCP server, over stdio or streamable HTTP. The anti-corruption layer for MCP:
  *              tools and resources become contexts, a tool's input schema becomes the context's params, answers are
- *              mapped to the contract and validated, and a subscribed resource becomes a feed of deltas.
+ *              mapped to the contract, and a subscribed resource becomes a feed of deltas between its snapshots.
  */
 
-export default class McpOracle implements RemoteOracle {
+export default class McpOracle implements OracleAdapter {
+
+  readonly id             : string
 
   readonly config         : McpSourceConfig
 
@@ -81,16 +80,15 @@ export default class McpOracle implements RemoteOracle {
 
   private _lastError      : string | undefined
 
-  private _lastRefreshAt  : number                        = 0
 
   constructor(config: McpSourceConfig, deps: McpDeps = defaultDeps) {
+    this.id     = config.id
     this.config = config
     this._deps  = deps
   }
 
   get lastError(): string | undefined { return this._lastError }
 
-  get lastRefreshAt(): number { return this._lastRefreshAt }
 
   /**
    * ########################################################## PRIVATE
@@ -171,7 +169,6 @@ export default class McpOracle implements RemoteOracle {
 
   private async _refresh(): Promise<boolean> {
 
-    this._lastRefreshAt = Date.now()
 
     try {
       const client = await this._connect()
@@ -200,12 +197,6 @@ export default class McpOracle implements RemoteOracle {
     }
   }
 
-  private _context(id: string): { manifest: ManifestContext, config: McpContextConfig } | undefined {
-    const manifest = this._manifest?.contexts.find((context) => context.id === id)
-    const config = this.config.contexts.find((context) => context.id === id)
-    return manifest && config ? { manifest, config } : undefined
-  }
-
   private _parse(text: string): unknown {
     if (text.length > this.config.maxMessageBytes) { throw new Error(`answer larger than ${this.config.maxMessageBytes} bytes`) }
     return JSON.parse(text)
@@ -231,31 +222,25 @@ export default class McpOracle implements RemoteOracle {
     return this._parse(item.text as string)
   }
 
-  private _snapshot(context: McpContextConfig, json: unknown): SnapshotMessage {
+  // Successive snapshots of a resource are diffed into deltas, so the mapped graph is checked here, before diffing.
+  private _snapshot(context: McpContextConfig, json: unknown): SnapshotPayload {
     const graph = graphFromJson(json, context.mapping)
-    const checked = MessageSchema.safeParse({
-      contractVersion: CONTRACT_VERSION, feed: this.config.id, seq: 0, type: 'snapshot',
+    const checked = PayloadSchema.safeParse({
+      type: 'snapshot',
       graph: { nodes: graph.nodes, links: graph.links },
       ...(graph.rootNodeId !== undefined ? { rootNodeId: graph.rootNodeId } : {}),
     })
     if (!checked.success) {
       throw new Error('answer outside the contract: ' + checked.error.issues.slice(0, 5).map((issue) => `${issue.path.join('.')} ${issue.message}`).join('; '))
     }
-    const message = applyFieldPolicy(checked.data, this.config.fieldPolicy) as SnapshotMessage
-    const invalid = validateSnapshot(message.graph)
+    const snapshot = checked.data as SnapshotPayload
+    const invalid = validateSnapshot(snapshot.graph)
     if (invalid) { throw new Error(invalid) }
-    return message
-  }
-
-  private _message(type: 'complete'): Message
-  private _message(type: 'error', code: string, text: string): Message
-  private _message(type: 'complete' | 'error', code?: string, text?: string): Message {
-    const envelope = { contractVersion: CONTRACT_VERSION, feed: this.config.id, seq: 0 }
-    return type === 'complete' ? { ...envelope, type } : { ...envelope, type, code: code as string, message: text as string }
+    return snapshot
   }
 
   // One read at a time per feed: a change reported during a read causes one more read after it, not one per report.
-  private async _watch(context: McpContextConfig, send: FeedSend): Promise<CloseFeed> {
+  private async _watch(context: McpContextConfig, sink: PayloadSink): Promise<Close> {
 
     const uri = context.resource as string
     const client = await this._connect()
@@ -282,7 +267,7 @@ export default class McpOracle implements RemoteOracle {
     const fail = (code: string, text: string): void => {
       if (closed) { return }
       stop()
-      send(this._message('error', code, text))
+      sink({ type: 'error', code, message: text })
     }
 
     const read = async (): Promise<void> => {
@@ -297,10 +282,10 @@ export default class McpOracle implements RemoteOracle {
         const snapshot = this._snapshot(context, await this._read(context, {}))
         if (closed) { return }
         if (!previous) {
-          send(snapshot)
+          sink(snapshot)
         } else {
           const delta = diffGraphs(previous, snapshot.graph)
-          if (!isEmptyDelta(delta)) { send({ contractVersion: CONTRACT_VERSION, feed: this.config.id, seq: 0, type: 'delta', delta }) }
+          if (!isEmptyDelta(delta)) { sink({ type: 'delta', delta }) }
         }
         previous = snapshot.graph
       } catch (err) {
@@ -333,9 +318,7 @@ export default class McpOracle implements RemoteOracle {
    * ########################################################## PUBLIC
    */
 
-  getID(): string { return this.config.id }
-
-  isAvailable(): boolean { return this._manifest !== undefined }
+  manifest(): Manifest | undefined { return this._manifest }
 
   refresh(): Promise<boolean> {
     if (!this._refreshing) { this._refreshing = this._refresh().finally(() => { this._refreshing = undefined }) }
@@ -348,32 +331,16 @@ export default class McpOracle implements RemoteOracle {
     await client?.close().catch(() => {})
   }
 
-  getManifest(): Manifest {
-    return this._manifest || { contractVersion: CONTRACT_VERSION, oracle: { id: this.config.id, label: this.config.label || this.config.id }, contexts: [] }
-  }
+  async open(context: ManifestContext, params: Record<string, unknown>, sink: PayloadSink): Promise<Close> {
 
-  getContextIDs(): string[] { return this.getManifest().contexts.map((context) => context.id) }
+    const config = this.config.contexts.find((candidate) => candidate.id === context.id)
+    if (!config) { throw new Error(`${this.config.id} has no context ${context.id}`) }
 
-  getContexts(): IEventsGraphCollectionContext[] { return [] }
-
-  findContextByID(): IEventsGraphCollectionContext | undefined { return undefined }
-
-  // Parameters are checked against the tool's input schema here, so a browser cannot call a tool with anything else.
-  async openFeed(request: ContextRequest, send: FeedSend): Promise<CloseFeed> {
-
-    if (!this._manifest) { await this.refresh() }
-
-    const context = this._context(request.context)
-    if (!context) { throw new Error(`${this.config.id} has no context ${request.context}`) }
-
-    const params = checkParams(context.manifest.params, request.params || {})
-    if (!params.ok) { throw new Error(params.reason) }
-
-    if (context.config.subscribe) { return this._watch(context.config, send) }
+    if (config.subscribe) { return this._watch(config, sink) }
 
     const controller = new AbortController()
-    send(this._snapshot(context.config, await this._read(context.config, params.params, controller.signal)))
-    send(this._message('complete'))
+    sink(this._snapshot(config, await this._read(config, params, controller.signal)))
+    sink({ type: 'complete' })
     return (): void => controller.abort()
   }
 }

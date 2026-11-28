@@ -72,6 +72,20 @@ conventions.
 
 ### Changed
 
+- **Every oracle passes the same feed boundary.** Built-in and remote
+  sources alike get parameter checks against the manifest, contract
+  validation within the configured limits, the attrs allow-list, a
+  payload rate limit, and are given up on after repeated invalid
+  payloads. A built-in context's allow-list is the `fields` its
+  manifest declares; BasicNetwork live declares `status` and `weight`.
+  Completion and errors are never rate limited, and a snapshot outside
+  the contract ends its feed with an `invalid-snapshot` error.
+- Sources send payloads without an envelope; the session alone assigns
+  `feed` and `seq`. Remote sources keep full messages on their own wire
+  so they can resume from `Last-Event-ID`.
+- Built-in oracles are plain definitions (`defineOracle`), and
+  `src/server/index.ts` composes the registry, sessions, socket
+  transport, agent control and API router.
 - **DummyData is a feed**: one snapshot of the chosen `variant`
   (`basic`, `request`, `singleNode`), then complete. Its mock graphs are
   stored in contract shape.
@@ -84,6 +98,9 @@ conventions.
 
 ### Fixed
 
+- **Requests to unknown `/api` paths crashed the method check.** The
+  route table and its middleware are replaced by one router built from
+  the oracle registry; unknown paths get Express's 404.
 - **Client tests are typechecked.** The client tsconfig covered only
   top-level files and their imports.
 - **The client build on case-sensitive filesystems.** `app.tsx`

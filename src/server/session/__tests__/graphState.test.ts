@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { CONTRACT_VERSION, Message, validateSnapshot } from '../../../contract'
-import { FeedSend } from '../../domain/IFeedContext'
+import { Payload, validateSnapshot } from '../../../contract'
 import GraphState from '../GraphState'
-import Session, { FeedSources } from '../Session'
+import Session, { FeedOpener } from '../Session'
 
 const graph = () => {
   const state = new GraphState()
@@ -87,17 +86,15 @@ describe('validateSnapshot', () => {
 
 describe('a session applying a feed to its graph', () => {
 
-  const envelope = { contractVersion: CONTRACT_VERSION, feed: 'from-source', seq: 0 }
-
   const open = async () => {
     const emitted: Array<{ event: string, payload: any }> = []
     const session = new Session('s1', { emit: (event, payload) => emitted.push({ event, payload }) })
-    let send: FeedSend = () => {}
-    const sources: FeedSources = {
-      openFeed: (_request, s) => { send = s; return () => {} },
+    let sink: (payload: Payload) => void = () => {}
+    const opener: FeedOpener = {
+      open: async (_request, s) => { sink = s; return () => {} },
     }
-    const sub = await session.openFeed({ collection: 'o', context: 'c', isStream: true, params: {} }, sources)
-    return { emitted, send: (m: Partial<Message>) => send({ ...envelope, ...m } as Message), sub: sub! }
+    const sub = await session.openFeed({ collection: 'o', context: 'c', isStream: true, params: {} }, opener)
+    return { emitted, send: (p: Payload) => sink(p), sub: sub! }
   }
 
   it('sends what the graph accepts, reports what it rejects, and keeps seqs contiguous', async () => {

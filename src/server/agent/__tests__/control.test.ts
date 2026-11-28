@@ -7,7 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import initializeSocketIO from '../../socket'
 import SessionRegistry from '../../session/SessionRegistry'
-import EventsGraphDataRepo from '../../lib/repos/EventsGraphDataRepo'
+import { buildRegistry } from '../../sources'
 import SceneControl from '../SceneControl'
 import { ControlServer, startControlServer } from '../ControlServer'
 
@@ -58,12 +58,13 @@ describe('agent control over MCP', () => {
   beforeAll(async () => {
     server = http.createServer()
     io = new Server(server)
-    const sessions: SessionRegistry = initializeSocketIO(io)
+    const registry = buildRegistry()
+    const sessions: SessionRegistry = initializeSocketIO(io, registry)
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
     control = await startControlServer({
       port: 0,
-      control: new SceneControl({ sessions, manifests: async () => EventsGraphDataRepo.getManifests(), timeoutMs: 3000 }),
+      control: new SceneControl({ sessions, manifests: () => registry.manifests(), timeoutMs: 3000 }),
     })
     client = new Client({ name: 'test-agent', version: '1.0.0' })
     await client.connect(new StreamableHTTPClientTransport(new URL(control.url)))

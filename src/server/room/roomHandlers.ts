@@ -1,5 +1,5 @@
 import { Socket } from 'socket.io'
-import { logger } from '../lib/logger'
+import { logger } from '../platform/logger'
 import { JoinRoomSchema, PoseSchema, cleanName } from './presence'
 import RoomRegistry from './RoomRegistry'
 

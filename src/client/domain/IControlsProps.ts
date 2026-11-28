@@ -1,4 +1,4 @@
-import { ContextRequest as IEventsGraphCollectionContextRequest } from '../../contract'
+import { ContextRequest } from '../../contract'
 
 /**
  * IControlsProps
@@ -7,5 +7,5 @@ import { ContextRequest as IEventsGraphCollectionContextRequest } from '../../co
  */
 
  export default interface IControlProps {
-  onControlsUpdate: (data: IEventsGraphCollectionContextRequest) => void
+  onControlsUpdate: (data: ContextRequest) => void
 }

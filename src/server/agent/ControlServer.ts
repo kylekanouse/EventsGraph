@@ -5,7 +5,7 @@ import { randomUUID, timingSafeEqual } from 'crypto'
 import { z } from 'zod/v3'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { logger } from '../lib/logger'
+import { logger } from '../platform/logger'
 import SceneControl from './SceneControl'
 
 export interface ControlServerOptions {

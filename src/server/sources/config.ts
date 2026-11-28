@@ -2,7 +2,7 @@ import fs from 'fs'
 import { search } from 'jmespath'
 import { z } from 'zod'
 import { EncodingProfileSchema } from '../../contract'
-import { logger } from '../lib/logger'
+import { logger } from '../platform/logger'
 
 const Keys = z.array(z.string().min(1).max(100)).max(100)
 

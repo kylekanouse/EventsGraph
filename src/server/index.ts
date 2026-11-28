@@ -1,19 +1,17 @@
 // Load dotenv first thing
 require('dotenv').config({ path: process.cwd() + '/src/server/.env' })
 
-import express, {Request, Response, Router, Express} from 'express'
-import { logger } from './lib/logger'
+import express, {Request, Response, Express} from 'express'
+import { logger } from './platform/logger'
 import bodyParser from 'body-parser'
 import http, { Server } from "http"
 import helmet from 'helmet'
 import cors from 'cors'
 import rateLimit from 'express-rate-limit'
-import router from './route'
 import initializeSocketIO from "./socket"
-import EventsGraphDataRepo from './lib/repos/EventsGraphDataRepo'
-import RemoteHttpSseOracle from './sources/RemoteHttpSseOracle'
-import McpOracle from './sources/McpOracle'
+import { buildRegistry } from './sources'
 import { loadSourcesConfig } from './sources/config'
+import { createApiRouter } from './transport/http'
 import SceneControl from './agent/SceneControl'
 import { startControlServer } from './agent/ControlServer'
 
@@ -57,24 +55,23 @@ const io = require("socket.io")(server, {
   }
 })
 
+// Every oracle: the in-process ones and those configured in the sources file. Remote manifests are read in the
+// background; one that is down is retried when the oracles are listed.
+const registry = buildRegistry(loadSourcesConfig())
+void registry.refreshAll()
+
 // Setup socket
-const sessions = initializeSocketIO(io)
+const sessions = initializeSocketIO(io, registry)
 
 // Agent control is off unless a port is configured; it listens on loopback only.
 if (process.env.EVENTSGRAPH_CONTROL_PORT) {
   const control = new SceneControl({
     sessions,
-    manifests: async () => { await EventsGraphDataRepo.refreshUnavailable(); return EventsGraphDataRepo.getManifests() },
+    manifests: () => registry.manifests(),
   })
   startControlServer({ control, port: Number(process.env.EVENTSGRAPH_CONTROL_PORT), token: process.env.EVENTSGRAPH_CONTROL_TOKEN || undefined })
     .catch((err) => logger.error({ err }, 'agent control: could not start'))
 }
-
-// Remote sources: read their manifests in the background; one that is down is retried when the oracles are listed
-loadSourcesConfig().oracles.forEach((config) => {
-  EventsGraphDataRepo.registerRemote(config.adapter === 'mcp' ? new McpOracle(config) : new RemoteHttpSseOracle(config))
-})
-void Promise.all(EventsGraphDataRepo.remoteOracles().map((oracle) => oracle.refresh()))
 
 // Send index.html on root request
 app.use(express.static('dist'))
@@ -83,10 +80,7 @@ app.get('/', (req:Request, res:Response) => {
     res.sendFile('/dist/index.html')
 })
 
-// REGISTER ROUTES
-// all of the routes will be prefixed with /api
-const routes: Router[] = Object.values(router)
-app.use('/api', routes)
+app.use('/api', createApiRouter(registry))
 
 app.get('*', function(req, res) {
   logger.warn({ path: req.path }, 'Unknown route')

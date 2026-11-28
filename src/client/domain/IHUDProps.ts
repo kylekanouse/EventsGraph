@@ -1,4 +1,4 @@
-import { ContextRequest as IEventsGraphCollectionContextRequest } from "../../contract"
+import { ContextRequest } from "../../contract"
 import RoomClient from "../room/RoomClient"
 
 /**
@@ -8,8 +8,8 @@ import RoomClient from "../room/RoomClient"
  */
 
 export default interface IHUDProps {
-  onRequestControlsUpdate: (data: IEventsGraphCollectionContextRequest) => void
+  onRequestControlsUpdate: (data: ContextRequest) => void
   room?: RoomClient
   // The last request an agent made, which the request menu shows.
-  selectedRequest?: IEventsGraphCollectionContextRequest
+  selectedRequest?: ContextRequest
 }

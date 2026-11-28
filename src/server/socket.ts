@@ -1,10 +1,8 @@
 import { Server, Socket } from "socket.io"
-import { ContextRequest } from '../contract'
-import { GraphDataRequestSchema } from './domain/schemas'
-import { logger } from './lib/logger'
-import EventsGraphDataRepo from './lib/repos/EventsGraphDataRepo'
+import { ContextRequest, ContextRequestSchema } from '../contract'
+import { logger } from './platform/logger'
 import SessionRegistry from './session/SessionRegistry'
-import Session, { FeedSources } from './session/Session'
+import Session, { FeedOpener } from './session/Session'
 import RoomRegistry from './room/RoomRegistry'
 import { registerRoomHandlers } from './room/roomHandlers'
 
@@ -18,7 +16,7 @@ const parseRequest = (socket: Socket, raw: unknown): ContextRequest | undefined 
     return undefined
   }
 
-  const result = GraphDataRequestSchema.safeParse(parsed)
+  const result = ContextRequestSchema.safeParse(parsed)
   if (!result.success) {
     socket.emit('error', { message: 'Invalid request', errors: result.error.issues })
     return undefined
@@ -27,12 +25,8 @@ const parseRequest = (socket: Socket, raw: unknown): ContextRequest | undefined 
   return result.data as ContextRequest
 }
 
-const defaultSources: FeedSources = {
-  openFeed: (request, send) => EventsGraphDataRepo.openFeed(request, send),
-}
-
 // Each connection is its own session: its requests, feeds and messages never reach another viewer.
-export default (io: Server, sources: FeedSources = defaultSources, sessions: SessionRegistry = new SessionRegistry(), rooms: RoomRegistry = new RoomRegistry()): SessionRegistry => {
+export default (io: Server, opener: FeedOpener, sessions: SessionRegistry = new SessionRegistry(), rooms: RoomRegistry = new RoomRegistry()): SessionRegistry => {
 
   io.on("connection", (socket: Socket) => {
 
@@ -43,7 +37,7 @@ export default (io: Server, sources: FeedSources = defaultSources, sessions: Ses
 
     socket.on("getGraphFeed", (raw: unknown): void => {
       const request = parseRequest(socket, raw)
-      if (request) { void session.openFeed(request, sources) }
+      if (request) { void session.openFeed(request, opener) }
     })
 
     socket.on("closeFeed", (payload: { feed?: unknown } | undefined): void => {

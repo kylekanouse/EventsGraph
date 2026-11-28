@@ -73,26 +73,44 @@ export const createSchemas = (limits: ContractLimits = DEFAULT_LIMITS) => {
     removeLinks: z.array(LinkRef).max(limits.maxLinksPerMessage).optional(),
   }).strict()
 
-  const Envelope = { contractVersion: z.literal(CONTRACT_VERSION), feed: Id, seq: z.number().int().nonnegative() }
-
-  const Message = z.discriminatedUnion('type', [
-    z.object({
-      ...Envelope,
+  // Payloads are what sources send; a message is a payload with the envelope only the session assigns.
+  const shapes = {
+    snapshot: {
       type: z.literal('snapshot'),
       graph: z.object({
         nodes: z.array(Node).max(limits.maxNodesPerMessage),
         links: z.array(Link).max(limits.maxLinksPerMessage),
       }).strict(),
       rootNodeId: Id.optional(),
-    }).strict(),
-    z.object({ ...Envelope, type: z.literal('delta'), delta: Delta }).strict(),
-    z.object({ ...Envelope, type: z.literal('activity'), activity: Activity }).strict(),
-    z.object({ ...Envelope, type: z.literal('progress'), progress: z.number().min(0).max(1) }).strict(),
-    z.object({ ...Envelope, type: z.literal('complete') }).strict(),
-    z.object({ ...Envelope, type: z.literal('error'), code: Id, message: Text }).strict(),
+    },
+    delta: { type: z.literal('delta'), delta: Delta },
+    activity: { type: z.literal('activity'), activity: Activity },
+    progress: { type: z.literal('progress'), progress: z.number().min(0).max(1) },
+    complete: { type: z.literal('complete') },
+    error: { type: z.literal('error'), code: Id, message: Text },
+  }
+
+  const Envelope = { contractVersion: z.literal(CONTRACT_VERSION), feed: Id, seq: z.number().int().nonnegative() }
+
+  const Payload = z.discriminatedUnion('type', [
+    z.object(shapes.snapshot).strict(),
+    z.object(shapes.delta).strict(),
+    z.object(shapes.activity).strict(),
+    z.object(shapes.progress).strict(),
+    z.object(shapes.complete).strict(),
+    z.object(shapes.error).strict(),
   ])
 
-  return { Node, Link, LinkRef, Activity, Delta, Message }
+  const Message = z.discriminatedUnion('type', [
+    z.object({ ...Envelope, ...shapes.snapshot }).strict(),
+    z.object({ ...Envelope, ...shapes.delta }).strict(),
+    z.object({ ...Envelope, ...shapes.activity }).strict(),
+    z.object({ ...Envelope, ...shapes.progress }).strict(),
+    z.object({ ...Envelope, ...shapes.complete }).strict(),
+    z.object({ ...Envelope, ...shapes.error }).strict(),
+  ])
+
+  return { Node, Link, LinkRef, Activity, Delta, Payload, Message }
 }
 
 const schemas = createSchemas()
@@ -101,13 +119,16 @@ export const NodeSchema = schemas.Node
 export const LinkSchema = schemas.Link
 export const ActivitySchema = schemas.Activity
 export const DeltaSchema = schemas.Delta
+export const PayloadSchema = schemas.Payload
 export const MessageSchema = schemas.Message
 
 export type Node = z.infer<typeof NodeSchema>
 export type Link = z.infer<typeof LinkSchema>
 export type Activity = z.infer<typeof ActivitySchema>
 export type Delta = z.infer<typeof DeltaSchema>
+export type Payload = z.infer<typeof PayloadSchema>
 export type Message = z.infer<typeof MessageSchema>
 export type SnapshotMessage = Extract<Message, { type: 'snapshot' }>
 export type DeltaMessage = Extract<Message, { type: 'delta' }>
 export type ActivityMessage = Extract<Message, { type: 'activity' }>
+export type SnapshotPayload = Extract<Payload, { type: 'snapshot' }>

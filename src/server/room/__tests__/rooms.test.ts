@@ -4,6 +4,7 @@ import { AddressInfo } from 'net'
 import { Server } from 'socket.io'
 import { io as connect, Socket as ClientSocket } from 'socket.io-client'
 import initializeSocketIO from '../../socket'
+import { buildRegistry } from '../../sources'
 import RoomRegistry from '../RoomRegistry'
 import { cleanName } from '../presence'
 
@@ -35,7 +36,7 @@ describe('rooms and presence over Socket.IO', () => {
   beforeAll(async () => {
     server = http.createServer()
     io = new Server(server)
-    initializeSocketIO(io, undefined, undefined, rooms)
+    initializeSocketIO(io, buildRegistry(), undefined, rooms)
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   })

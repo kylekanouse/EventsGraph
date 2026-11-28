@@ -1,4 +1,4 @@
-import { Activity, Link, Message, Node } from '../../contract'
+import { Activity, Link, Node, Payload } from '../../contract'
 
 export interface FieldPolicy {
   node?: string[]
@@ -21,27 +21,28 @@ const withAttrs = <T extends { attrs?: Attrs }>(entity: T, allowed: string[] | u
 }
 
 // Drops every attrs key the policy does not name, so only what the operator allowed reaches a browser.
-export const applyFieldPolicy = (message: Message, policy: FieldPolicy): Message => {
-  switch (message.type) {
+export const applyFieldPolicy = <T extends Payload>(message: T, policy: FieldPolicy): T => {
+  const payload: Payload = message
+  switch (payload.type) {
     case 'snapshot':
       return {
-        ...message,
+        ...payload,
         graph: {
-          nodes: message.graph.nodes.map((node) => withAttrs<Node>(node, policy.node)),
-          links: message.graph.links.map((link) => withAttrs<Link>(link, policy.link)),
+          nodes: payload.graph.nodes.map((node) => withAttrs<Node>(node, policy.node)),
+          links: payload.graph.links.map((link) => withAttrs<Link>(link, policy.link)),
         },
-      }
+      } as T
     case 'delta':
       return {
-        ...message,
+        ...payload,
         delta: {
-          ...message.delta,
-          upsertNodes: message.delta.upsertNodes?.map((node) => withAttrs<Node>(node, policy.node)),
-          upsertLinks: message.delta.upsertLinks?.map((link) => withAttrs<Link>(link, policy.link)),
+          ...payload.delta,
+          upsertNodes: payload.delta.upsertNodes?.map((node) => withAttrs<Node>(node, policy.node)),
+          upsertLinks: payload.delta.upsertLinks?.map((link) => withAttrs<Link>(link, policy.link)),
         },
-      }
+      } as T
     case 'activity':
-      return { ...message, activity: withAttrs<Activity>(message.activity, policy.activity) }
+      return { ...payload, activity: withAttrs<Activity>(payload.activity, policy.activity) } as T
     default:
       return message
   }

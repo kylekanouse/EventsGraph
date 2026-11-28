@@ -1,0 +1,88 @@
+import { ContextRequest, Manifest, ManifestSchema, Payload, checkParams } from '../../contract'
+import { logger } from '../platform/logger'
+import { DEFAULT_POLICY, SourcePolicy, openThroughBoundary } from './boundary'
+import { Close, OracleAdapter } from './OracleAdapter'
+
+interface Entry {
+  adapter: OracleAdapter
+  policy: SourcePolicy
+  lastRefreshAt: number
+}
+
+/**
+ * OracleRegistry
+ *
+ * @description Every oracle Events Graph can open, under unique ids. Opening a feed resolves the context, checks
+ *              its params against the manifest, and passes every payload through the feed boundary.
+ */
+
+export default class OracleRegistry {
+
+  private _entries: Map<string, Entry> = new Map()
+
+  // An id already taken is refused, so a configured source cannot shadow another.
+  register(adapter: OracleAdapter, policy: SourcePolicy = DEFAULT_POLICY): boolean {
+    if (this._entries.has(adapter.id)) {
+      logger.error({ oracle: adapter.id }, 'sources: id already taken, source ignored')
+      return false
+    }
+    this._entries.set(adapter.id, { adapter, policy, lastRefreshAt: 0 })
+    return true
+  }
+
+  ids(): string[] { return [...this._entries.keys()] }
+
+  private async _refresh(entry: Entry): Promise<void> {
+    if (!entry.adapter.refresh) { return }
+    entry.lastRefreshAt = Date.now()
+    await entry.adapter.refresh()
+  }
+
+  refreshAll(): Promise<void> {
+    return Promise.all([...this._entries.values()].map((entry) => this._refresh(entry))).then(() => undefined)
+  }
+
+  // Retries sources that were unreachable, at most once per interval, so one started after Events Graph appears.
+  async refreshUnavailable(minIntervalMs: number = 10000): Promise<void> {
+    const now = Date.now()
+    await Promise.all([...this._entries.values()]
+      .filter((entry) => entry.adapter.manifest() === undefined && now - entry.lastRefreshAt >= minIntervalMs)
+      .map((entry) => this._refresh(entry)))
+  }
+
+  // Sources that cannot be reached, and manifests outside the contract, are left out.
+  listManifests(): Manifest[] {
+    return [...this._entries.values()].flatMap(({ adapter }) => {
+      const manifest = adapter.manifest()
+      if (!manifest) { return [] }
+      const checked = ManifestSchema.safeParse(manifest)
+      if (!checked.success) {
+        logger.error({ oracle: adapter.id, issues: checked.error.issues }, 'sources: invalid manifest left out')
+        return []
+      }
+      return [checked.data]
+    })
+  }
+
+  async manifests(): Promise<Manifest[]> {
+    await this.refreshUnavailable()
+    return this.listManifests()
+  }
+
+  // Throws when the oracle or context is unknown or the params break the context's schema; nothing is opened then.
+  async open(request: ContextRequest, sink: (payload: Payload) => void): Promise<Close> {
+
+    const id = request.collection.toLowerCase()
+    const entry = this._entries.get(id)
+    if (!entry) { throw new Error(`Unable to find oracle ${id}`) }
+
+    if (!entry.adapter.manifest()) { await this._refresh(entry) }
+    const context = entry.adapter.manifest()?.contexts.find((c) => c.id === request.context)
+    if (!context) { throw new Error(`${id} has no context ${request.context}`) }
+
+    const params = checkParams(context.params, request.params || {})
+    if (!params.ok) { throw new Error(params.reason) }
+
+    return openThroughBoundary(id, entry.adapter, context, params.params, entry.policy, sink)
+  }
+}

@@ -5,6 +5,7 @@ import { Server } from 'socket.io'
 import { io as connect, Socket as ClientSocket } from 'socket.io-client'
 import initializeSocketIO from '../../socket'
 import SessionRegistry from '../SessionRegistry'
+import { buildRegistry } from '../../sources'
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -33,7 +34,7 @@ describe('sessions over Socket.IO', () => {
   beforeAll(async () => {
     server = http.createServer()
     io = new Server(server)
-    sessions = initializeSocketIO(io)
+    sessions = initializeSocketIO(io, buildRegistry())
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   })

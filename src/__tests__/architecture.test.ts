@@ -10,7 +10,6 @@ const ENTRIES = ['src/client/index.tsx', 'src/server/index.ts']
 
 // Client files that still import server code. Each phase that removes one deletes its line here; the list only shrinks.
 const CLIENT_TO_SERVER_BASELINE: string[] = [
-  'src/client/components/app.tsx -> src/server/domain/IApp.ts',
   'src/client/components/controls/requests/GeneratedRequestControls.tsx -> src/server/constants.ts',
   'src/client/engine/render/defaultEncoding.ts -> src/server/lib/Utils.ts',
   'src/client/lib/Loader.ts -> src/server/lib/Utils.ts',
@@ -45,6 +44,9 @@ const RETIRED: Array<{ name: string, pattern: RegExp, reason: string }> = [
   { name: 'buildResponse', pattern: /buildResponse/, reason: 'feeds are the only way to request a graph' },
   { name: 'LinearAssociation', pattern: /LinearAssociation/, reason: 'sources send their own links' },
   { name: 'basicnetwork-operations', pattern: /basicnetwork-operations|BASICNETWORK_OPERATIONS/, reason: 'BasicNetwork live replaces it' },
+  { name: 'EventsGraphDataRepo', pattern: /EventsGraphDataRepo/, reason: 'OracleRegistry holds the oracles' },
+  { name: 'IEventsGraphCollection', pattern: /IEventsGraphCollection/, reason: 'adapters implement OracleAdapter' },
+  { name: 'FeedSources', pattern: /FeedSources|IFeedContext|isFeedContext/, reason: 'the session opens feeds through its FeedOpener port' },
 ]
 
 const imported = (from: string, to: string): string[] => crossings(graph, from, to)
@@ -73,6 +75,12 @@ describe('architecture: dependency rules', () => {
 
   it('the session core imports no adapter', () => {
     expect(['sources', 'transport', 'agent', 'room'].flatMap((dir) => imported('src/server/session/', `src/server/${dir}/`))).toEqual([])
+  })
+
+  it('adapters leave parameter checks and the field policy to the feed boundary', () => {
+    const adapters = graph.files.filter((file) => /^src\/server\/sources\/(RemoteHttpSseOracle|McpOracle)\.ts$|^src\/server\/sources\/inprocess\//.test(file) && !isTestFile(file))
+    expect(adapters.length).toBeGreaterThan(3)
+    expect(adapters.filter((file) => /checkParams|applyFieldPolicy/.test(fs.readFileSync(path.join(root, file), 'utf8')))).toEqual([])
   })
 
   it('source integration does not know its consumers', () => {

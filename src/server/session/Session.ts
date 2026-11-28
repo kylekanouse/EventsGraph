@@ -1,6 +1,5 @@
-import { ContextRequest, Message, MessageSchema } from '../../contract'
-import { CloseFeed, FeedSend } from '../domain/IFeedContext'
-import { logger } from '../lib/logger'
+import { CONTRACT_VERSION, ContextRequest, Message, Payload } from '../../contract'
+import { logger } from '../platform/logger'
 import FeedSubscription from './FeedSubscription'
 import GraphState, { GraphCheck, GraphLimits } from './GraphState'
 
@@ -14,8 +13,9 @@ export interface SessionTransport {
 
 export type SessionObserver = (event: string, payload: any) => void
 
-export interface FeedSources {
-  openFeed(request: ContextRequest, send: FeedSend): CloseFeed | Promise<CloseFeed>
+// The port the session opens feeds through. Payloads reaching the sink are already within the contract.
+export interface FeedOpener {
+  open(request: ContextRequest, sink: (payload: Payload) => void): Promise<() => void>
 }
 
 /**
@@ -97,35 +97,31 @@ export default class Session {
     }
   }
 
-  // The session owns feed ids and seqs: whatever a source stamps on its messages is replaced before they are validated and sent.
-  // A rejected message changes neither the feed's graph nor its seq, so the viewer's seqs stay contiguous.
-  async openFeed(request: ContextRequest, sources: FeedSources): Promise<FeedSubscription | undefined> {
+  // The session owns feed ids and seqs: it wraps each payload in its envelope. A rejected payload changes neither the
+  // feed's graph nor its seq, so the viewer's seqs stay contiguous.
+  async openFeed(request: ContextRequest, opener: FeedOpener): Promise<FeedSubscription | undefined> {
 
     const sub = this._open(request)
     if (!sub) { return undefined }
 
-    const send: FeedSend = (message: Message): void => {
+    const sink = (payload: Payload): void => {
       if (!sub.isOpen) { return }
-      const checked = MessageSchema.safeParse({ ...message, feed: sub.feed, seq: sub.seq + 1 })
-      if (!checked.success) {
-        logger.error({ feed: sub.feed, issues: checked.error.issues }, 'Session: a feed sent a message outside the contract')
-        return
-      }
-      const applied = Session._apply(sub.graph, checked.data)
+      const message = { ...payload, contractVersion: CONTRACT_VERSION, feed: sub.feed, seq: sub.seq + 1 } as Message
+      const applied = Session._apply(sub.graph, message)
       if (!applied.ok) {
-        logger.warn({ feed: sub.feed, type: checked.data.type, reason: applied.reason }, 'Session: a feed message was rejected')
-        this.send('feedRejected', { feed: sub.feed, type: checked.data.type, reason: applied.reason })
+        logger.warn({ feed: sub.feed, type: message.type, reason: applied.reason }, 'Session: a feed message was rejected')
+        this.send('feedRejected', { feed: sub.feed, type: message.type, reason: applied.reason })
         return
       }
       sub.nextSeq()
       sub.status = 'live'
-      this.send('graphMessage', checked.data)
-      if (checked.data.type === 'complete') { sub.end('completed'); this._feeds.delete(sub.feed) }
-      if (checked.data.type === 'error') { this._fail(sub, checked.data.message) }
+      this.send('graphMessage', message)
+      if (message.type === 'complete') { sub.end('completed'); this._feeds.delete(sub.feed) }
+      if (message.type === 'error') { this._fail(sub, message.message) }
     }
 
     try {
-      sub.attachClose(await sources.openFeed(request, send))
+      sub.attachClose(await opener.open(request, sink))
     } catch (err) {
       this._fail(sub, (err as Error).message)
       return undefined

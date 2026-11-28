@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ActivitySchema, ContextRequestSchema, EncodingProfileSchema, LinkSchema, ManifestSchema, MessageSchema, NodeSchema, createSchemas } from '..'
+import { ActivitySchema, ContextRequestSchema, EncodingProfileSchema, LinkSchema, ManifestSchema, MessageSchema, NodeSchema, PayloadSchema, createSchemas } from '..'
 
 describe('contract boundaries', () => {
 
@@ -31,6 +31,12 @@ describe('contract boundaries', () => {
     expect(Message.safeParse(snapshot([{ id: 'a' }])).success).toBe(true)
     expect(Message.safeParse(snapshot([{ id: 'a' }, { id: 'b' }])).success).toBe(false)
     expect(Message.safeParse(snapshot([{ id: 'a', attrs: { x: 1, y: 2 } }])).success).toBe(false)
+  })
+
+  it('keeps the envelope off payloads and on messages', () => {
+    expect(PayloadSchema.safeParse({ type: 'complete' }).success).toBe(true)
+    expect(PayloadSchema.safeParse({ contractVersion: '2', feed: 'f', seq: 1, type: 'complete' }).success).toBe(false)
+    expect(MessageSchema.safeParse({ type: 'complete' }).success).toBe(false)
   })
 
   it('requires the contract version on every message', () => {

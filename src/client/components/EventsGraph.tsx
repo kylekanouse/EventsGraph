@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react"
 import EventsGraphRenderer from '../lib/EventsGraph'
-import { ContextRequest as IEventsGraphCollectionContextRequest, Message } from '../../contract'
+import { ContextRequest, Message } from '../../contract'
 import GraphDataService from '../lib/GraphDataService'
 import HUD from './controls/HUD'
 import { parseBenchParams } from '../bench/fixtures'
@@ -23,7 +23,7 @@ const EventsGraph = ({ socket }: any) => {
   const graph         = useRef<EventsGraphRenderer | null>(null)
   const dataService   = useRef<GraphDataService | null>(null)
   const room          = useRef<RoomClient | null>(null)
-  const [agentRequest, setAgentRequest] = useState<IEventsGraphCollectionContextRequest | undefined>()
+  const [agentRequest, setAgentRequest] = useState<ContextRequest | undefined>()
   if (!room.current) { room.current = new RoomClient(socket) }
 
   /**
@@ -32,7 +32,7 @@ const EventsGraph = ({ socket }: any) => {
    * @returns {void}
    */
 
-  const requestGraphData = (request: IEventsGraphCollectionContextRequest): void => {
+  const requestGraphData = (request: ContextRequest): void => {
     applyEncodingFor(request)
     dataService.current?.requestData(request, (progress: number | undefined): void => {
       graph.current?.clear().showLoader(progress)
@@ -40,7 +40,7 @@ const EventsGraph = ({ socket }: any) => {
   }
 
   // A context's manifest may carry an encoding profile; without one the scene uses the default look.
-  const applyEncodingFor = async (request: IEventsGraphCollectionContextRequest): Promise<void> => {
+  const applyEncodingFor = async (request: ContextRequest): Promise<void> => {
     try {
       const manifests = await dataService.current?.fetchManifests() || []
       const context = manifests.find((m) => m.oracle.id === request.collection)?.contexts.find((c) => c.id === request.context)
@@ -65,7 +65,7 @@ const EventsGraph = ({ socket }: any) => {
         .onFeedRejected(({ type, reason }): void => { console.warn(`EventsGraph | the server rejected a ${type}: ${reason}`) })
 
       if (agentAllowed) {
-        new AgentControl(socket, () => graph.current, (request: IEventsGraphCollectionContextRequest): void => {
+        new AgentControl(socket, () => graph.current, (request: ContextRequest): void => {
           setAgentRequest(request)
           requestGraphData(request)
         }).start()

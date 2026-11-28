@@ -1,18 +1,17 @@
-import { CONTRACT_VERSION, ContextRequest, Manifest, ManifestContext, ManifestSchema, Message, checkParams, createSchemas } from '../../contract'
-import IEventsGraphCollection from '../domain/IEventsGraphCollection'
-import IEventsGraphCollectionContext from '../domain/IEventsGraphCollectionContext'
-import { CloseFeed, FeedSend } from '../domain/IFeedContext'
-import { logger } from '../lib/logger'
+import { Manifest, ManifestContext, ManifestSchema } from '../../contract'
+import { logger } from '../platform/logger'
 import { RemoteSourceConfig } from './config'
-import { applyFieldPolicy } from './fieldPolicy'
+import { Close, OracleAdapter, PayloadSink } from './OracleAdapter'
 import { SseParser } from './sse'
-
-// A source that keeps sending invalid messages is given up on rather than logged forever.
-const MAX_INVALID_MESSAGES: number = 20
 
 const MAX_RECONNECT_DELAY_MS: number = 10000
 
-const { Message: MessageSchema } = createSchemas()
+// The remote protocol carries whole messages, so each feed can resume from its cursor; the envelope stays here.
+const toPayload = (data: unknown): { cursor?: number, payload: unknown } => {
+  if (!data || typeof data !== 'object') { return { payload: data } }
+  const { contractVersion: _version, feed: _feed, seq, ...payload } = data as Record<string, unknown>
+  return { cursor: typeof seq === 'number' ? seq : undefined, payload }
+}
 
 export interface RemoteDeps {
   fetch: typeof fetch
@@ -40,11 +39,13 @@ const readText = async (response: Response, maxBytes: number): Promise<string> =
  * RemoteHttpSseOracle
  *
  * @description An oracle in another process, spoken to over HTTP and server-sent events (the remote source protocol).
- *              The anti-corruption layer for remote sources: it validates every message, keeps only allowed attrs,
- *              drops out-of-order and excess messages, and resumes a dropped feed from its last seq.
+ *              Translates the protocol: reads the manifest, follows SSE feeds, drops out-of-order messages and
+ *              resumes a dropped feed from its cursor. The feed boundary checks what it passes on.
  */
 
-export default class RemoteHttpSseOracle implements IEventsGraphCollection {
+export default class RemoteHttpSseOracle implements OracleAdapter {
+
+  readonly id             : string
 
   readonly config         : RemoteSourceConfig
 
@@ -54,16 +55,13 @@ export default class RemoteHttpSseOracle implements IEventsGraphCollection {
 
   private _lastError      : string | undefined
 
-  private _lastRefreshAt  : number                  = 0
-
   constructor(config: RemoteSourceConfig, deps: RemoteDeps = defaultDeps) {
+    this.id     = config.id
     this.config = config
     this._deps  = deps
   }
 
   get lastError(): string | undefined { return this._lastError }
-
-  get lastRefreshAt(): number { return this._lastRefreshAt }
 
   /**
    * ########################################################## PRIVATE
@@ -90,17 +88,7 @@ export default class RemoteHttpSseOracle implements IEventsGraphCollection {
     }
   }
 
-  private _context(id: string): ManifestContext | undefined {
-    return this._manifest?.contexts.find((context) => context.id === id)
-  }
-
-  private _filter(message: Message): Message { return applyFieldPolicy(message, this.config.fieldPolicy) }
-
-  private _errorMessage(code: string, text: string): Message {
-    return { contractVersion: CONTRACT_VERSION, feed: this.config.id, seq: 0, type: 'error', code, message: text }
-  }
-
-  private async _query(contextId: string, params: Record<string, unknown>, send: FeedSend, signal: AbortSignal): Promise<void> {
+  private async _query(contextId: string, params: Record<string, unknown>, sink: PayloadSink, signal: AbortSignal): Promise<void> {
 
     const response = await this._fetch(`/eventsgraph/v2/contexts/${encodeURIComponent(contextId)}/query`, {
       method: 'POST',
@@ -110,66 +98,44 @@ export default class RemoteHttpSseOracle implements IEventsGraphCollection {
 
     if (!response.ok) { throw new Error(`query answered ${response.status}`) }
 
-    const checked = MessageSchema.safeParse(JSON.parse(await readText(response, this.config.maxMessageBytes)))
-    if (!checked.success || checked.data.type !== 'snapshot') { throw new Error('query did not answer with a valid snapshot') }
+    const { payload } = toPayload(JSON.parse(await readText(response, this.config.maxMessageBytes)))
+    if ((payload as { type?: unknown })?.type !== 'snapshot') { throw new Error('query did not answer with a snapshot') }
 
-    send(this._filter(checked.data))
-    send({ contractVersion: CONTRACT_VERSION, feed: this.config.id, seq: 0, type: 'complete' })
+    sink(payload)
+    sink({ type: 'complete' })
   }
 
-  private _feed(contextId: string, params: Record<string, unknown>, send: FeedSend): CloseFeed {
+  private _feed(contextId: string, params: Record<string, unknown>, sink: PayloadSink): Close {
 
     const config = this.config
     const path = `/eventsgraph/v2/contexts/${encodeURIComponent(contextId)}/feed?params=${encodeURIComponent(JSON.stringify(params))}`
 
     let closed = false,
         controller: AbortController | undefined,
-        lastSeq: number | undefined,
-        invalid = 0,
-        dropped = 0,
-        tokens = config.maxMessagesPerSecond,
-        refilledAt = Date.now()
+        cursor: number | undefined
 
     const stop = (): void => { closed = true; controller?.abort() }
 
     const fail = (code: string, text: string): void => {
       if (closed) { return }
       stop()
-      send(this._errorMessage(code, text))
+      sink({ type: 'error', code, message: text })
     }
 
-    const admit = (): boolean => {
-      const now = Date.now()
-      tokens = Math.min(config.maxMessagesPerSecond, tokens + (now - refilledAt) * config.maxMessagesPerSecond / 1000)
-      refilledAt = now
-      if (tokens < 1) { return false }
-      tokens -= 1
-      return true
-    }
-
+    // Unparseable data goes on as it is, so the boundary counts it against the source.
     const handle = (data: string): boolean => {
 
-      let message: Message
-      try {
-        const checked = MessageSchema.safeParse(JSON.parse(data))
-        if (!checked.success) { throw new Error(checked.error.issues.map((issue) => issue.message).join('; ')) }
-        message = checked.data
-      } catch (err) {
-        logger.warn({ oracle: config.id, err: (err as Error).message }, 'remote source: invalid message dropped')
-        if (++invalid > MAX_INVALID_MESSAGES) { fail('invalid-messages', 'The source keeps sending messages outside the contract') }
-        return false
+      let parsed: { cursor?: number, payload: unknown }
+      try { parsed = toPayload(JSON.parse(data)) } catch { sink(data); return false }
+
+      if (parsed.cursor !== undefined) {
+        if (cursor !== undefined && parsed.cursor <= cursor) { return false }
+        cursor = parsed.cursor
       }
 
-      if (lastSeq !== undefined && message.seq <= lastSeq) { return false }
-      lastSeq = message.seq
-
-      if (!admit()) {
-        if (dropped++ % 100 === 0) { logger.warn({ oracle: config.id, dropped }, 'remote source: over its message rate, dropping') }
-        return false
-      }
-
-      send(this._filter(message))
-      if (message.type === 'complete' || message.type === 'error') { stop() }
+      sink(parsed.payload)
+      const type = (parsed.payload as { type?: unknown })?.type
+      if (type === 'complete' || type === 'error') { stop() }
       return true
     }
 
@@ -186,7 +152,7 @@ export default class RemoteHttpSseOracle implements IEventsGraphCollection {
       try {
         const response = await this._fetch(path, {
           method: 'GET',
-          headers: this._headers({ Accept: 'text/event-stream', ...(lastSeq !== undefined ? { 'Last-Event-ID': String(lastSeq) } : {}) }),
+          headers: this._headers({ Accept: 'text/event-stream', ...(cursor !== undefined ? { 'Last-Event-ID': String(cursor) } : {}) }),
         }, signal)
 
         if (!response.ok) { throw new Error(`feed answered ${response.status}`) }
@@ -233,14 +199,10 @@ export default class RemoteHttpSseOracle implements IEventsGraphCollection {
    * ########################################################## PUBLIC
    */
 
-  getID(): string { return this.config.id }
-
-  isAvailable(): boolean { return this._manifest !== undefined }
+  manifest(): Manifest | undefined { return this._manifest }
 
   // The configured id and label stand in for the manifest's own, so ids stay unique across sources.
   async refresh(): Promise<boolean> {
-
-    this._lastRefreshAt = Date.now()
 
     try {
       const response = await this._fetch('/eventsgraph/v2/manifest', { method: 'GET', headers: this._headers({ Accept: 'application/json' }) })
@@ -262,31 +224,12 @@ export default class RemoteHttpSseOracle implements IEventsGraphCollection {
     }
   }
 
-  getManifest(): Manifest {
-    return this._manifest || { contractVersion: CONTRACT_VERSION, oracle: { id: this.config.id, label: this.config.label || this.config.id }, contexts: [] }
-  }
+  async open(context: ManifestContext, params: Record<string, unknown>, sink: PayloadSink): Promise<Close> {
 
-  getContextIDs(): string[] { return this.getManifest().contexts.map((context) => context.id) }
-
-  getContexts(): IEventsGraphCollectionContext[] { return [] }
-
-  findContextByID(): IEventsGraphCollectionContext | undefined { return undefined }
-
-  // Parameters are checked against the context's schema here, so a browser cannot send a source anything else.
-  async openFeed(request: ContextRequest, send: FeedSend): Promise<CloseFeed> {
-
-    if (!this._manifest) { await this.refresh() }
-
-    const context = this._context(request.context)
-    if (!context) { throw new Error(`${this.config.id} has no context ${request.context}`) }
-
-    const params = checkParams(context.params, request.params || {})
-    if (!params.ok) { throw new Error(params.reason) }
-
-    if (context.streamable) { return this._feed(context.id, params.params, send) }
+    if (context.streamable) { return this._feed(context.id, params, sink) }
 
     const controller = new AbortController()
-    await this._query(context.id, params.params, send, controller.signal)
+    await this._query(context.id, params, sink, controller.signal)
     return (): void => controller.abort()
   }
 }
