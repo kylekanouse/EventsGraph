@@ -105,6 +105,14 @@ export default [
     },
   },
   {
+    files: ['src/client/**/*.ts', 'src/client/**/*.tsx'],
+    rules: {
+      'no-restricted-imports': ['warn', {
+        patterns: [{ group: ['**/server/**'], message: 'The client reaches the server only through src/contract.' }],
+      }],
+    },
+  },
+  {
     ignores: [
       'dist/**',
       'server/**',
