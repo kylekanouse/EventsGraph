@@ -67,6 +67,8 @@ export default abstract class EGNodeFocusedObserved {
 
           if (message.isFocused) {
             newState = {node: message.node}
+          } else if (message.node === prevState.node) {
+            newState = {node: undefined}
           }
 
           return {

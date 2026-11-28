@@ -6,6 +6,7 @@ import NodeDisplay from './NodeDisplay'
 import NodeFocusedObserved from './observers/NodeFocusedObserved'
 import NodeClickedObserved from './observers/NodeClickedObserved'
 import NodeActiveObserved from './observers/NodeActiveObserved'
+import EGNodeFocusedObserved from './observers/EGNodeFocusedObserved'
 import { EntityConditions } from "../types/EntityConditions"
 import { EntityType } from "../types/EntityType"
 import IEntityConditionalCallback from "../domain/IEntityConditionalCallback"
@@ -352,7 +353,9 @@ export default class Node extends GraphEntity<Node, NodeHandle> {
 
   deactivate(): Node { super.deactivate(); return this }
 
+  // A focused node that leaves the scene would otherwise stay the focused one.
   destroy(): Node {
+    if (EGNodeFocusedObserved.node === this) { this.onBlurred() }
     super.destroy()
     if (this._clickedCB) { NodeClickedObserved.removeOnUpdate(this._clickedCB) }
     this._activeCBs.forEach((cb) => NodeActiveObserved.removeOnUpdate(cb))
