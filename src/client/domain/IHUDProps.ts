@@ -10,4 +10,6 @@ import RoomClient from "../room/RoomClient"
 export default interface IHUDProps {
   onRequestControlsUpdate: (data: IEventsGraphCollectionContextRequest) => void
   room?: RoomClient
+  // The last request an agent made, which the request menu shows.
+  selectedRequest?: IEventsGraphCollectionContextRequest
 }

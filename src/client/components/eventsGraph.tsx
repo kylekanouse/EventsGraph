@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import EventsGraphRenderer from '../lib/EventsGraph'
 import { ContextRequest as IEventsGraphCollectionContextRequest, ContextResponseV1 as IResponse, EventDataV1 as IEventData, GraphDataV1 as IGraphData, Message, ResponseMetaV1 as IResponseMeta } from '../../contract'
 import GraphDataService from '../lib/GraphDataService'
@@ -24,6 +24,7 @@ const EventsGraph = ({ socket }: any) => {
   const dataService   = useRef<GraphDataService | null>(null)
   const profiled      = useRef<boolean>(false)
   const room          = useRef<RoomClient | null>(null)
+  const [agentRequest, setAgentRequest] = useState<IEventsGraphCollectionContextRequest | undefined>()
   if (!room.current) { room.current = new RoomClient(socket) }
 
   /**
@@ -121,7 +122,10 @@ const EventsGraph = ({ socket }: any) => {
         .onFeedRejected(({ type, reason }): void => { console.warn(`EventsGraph | the server rejected a ${type}: ${reason}`) })
 
       if (agentAllowed) {
-        new AgentControl(socket, () => graph.current, requestGraphData).start()
+        new AgentControl(socket, () => graph.current, (request: IEventsGraphCollectionContextRequest): void => {
+          setAgentRequest(request)
+          requestGraphData(request)
+        }).start()
       }
 
       // ?room=<name>&name=<display name> joins a room once the scene exists.
@@ -144,7 +148,7 @@ const EventsGraph = ({ socket }: any) => {
   return (
     <div className='events-graph-app' data-mode='scene-focus'>
       <div className="eventsgraph-graph-wrapper" >
-        <HUD onRequestControlsUpdate={requestGraphData} room={room.current ?? undefined}></HUD>
+        <HUD onRequestControlsUpdate={requestGraphData} room={room.current ?? undefined} selectedRequest={agentRequest}></HUD>
         {agentAllowed && <div className="eg-agent-badge" role="status">Agent control on</div>}
         <div className="graph" ref={graphRef}></div>
       </div>

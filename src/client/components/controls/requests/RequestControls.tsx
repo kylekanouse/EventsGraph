@@ -24,6 +24,13 @@ import FocusManager from '../../../lib/FocusManager'
 interface IRequestControlsState {
   controlType: string
   generated: GeneratedOption[]
+  prefill?: Record<string, unknown>
+  formKey: number
+}
+
+interface IRequestControlsProps extends IControlProps {
+  // A request made outside the menu, by an agent; the menu shows its context.
+  selected?: IEventsGraphCollectionContextRequest
 }
 
 interface GeneratedOption {
@@ -54,7 +61,7 @@ const controlOptions = [
  * @extends {React.Component}
  */
 
-export default class RequestControls extends React.Component<IControlProps, IRequestControlsState> {
+export default class RequestControls extends React.Component<IRequestControlsProps, IRequestControlsState> {
 
   /**
    * constructor
@@ -66,15 +73,41 @@ export default class RequestControls extends React.Component<IControlProps, IReq
 
     super(props)
 
-    this.state                      = {controlType: '', generated: []}
+    this.state                      = {controlType: '', generated: [], formKey: 0}
     this.handleSelectChange         = this.handleSelectChange.bind(this)
     this.handleControlsUpdate       = this.handleControlsUpdate.bind(this)
   }
 
   // Contexts that speak contract v2 and have no hand-written form get one generated from their manifest.
-  componentDidMount(): void {
+  componentDidMount(): void { void this._loadGenerated() }
+
+  componentDidUpdate(previous: IRequestControlsProps): void {
+    if (this.props.selected && this.props.selected !== previous.selected) { void this._select(this.props.selected) }
+  }
+
+  private _valueFor(request: IEventsGraphCollectionContextRequest, generatedOptions: GeneratedOption[] = this.state.generated): string | undefined {
+    const handwritten = request.collection + constants.SEP + request.context
+    if (controlOptions.some((option) => option.value === handwritten)) { return handwritten }
+    const generated = `${GENERATED_PREFIX}${request.collection}:${request.context}`
+    return generatedOptions.some((option) => option.value === generated) ? generated : undefined
+  }
+
+  // A context missing from the menu may belong to a source that came up after the manifests were read, so they are
+  // read once more before giving up; then the menu shows no context rather than a wrong one.
+  private async _select(request: IEventsGraphCollectionContextRequest): Promise<void> {
+    let value = this._valueFor(request)
+    if (value === undefined) {
+      const generated = await this._loadGenerated()
+      if (request !== this.props.selected) { return }
+      value = this._valueFor(request, generated)
+    }
+    this.setState((state) => ({ controlType: value ?? '', prefill: request.params, formKey: state.formKey + 1 }))
+  }
+
+  // Resolves with the options read, since the state holding them may not have updated yet.
+  private _loadGenerated(): Promise<GeneratedOption[]> {
     const handwritten = new Set(controlOptions.map((option) => option.value))
-    fetchManifests().then((manifests) => {
+    return fetchManifests().then((manifests) => {
       const generated = manifests.flatMap((manifest) => manifest.contexts
         .filter((context) => context.contractVersion === '2' && !handwritten.has(manifest.oracle.id + constants.SEP + context.id))
         .map((context) => ({
@@ -84,7 +117,11 @@ export default class RequestControls extends React.Component<IControlProps, IReq
           context,
         })))
       this.setState({ generated })
-    }).catch((err) => { console.warn('RequestControls | could not read the oracle manifests', err) })
+      return generated
+    }).catch((err) => {
+      console.warn('RequestControls | could not read the oracle manifests', err)
+      return this.state.generated
+    })
   }
 
   /**
@@ -95,7 +132,7 @@ export default class RequestControls extends React.Component<IControlProps, IReq
    */
 
   handleSelectChange = (e: SelectChangeEvent<string>): void => {
-    this.setState({ controlType: e.target.value })
+    this.setState({ controlType: e.target.value, prefill: undefined })
     FocusManager.restoreSceneFocus()
   }
 
@@ -144,7 +181,7 @@ export default class RequestControls extends React.Component<IControlProps, IReq
             <RequestBasicNetworkOperations onControlsUpdate={this.handleControlsUpdate}></RequestBasicNetworkOperations> 
           }
           {this.state.generated.filter((opt) => opt.value === this.state.controlType).map((opt) => (
-            <GeneratedRequestControls key={opt.value} oracleId={opt.oracleId} context={opt.context} onControlsUpdate={this.handleControlsUpdate}></GeneratedRequestControls>
+            <GeneratedRequestControls key={`${opt.value}:${this.state.formKey}`} oracleId={opt.oracleId} context={opt.context} params={this.state.prefill} onControlsUpdate={this.handleControlsUpdate}></GeneratedRequestControls>
           ))}
           {this.state.controlType === RequestTweetSearchControlsID &&
             <RequestTweetSearchControls onControlsUpdate={this.handleControlsUpdate}></RequestTweetSearchControls>

@@ -8,12 +8,16 @@ import { constants } from '../../../../server/constants'
 interface GeneratedRequestControlsProps extends IControlProps {
   oracleId: string
   context: ManifestContext
+  // Values to start from instead of the schema's defaults, such as the params of a request an agent made.
+  params?: Record<string, unknown>
 }
 
 type Values = Record<string, unknown>
 
-const initialValues = (context: ManifestContext): Values =>
-  Object.fromEntries(Object.entries(context.params.properties).map(([name, property]) => [name, property.default ?? (property.type === 'boolean' ? false : property.type === 'array' ? [] : '')]))
+const initialValues = (context: ManifestContext, params: Values = {}): Values =>
+  Object.fromEntries(Object.entries(context.params.properties).map(([name, property]) => [
+    name, params[name] ?? property.default ?? (property.type === 'boolean' ? false : property.type === 'array' ? [] : ''),
+  ]))
 
 // Form inputs hold text; numbers and lists are turned back into the types the schema names before checking.
 const toParams = (context: ManifestContext, values: Values): Values =>
@@ -73,9 +77,9 @@ const Field = ({ name, property, value, onChange }: { name: string, property: Pa
  * @description A request form built from a context's parameter schema in its oracle's manifest
  */
 
-const GeneratedRequestControls = ({ oracleId, context, onControlsUpdate }: GeneratedRequestControlsProps) => {
+const GeneratedRequestControls = ({ oracleId, context, params, onControlsUpdate }: GeneratedRequestControlsProps) => {
 
-  const [values, setValues] = useState<Values>(() => initialValues(context))
+  const [values, setValues] = useState<Values>(() => initialValues(context, params))
   const [error, setError] = useState<string | undefined>()
 
   const submit = (): void => {

@@ -109,7 +109,7 @@ export default class HUD extends React.Component<IHUDProps, IHUDState> {
             ? "display-window open"
             : "display-window closed"}
           >
-            <RequestControls onControlsUpdate={this.onRequestControlsUpdate}></RequestControls>
+            <RequestControls onControlsUpdate={this.onRequestControlsUpdate} selected={this.props.selectedRequest}></RequestControls>
             {this.props.room && <RoomControls room={this.props.room} />}
             <ActiveNodesDisplay />
           </div>
