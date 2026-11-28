@@ -30,7 +30,7 @@ const useNavSelectedTypes: () => Set<string> = (): Set<string> => {
     return (): void => {
       NavSelectedTypesObserved.removeOnUpdate( handleUpdate )
     }
-  })
+  }, [])
 
   return selectedTypes
 }

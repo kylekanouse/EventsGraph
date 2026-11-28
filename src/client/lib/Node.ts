@@ -1,4 +1,4 @@
-import { BufferGeometry, Camera, Group, Material, Scene,  WebGLRenderer } from "three"
+import { Mesh } from "three"
 import { GraphNodeObject } from "../types/GraphNodeObject"
 import GraphEntity from "./GraphEntity"
 import NodeUrl from './NodeUrl'
@@ -8,6 +8,9 @@ import NodeClickedObserved from './observers/NodeClickedObserved'
 import NodeActiveObserved from './observers/NodeActiveObserved'
 import { EntityConditions } from "../types/EntityConditions"
 import { EntityType } from "../types/EntityType"
+import IEntityConditionalCallback from "../domain/IEntityConditionalCallback"
+import INodeConditionalCallback from "../domain/INodeConditionalCallback"
+import { getActiveMaterial } from "./Utils"
 
 /**
  * CONST
@@ -28,15 +31,19 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
 
   private _graphObj         : GraphNodeObject
 
-  private _urlNode          : NodeUrl
+  private _urlNode          : NodeUrl | undefined
 
   private _value            : number | undefined
 
   private _height           : number | undefined
 
-  private _geometry         : BufferGeometry | undefined
+  private _display          : NodeDisplay | undefined
 
-  private _display          : NodeDisplay
+  private _clickedCB        : INodeConditionalCallback | undefined
+
+  private _activeCBs        : IEntityConditionalCallback[] = []
+
+  private _focusedCBs       : INodeConditionalCallback[] = []
 
   private _isDisplayVisible : boolean = false
 
@@ -56,22 +63,6 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
     // assign local reference to node object
     this._graphObj                        = node
     this._value                           = node.val
-    this._urlNode                         = new NodeUrl( this )
-    this._display                         = new NodeDisplay(this, this._graphObj?.desc || this.label, this.label, this._urlNode.url, 'Node')
-
-    // Use onBeforeRender to get access to Three.js elements that 3D force Graph does not expose
-    if (this.object3D) {
-      this.object3D.onBeforeRender        = (
-                                              renderer: WebGLRenderer,
-                                              scene: Scene,
-                                              camera: Camera,
-                                              geometry: BufferGeometry,
-                                              material: Material,
-                                              group: Group
-                                            ) => {
-                                              this._rendered(renderer, scene, camera, geometry, material, group)
-                                            }
-    }
 
     this._initNode()
   }
@@ -106,7 +97,18 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
    * @type {number | undefined}
    */
 
-  get height(): number | undefined { return this._height }
+  get height(): number | undefined {
+
+    if (this._height === undefined) {
+      const geometry = (this.object3D as Mesh | undefined)?.geometry
+      if (geometry) {
+        if (!geometry.boundingSphere) { geometry.computeBoundingSphere() }
+        this._height = (geometry.boundingSphere?.radius) ? geometry.boundingSphere.radius * 2 : 20
+      }
+    }
+
+    return this._height
+  }
 
   /**
    * icon
@@ -152,16 +154,7 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
    */
 
   private _activateNode(): Node {
-    // Visual feedback on the circle mesh
-    if (this._graphObj.__threeObj) {
-      this._graphObj.__threeObj.traverse((child: any) => {
-        if (child.isMesh && child.material) {
-          child.material.color.setHex(0xff6600)
-          child.material.needsUpdate = true
-        }
-      })
-      this._graphObj.__threeObj.scale.set(1.3, 1.3, 1.3)
-    }
+    this._setHighlight(true)
     return this._displayVisible()
   }
 
@@ -181,17 +174,28 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
    */
 
   private _deactivateNode(): Node {
-    // Reset visual feedback on the circle mesh
-    if (this._graphObj.__threeObj) {
-      this._graphObj.__threeObj.traverse((child: any) => {
-        if (child.isMesh && child.material) {
-          child.material.color.setHex(0x00ff00)
-          child.material.needsUpdate = true
-        }
-      })
-      this._graphObj.__threeObj.scale.set(1, 1, 1)
-    }
+    this._setHighlight(false)
     return this._hideDisplay()
+  }
+
+  private _setHighlight(isActive: boolean): void {
+
+    const obj = this._graphObj.__threeObj
+    if (!obj) { return }
+
+    obj.traverse((child: any) => {
+      if (!child.isMesh || !child.material) { return }
+
+      if (isActive && !child.userData.baseMaterial) {
+        child.userData.baseMaterial = child.material
+        child.material = getActiveMaterial(child.material)
+      } else if (!isActive && child.userData.baseMaterial) {
+        child.material = child.userData.baseMaterial
+        delete child.userData.baseMaterial
+      }
+    })
+
+    obj.scale.setScalar(isActive ? 1.3 : 1)
   }
 
   /**
@@ -202,8 +206,15 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
 
   private _displayVisible(): Node {
     
-    // console.log('Node | _displayVisible() : this._isDisplayVisible = ', this._isDisplayVisible )
     if (this._isDisplayVisible) { return this }
+
+    if (!this._urlNode) {
+      this._urlNode = new NodeUrl( this )
+    }
+
+    if (!this._display) {
+      this._display = new NodeDisplay(this, this._graphObj?.desc || this.label, this.label, this._urlNode.url, 'Node')
+    }
 
     this._urlNode.addToStage()
     this._display.addToStage()
@@ -227,11 +238,10 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
    */
 
   private _hideDisplay(): Node {
-    console.log('Node | _hideDisplay() : this._isDisplayVisible = ', this._isDisplayVisible )
     if (!this._isDisplayVisible) { return this }
 
-    this._urlNode.removeFromStage()
-    this._display.removeFromStage()
+    this._urlNode?.removeFromStage()
+    this._display?.removeFromStage()
     this._isDisplayVisible = false
 
     return this
@@ -246,32 +256,21 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
     // Setup ID condition for callbacks
     const idCondition: EntityConditions = {id: this.id.toString()}
 
-    // Setup Clicked Observe
-    NodeClickedObserved.onUpdate({cb: this._onClick.bind(this), conditions: idCondition})
+    this._clickedCB = {cb: this._onClick.bind(this), conditions: idCondition}
 
-    // Add activated update callback
-    NodeActiveObserved.onUpdate({
-      cb: this._activateNode.bind(this), 
-      conditions: {...idCondition, ...{isActive: true}} 
-    })
+    this._activeCBs = [
+      { cb: this._activateNode.bind(this), conditions: {...idCondition, ...{isActive: true}} },
+      { cb: this._deactivateNode.bind(this), conditions: {...idCondition, ...{isActive: false}} },
+    ]
 
-    // Add deactivate update callback
-    NodeActiveObserved.onUpdate({
-      cb: this._deactivateNode.bind(this), 
-      conditions: {...idCondition, ...{isActive: false}} 
-    })
+    this._focusedCBs = [
+      { cb: this._focusNode.bind(this), conditions: {...idCondition, ...{isFocused: true}} },
+      { cb: this._blurrNode.bind(this), conditions: {...idCondition, ...{isFocused: false}} },
+    ]
 
-    // Add focysed update callback
-    NodeFocusedObserved.onUpdate({
-      cb: this._focusNode.bind(this), 
-      conditions: {...idCondition, ...{isFocused: true}} 
-    })
-
-    // Add blurred update callback
-    NodeFocusedObserved.onUpdate({
-      cb: this._blurrNode.bind(this), 
-      conditions: {...idCondition, ...{isFocused: false}} 
-    })
+    NodeClickedObserved.onUpdate(this._clickedCB)
+    this._activeCBs.forEach((cb) => NodeActiveObserved.onUpdate(cb))
+    this._focusedCBs.forEach((cb) => NodeFocusedObserved.onUpdate(cb))
   }
 
   /**
@@ -281,33 +280,6 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
    */
 
   private _onClick(event: MouseEvent): void {}
-
-  /**
-   * _rendered
-   *
-   * @description Used to gain access to Three js elements that 3D force graph does not expose in VR version
-   * @param {WebGLRenderer} renderer
-   * @param {Scene} scene
-   * @param {Camera} camera
-   * @param {BufferGeometry} geometry
-   * @param {Material} material
-   * @param {Group} group
-   */
-
-  private _rendered(
-                    renderer: WebGLRenderer,
-                    scene: Scene,
-                    camera: Camera,
-                    geometry: BufferGeometry,
-                    material: Material,
-                    group: Group
-                  ): void {
-
-    this._geometry = geometry
-
-    this._geometry.computeBoundingSphere()
-    this._height = (this._geometry.boundingSphere?.radius) ? this._geometry.boundingSphere.radius * 2 : 20
-  }
 
   /**
    * _updateHoverPosition
@@ -430,4 +402,14 @@ export default class Node extends GraphEntity<Node, GraphNodeObject> {
    */
 
   deactivate(): Node { super.deactivate(); return this }
+
+  destroy(): Node {
+    super.destroy()
+    if (this._clickedCB) { NodeClickedObserved.removeOnUpdate(this._clickedCB) }
+    this._activeCBs.forEach((cb) => NodeActiveObserved.removeOnUpdate(cb))
+    this._focusedCBs.forEach((cb) => NodeFocusedObserved.removeOnUpdate(cb))
+    this._display?.destroy()
+    this._urlNode?.destroy()
+    return this
+  }
 }

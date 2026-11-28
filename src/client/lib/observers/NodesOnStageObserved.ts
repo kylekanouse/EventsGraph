@@ -32,6 +32,8 @@ export default abstract class NodesOnStageObserved {
 
   private static _callbacks           : Set<ICallback>                   = new Set()
 
+  private static _isMessagePending  : boolean                             = false
+
   private static _isInitialized       : boolean                          = false
 
   /**
@@ -93,7 +95,15 @@ export default abstract class NodesOnStageObserved {
    */
 
   private static _produceMessage(): void {
-    NodesOnStageObserved._observer.send<NodesOnStageMessage>(CHANNELID, {nodes: NodesOnStageObserved._observer.props} as NodesOnStageMessage )
+
+    // Stage changes arrive once per entity; one message per burst keeps a full load from costing O(n^2).
+    if (NodesOnStageObserved._isMessagePending) { return }
+    NodesOnStageObserved._isMessagePending = true
+
+    queueMicrotask((): void => {
+      NodesOnStageObserved._isMessagePending = false
+      NodesOnStageObserved._observer.send<NodesOnStageMessage>(CHANNELID, {nodes: new Map(NodesOnStageObserved._observer.props)} as NodesOnStageMessage )
+    })
   }
 
   /**

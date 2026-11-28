@@ -119,4 +119,6 @@ export default abstract class NodeFocusedObserved {
   public static onUpdate(cb: INodeConditionalCallback): void {
     NodeFocusedObserved._callbacks.add(cb)
   }
+
+  public static removeOnUpdate(cb: INodeConditionalCallback): void { NodeFocusedObserved._callbacks.delete(cb) }
 }

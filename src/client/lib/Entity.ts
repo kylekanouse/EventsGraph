@@ -405,7 +405,6 @@ export default abstract class Entity<T> implements IEntity<T> {
    */
 
   destroy():  Entity<T> {
-    console.log('Entity | destroy | id = ', this.id.toString())
     this.deactivate()
     this.onOut()
     this.removeFromStage()

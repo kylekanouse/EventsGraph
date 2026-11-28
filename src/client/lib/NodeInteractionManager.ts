@@ -31,6 +31,10 @@ export default class NodeInteractionManager {
   private _onNodeClickedHandler: ((event: NodePointerEventMessage) => void) | undefined
   private _getCamera: () => Camera
 
+  private _raycastTargets: any[] = []
+
+  private _raycastTargetsVersion: number | undefined
+
   constructor(getCamera: () => Camera) {
     this._getCamera = getCamera
   }
@@ -206,12 +210,9 @@ export default class NodeInteractionManager {
    */
 
   private _raycast(): Intersection | undefined {
-    const objects: Object3Ds = EntitiesOnStageObserved.objs
     let closestIntersection: Intersection | undefined
 
-    objects.forEach((obj: any): void => {
-      if (obj.userData['type'] && obj.userData['type'] === 'graphEntity') { return }
-
+    this._getRaycastTargets().forEach((obj: any): void => {
       // Defensive: skip objects removed from scene graph mid-frame
       if (!obj.parent) { return }
 
@@ -230,6 +231,23 @@ export default class NodeInteractionManager {
     })
 
     return closestIntersection
+  }
+
+  // Graph entities are picked by the force graph's own raycaster; only other stage objects are tested here.
+  private _getRaycastTargets(): any[] {
+
+    const version: number | undefined = EntitiesOnStageObserved.version
+
+    if (version === undefined || version !== this._raycastTargetsVersion) {
+      this._raycastTargets = []
+      EntitiesOnStageObserved.objs.forEach((obj: any): void => {
+        if (obj.userData['type'] && obj.userData['type'] === 'graphEntity') { return }
+        this._raycastTargets.push(obj)
+      })
+      this._raycastTargetsVersion = version
+    }
+
+    return this._raycastTargets
   }
 
   /**

@@ -107,4 +107,6 @@ export default abstract class NodeClickedObserved {
    */
 
   public static onUpdate(cb: INodeConditionalCallback): void { NodeClickedObserved._callbacks.add(cb) }
+
+  public static removeOnUpdate(cb: INodeConditionalCallback): void { NodeClickedObserved._callbacks.delete(cb) }
 }

@@ -11,7 +11,14 @@ import { createOcean, Ocean } from "@uboot/uboot"
 
 
 const defaultColor        : number = 0x00ff00,
-      ocean               : Ocean = createOcean()
+      activeColor         : number = 0xff6600,
+      ocean               : Ocean = createOcean(),
+      nodeGeometries      : Map<number, SphereGeometry>       = new Map(),
+      nodeMaterials       : Map<string, MeshBasicMaterial>    = new Map(),
+      iconMaterials       : Map<string, MeshBasicMaterial>    = new Map(),
+      activeMaterials     : WeakMap<Material, Material>       = new WeakMap()
+
+let iconGeometry          : PlaneGeometry | undefined
 
 /**
  * createEventData
@@ -114,24 +121,17 @@ export const debounce = (fn: Function, ms = 300): Function => {
 }
 
 /**
- * getLinkObject
+ * createLinkLabel
  *
- * @param obj 
- * @returns {Object3D}
+ * @param {string} label
+ * @returns {SpriteText}
  */
 
-export const getLinkObject = (obj: any): Object3D => {
+export const createLinkLabel = (label: string): SpriteText => {
 
-  obj.source = (obj.source instanceof Object) ? obj.source.id : obj.source
-  obj.target = (obj.target instanceof Object) ? obj.target.id : obj.target
-
-  // Setup text to show link label in center of the link
-  const sprite            = new SpriteText(obj.label)
+  const sprite            = new SpriteText(label)
   sprite.color            = constants.LINK_TEXT_COLOR
   sprite.textHeight       = constants.LINK_TEXT_HEIGHT
-
-  // Associate object to link
-  obj.object3D = sprite
 
   return sprite
 }
@@ -140,17 +140,29 @@ export const getLinkObject = (obj: any): Object3D => {
  * createDefaultNodeObject3D
  *
  * @param {number | undefined} value
- * @returns
+ * @param {string | undefined} color
+ * @returns {Object3D}
  */
-export const createDefaultNodeObject3D = (value?: number): Object3D => {
 
-  // Create Circular object for node
-  const material = new MeshBasicMaterial({ wireframe: false, color: defaultColor })
-  const radius = (value!==undefined) ? normalize( Math.max(value, 0.8), 20, 0 ) * 5 : 10
-  const sphere = new SphereGeometry(radius, 20, 20)
-  let obj = new Mesh(sphere, material)
+export const createDefaultNodeObject3D = (value?: number, color?: string): Object3D => {
 
-  return obj
+  const radius  : number = (value!==undefined) ? normalize( Math.max(value, 0.8), 20, 0 ) * 5 : 10,
+        sizeKey : number = Math.round(radius * 100) / 100,
+        colorKey: string = color || ''
+
+  let geometry = nodeGeometries.get(sizeKey)
+  if (!geometry) {
+    geometry = new SphereGeometry(sizeKey, 20, 20)
+    nodeGeometries.set(sizeKey, geometry)
+  }
+
+  let material = nodeMaterials.get(colorKey)
+  if (!material) {
+    material = new MeshBasicMaterial({ wireframe: false, color: color || defaultColor })
+    nodeMaterials.set(colorKey, material)
+  }
+
+  return new Mesh(geometry, material)
 }
 
 /**
@@ -162,12 +174,34 @@ export const createDefaultNodeObject3D = (value?: number): Object3D => {
 
 export const createImageObject3D = (url: string): Object3D => {
 
-  const imgTexture    = new TextureLoader().load(url),
-        material      = new MeshBasicMaterial({ map: imgTexture, transparent: true, side: DoubleSide }),
-        geometry      = new PlaneGeometry(12, 12),
-        obj           = new Mesh(geometry, material)
+  let material = iconMaterials.get(url)
+  if (!material) {
+    material = new MeshBasicMaterial({ map: new TextureLoader().load(url), transparent: true, side: DoubleSide })
+    iconMaterials.set(url, material)
+  }
 
-  return obj
+  if (!iconGeometry) {
+    iconGeometry = new PlaneGeometry(12, 12)
+  }
+
+  return new Mesh(iconGeometry, material)
+}
+
+// Materials are shared between nodes; highlight with a per-material clone so one node's highlight never recolours the others.
+export const getActiveMaterial = (material: Material): Material => {
+
+  let active = activeMaterials.get(material)
+
+  if (!active) {
+    active = material.clone()
+    const color = (active as MeshBasicMaterial).color
+    if (color) {
+      color.setHex(activeColor)
+    }
+    activeMaterials.set(material, active)
+  }
+
+  return active
 }
 
 /**
@@ -358,23 +392,8 @@ export const getOcean = (): Ocean => { return ocean }
  * @param iconUrl 
  */
 
-export const getIcon3D = (iconUrl?: string, value?: number): any => {
-
-  let obj,
-      group = new Group()
-
-  if (iconUrl) {
-    // Use iconUrl to create Image Object3D
-    obj = createImageObject3D(iconUrl)
-
-  } else {
-    // Create Circular object for node
-    obj = createDefaultNodeObject3D(value)
-  }
-
-  group.add(obj)
-
-  return obj
+export const getIcon3D = (iconUrl?: string, value?: number, color?: string): Object3D => {
+  return (iconUrl) ? createImageObject3D(iconUrl) : createDefaultNodeObject3D(value, color)
 }
 
 export const getSourceIDFroObj = (obj: GraphLinkObject): string | number | undefined  => {

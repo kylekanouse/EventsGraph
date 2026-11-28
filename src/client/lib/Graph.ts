@@ -1,5 +1,6 @@
   /// <reference path='../types/index.d.ts' />
 import ForceGraphVR, { ForceGraphVRInstance } from "3d-force-graph-vr"
+import SpriteText from "three-spritetext"
 import { Object3D, Scene } from "three"
 import IGraphData from "../../server/domain/IGraphData"
 import { createGraphDataObject } from "../../server/lib/Utils"
@@ -9,7 +10,7 @@ import { GraphNodeObject } from "../types/GraphNodeObject"
 import GraphEvent from "./GraphEvent"
 import Link from "./Link"
 import Node from './Node'
-import { centerObjToCoords, getIcon3D, getLinkObject, getScene } from "./Utils"
+import { createLinkLabel, getIcon3D, getScene, getSourceIDFroObj, getTargetIDFroObj } from "./Utils"
 import GraphLoadedObserved from "./observers/GraphLoadedObserved"
 
 /**
@@ -17,7 +18,8 @@ import GraphLoadedObserved from "./observers/GraphLoadedObserved"
  */
 
 const coolDownTicks                          : number                   = 5000,
-      cooldownTime                           : number                   = 100000,
+      cooldownTime                           : number                   = 15000,
+      d3AlphaMin                             : number                   = 0.001,
       eventTypeColors                        : Map<string, string>      = new Map([
                                                                                     ['user', 'green'],
                                                                                     ['service', 'red']
@@ -36,6 +38,9 @@ const coolDownTicks                          : number                   = 5000,
       nodeRelationSize                       : number                   = 3,
       spriteTextColor                        : string                   = 'lightgray'
 
+const endpointsKey = (sourceID: string | number | undefined, targetID: string | number | undefined): string =>
+  String(sourceID) + '\u2192' + String(targetID)
+
 /**
  * Graph
  *
@@ -48,6 +53,10 @@ export default class Graph {
   private _forceGraph                 : ForceGraphVRInstance
 
   private _links                      : Map<string, Link>             = new Map()
+
+  private _linksByEndpoints           : Map<string, Link>             = new Map()
+
+  private _linkLabel                  : SpriteText | undefined
 
   private _nodes                      : Map<string, Node>             = new Map()
 
@@ -116,6 +125,7 @@ export default class Graph {
     this._forceGraph
       .cooldownTicks(coolDownTicks)
       .cooldownTime(cooldownTime)
+      .d3AlphaMin(d3AlphaMin)
       .nodeLabel(nodeLabel)
       .nodeVal(nodeValue)
       .nodeAutoColorBy(nodeAutoColorBy)
@@ -145,8 +155,8 @@ export default class Graph {
         }
 
       })
-      .onLinkHover((link: object | null, previousLink: object | null): void => {
-        console.log('EventsGraph | graph.onLinkHover() | link = ', link, ' | previousLink = ', previousLink)
+      .onLinkHover((link: object | null): void => {
+        this._showLinkLabel(link as GraphLinkObject | null)
       })
       .onNodeClick((node: object | null): void => {
         if (node !== null && this._onNodeClick) {
@@ -170,13 +180,6 @@ export default class Graph {
         return (color) ? color: ''
       })
       .linkDirectionalParticleWidth(linkParticleWidth)
-      .linkThreeObjectExtend(true)
-      .linkThreeObject((linkData: any): Object3D => {
-        return getLinkObject(linkData)
-      })
-      .linkPositionUpdate((obj: Object3D, coords: { start: Coords, end: Coords }, data: any): null | boolean => {
-        return (obj) ? centerObjToCoords(obj, coords) : null
-      })
       .nodeThreeObject((obj: object): any => {
         return this._nodeThreeObject(obj as GraphNodeObject)
       })
@@ -191,7 +194,7 @@ export default class Graph {
    */
 
   private _nodeThreeObject(node: GraphNodeObject): Object3D {
-    return getIcon3D(node.icon, node.val)
+    return getIcon3D(node.icon, node.val, node.color)
   }
 
   /**
@@ -206,6 +209,8 @@ export default class Graph {
     const { nodes, links }: GraphData = this._forceGraph.graphData() as GraphData
 
     if (nodes.length === 0) { return }
+
+    this._nodeIndexMap.clear()
 
     // Loop over create EventGraph wrappers
     nodes.forEach( (node: NodeObject, index: number): void => {
@@ -248,11 +253,14 @@ export default class Graph {
 
   private _onLinkLoaded(linkGraphObj: GraphLinkObject): Graph {
 
-    // Get Link to EventGraphLink Wrapper Links array
+    const existing: Link | undefined = this._linksByEndpoints.get(endpointsKey(getSourceIDFroObj(linkGraphObj), getTargetIDFroObj(linkGraphObj)))
+
+    if (existing && existing.getData() === linkGraphObj) { return this }
+
     const link = new Link( linkGraphObj ).addedToStage() as Link
 
-    // Add link to map
     this._links.set(link.id.toString(), link)
+    this._linksByEndpoints.set(endpointsKey(link.sourceID, link.targetID), link)
 
     return this
   }
@@ -266,7 +274,16 @@ export default class Graph {
 
   private _onNodeLoaded(nodeGraphObj: GraphNodeObject, index: number): Graph {
 
-    const node: Node = new Node( nodeGraphObj ).addedToStage() as Node
+    const existing: Node | undefined = (nodeGraphObj.id !== undefined) ? this._nodes.get(nodeGraphObj.id.toString()) : undefined
+
+    let node: Node
+
+    if (existing && existing.object3D === nodeGraphObj.__threeObj) {
+      node = existing
+    } else {
+      existing?.destroy()
+      node = new Node( nodeGraphObj ).addedToStage() as Node
+    }
 
     node.index = index
 
@@ -328,19 +345,47 @@ export default class Graph {
 
     return this
   }
+  // One label is reused: disposing the scene's only sprite frees the sprite shader, and recompiling it on the next hover stalls the frame.
+  private _showLinkLabel(link: GraphLinkObject | null): void {
+
+    const source = link?.source as GraphNodeObject | undefined,
+          target = link?.target as GraphNodeObject | undefined
+
+    if (!link?.label || typeof source !== 'object' || typeof target !== 'object') {
+      if (this._linkLabel) { this._linkLabel.visible = false }
+      return
+    }
+
+    if (!this._linkLabel) {
+      this._linkLabel = createLinkLabel(link.label)
+      this.scene.add(this._linkLabel)
+    } else if (this._linkLabel.text !== link.label) {
+      this._linkLabel.text = link.label
+    }
+
+    this._linkLabel.position.set(
+      ((source.x || 0) + (target.x || 0)) / 2,
+      ((source.y || 0) + (target.y || 0)) / 2,
+      ((source.z || 0) + (target.z || 0)) / 2,
+    )
+    this._linkLabel.visible = true
+  }
+
   /**
    * ########################################################## PUBLIC
    */
 
   clear(): Graph {
 
-    console.log('Graph | clear(): ', );
-    //this._forceGraph.graphData( createGraphDataObject() )
+    this._showLinkLabel(null)
     this._nodes.forEach((node: Node) => {
       node.destroy()
     })
     this._nodes.clear()
+    this._nodeIndexMap.clear()
+    this._nodeObjects.clear()
     this._links.clear()
+    this._linksByEndpoints.clear()
     this._forceGraph.graphData( createGraphDataObject() )
     this._forceGraph.refresh()
 
@@ -376,10 +421,7 @@ export default class Graph {
    */
 
   getLinkByNodeIDs(sourceNodeID: string, targetNodeID: string): Link | undefined {
-
-    return [...this._links.values()].find((l: any, index: number, arr: any) => {
-      return (l.source.id == sourceNodeID && l.target.id == targetNodeID)
-    })
+    return this._linksByEndpoints.get(endpointsKey(sourceNodeID, targetNodeID))
   }
 
   /**

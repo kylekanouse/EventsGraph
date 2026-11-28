@@ -108,4 +108,6 @@ export default abstract class NodeActiveObserved {
    */
 
   public static onUpdate(cb: IEntityConditionalCallback): void { NodeActiveObserved._callbacks.add(cb) }
+
+  public static removeOnUpdate(cb: IEntityConditionalCallback): void { NodeActiveObserved._callbacks.delete(cb) }
 }

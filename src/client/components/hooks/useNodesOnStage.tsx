@@ -33,7 +33,7 @@ const useNodesOnStage: () => NodesOnStage = (): NodesOnStage => {
     return (): void => {
       NodesOnStageObserved.removeOnUpdate( handleUpdate )
     }
-  })
+  }, [])
 
   return nodesOnStage
 }

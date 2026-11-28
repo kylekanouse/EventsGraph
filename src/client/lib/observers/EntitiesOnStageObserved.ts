@@ -31,6 +31,10 @@ export default abstract class EntitiesOnStageObserved {
 
   private static _callbacks         : Set<ICallback>                      = new Set()
 
+  private static _isMessagePending  : boolean                             = false
+
+  private static _version           : number                              = 0
+
   private static _isInitialized     : boolean                             = false
 
   /**
@@ -48,6 +52,7 @@ export default abstract class EntitiesOnStageObserved {
 
     if (obj && !EntitiesOnStageObserved._observer.props.get(id)) {
       EntitiesOnStageObserved._observer.props.set(id, obj)
+      EntitiesOnStageObserved._version++
       if (obj.object3D) {
         EntitiesOnStageObserved._objs.set(id, obj.object3D)
       }
@@ -68,6 +73,7 @@ export default abstract class EntitiesOnStageObserved {
     const id = obj.id.toString()
     if (obj) {
       EntitiesOnStageObserved._observer.props.delete(id)
+      EntitiesOnStageObserved._version++
       EntitiesOnStageObserved._objs.delete(id)
     }
   }
@@ -80,6 +86,7 @@ export default abstract class EntitiesOnStageObserved {
 
   private static _clear(): void {
     EntitiesOnStageObserved._observer.props.clear()
+    EntitiesOnStageObserved._version++
     EntitiesOnStageObserved._objs.clear()
   }
 
@@ -93,7 +100,14 @@ export default abstract class EntitiesOnStageObserved {
 
   private static _produceMessage(): void {
 
-    EntitiesOnStageObserved._observer.send<EntitiesOnStageMessage>(CHANNELID, {entities: EntitiesOnStageObserved._observer.props} as EntitiesOnStageMessage )
+    // Stage changes arrive once per entity; one message per burst keeps a full load from costing O(n^2).
+    if (EntitiesOnStageObserved._isMessagePending) { return }
+    EntitiesOnStageObserved._isMessagePending = true
+
+    queueMicrotask((): void => {
+      EntitiesOnStageObserved._isMessagePending = false
+      EntitiesOnStageObserved._observer.send<EntitiesOnStageMessage>(CHANNELID, {entities: new Map(EntitiesOnStageObserved._observer.props)} as EntitiesOnStageMessage )
+    })
   }
 
   /**
@@ -132,6 +146,10 @@ export default abstract class EntitiesOnStageObserved {
    * @description getter for retreiving map of object3d objects associated to entities on stage
    * @returns {Object3Ds}
    */
+
+  public static get version(): number {
+    return EntitiesOnStageObserved._version
+  }
 
   public static get objs(): Object3Ds {
     return EntitiesOnStageObserved._objs
