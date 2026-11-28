@@ -161,9 +161,6 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
       this._toggleAFrameControls(mode === 'scene-focus')
     })
 
-    // Expose InteractionModeManager on window for console testing (Phase 2)
-    ;(window as any).InteractionModeManager = InteractionModeManager
-
     // set default stats panel
     if (this._stats) {
       this._stats.showPanel(defaultStatsPanelID)
