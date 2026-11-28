@@ -82,6 +82,10 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   private _interactionManager         : NodeInteractionManager
   private _progressManager            : StreamProgressManager
 
+  private _kindFilter                 : Set<string> | undefined
+
+  private _hiddenByFilter             : Set<Id>                       = new Set()
+
   /**
    * constructor
    *
@@ -111,6 +115,8 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
                                   pointer: new AFramePointerSource(() => ele.querySelector('a-scene'), () => this.camera),
                                   resolveNode: (id: Id) => this._bridge.node(id),
                                 })
+    this._renderer.on('loaded', () => this._applyKindFilter())
+    this._renderer.on('changed', () => this._applyKindFilter())
 
     // Create instance of VR controls
     this._vrControlsUI        = new VRControlsUI()
@@ -303,6 +309,22 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     return this
   }
 
+  // Re-applied after every change, so nodes that arrive later follow the filter too.
+  private _applyKindFilter(): void {
+    const filter = this._kindFilter
+    for (const node of this._renderer.nodes()) {
+      const hide = filter !== undefined && !filter.has(node.kind ?? '')
+      if (hide && !this._hiddenByFilter.has(node.id)) {
+        this._renderer.setNodeState(node.id, 'hidden')
+        this._hiddenByFilter.add(node.id)
+      } else if (!hide && this._hiddenByFilter.has(node.id)) {
+        this._renderer.setNodeState(node.id, 'default')
+        this._hiddenByFilter.delete(node.id)
+      }
+    }
+    ;[...this._hiddenByFilter].forEach((id) => { if (!this._renderer.node(id)) { this._hiddenByFilter.delete(id) } })
+  }
+
   private _beforeData(): void {
     if (this._renderer.size === 0) {
       this._audioManager.playInitLoadingSound()
@@ -394,6 +416,8 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     this._vrControlsUI.deactivate()
     this._renderer.clear()
     this._association.reset()
+    this._kindFilter = undefined
+    this._hiddenByFilter.clear()
 
     return this
   }
@@ -599,6 +623,58 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   activityCounts(): { inFlight?: number, dropped?: number, rejected: number } {
     const stats = this._renderer.stats()
     return { inFlight: stats.activitiesInFlight, dropped: stats.activitiesDropped, rejected: stats.activitiesRejected }
+  }
+
+  // Matches an id first, then an exact label (ignoring case) that only one node has.
+  focusNodeByRef(ref: string): { ok: true, node: { id: Id, label?: string, kind?: string } } | { ok: false, reason: string } {
+
+    let node = this._bridge.node(ref)
+    if (!node) {
+      const wanted = ref.toLowerCase()
+      const matches = [...this._renderer.nodes()].filter((handle) => handle.label?.toLowerCase() === wanted)
+      if (matches.length > 1) { return { ok: false, reason: `${matches.length} nodes are labelled ${ref}; use an id` } }
+      node = matches.length ? this._bridge.node(matches[0].id) : undefined
+    }
+    if (!node) { return { ok: false, reason: `no node ${ref} in the scene` } }
+
+    const handle = this._renderer.node(String(node.id))
+    if (this._hiddenByFilter.has(String(node.id))) { return { ok: false, reason: `node ${ref} is hidden by the kind filter` } }
+
+    this.focusEntity(node)
+    return { ok: true, node: { id: String(node.id), label: handle?.label, kind: handle?.kind } }
+  }
+
+  // No kinds shows every node again.
+  setKindFilter(kinds?: string[] | null): { shown: number, hidden: number } {
+    this._kindFilter = kinds ? new Set(kinds) : undefined
+    this._applyKindFilter()
+    return { shown: this._renderer.size - this._hiddenByFilter.size, hidden: this._hiddenByFilter.size }
+  }
+
+  describeScene(options: { kind?: string, limit?: number } = {}): Record<string, unknown> {
+
+    const kinds: Record<string, number> = {}
+    const listed: Array<{ id: Id, label?: string, kind?: string, hidden?: true }> = []
+    const limit = Math.max(0, Math.min(options.limit ?? 50, 500))
+
+    for (const node of this._renderer.nodes()) {
+      const kind = node.kind ?? '(none)'
+      kinds[kind] = (kinds[kind] || 0) + 1
+      if (listed.length < limit && (options.kind === undefined || node.kind === options.kind)) {
+        listed.push({ id: node.id, label: node.label, kind: node.kind, ...(this._hiddenByFilter.has(node.id) ? { hidden: true as const } : {}) })
+      }
+    }
+
+    const focused = this.getFocusedNode()
+    const stats = this._renderer.stats()
+    return {
+      nodeCount: stats.nodes,
+      linkCount: stats.links,
+      kinds,
+      focused: focused ? { id: String(focused.id), label: focused.label, kind: focused.type } : null,
+      filter: this._kindFilter ? [...this._kindFilter] : null,
+      nodes: listed,
+    }
   }
 
   /**

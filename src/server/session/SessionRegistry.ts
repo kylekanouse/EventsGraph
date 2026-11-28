@@ -28,6 +28,8 @@ export default class SessionRegistry {
 
   get(id: string): Session | undefined { return this._sessions.get(id) }
 
+  list(): Session[] { return [...this._sessions.values()] }
+
   close(id: string): void {
     this._sessions.get(id)?.closeAll()
     this._sessions.delete(id)

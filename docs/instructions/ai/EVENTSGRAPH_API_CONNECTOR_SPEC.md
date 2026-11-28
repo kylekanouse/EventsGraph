@@ -527,6 +527,28 @@ If the server exits, open feeds end with an `error` and the source is retried wh
 **Reference MCP server.** `examples/mcp-source/` offers a contract v2 tool, a tool that needs a mapping, and a
 subscribable resource.
 
+### Agent Control (MCP)
+
+EventsGraph can also be an MCP server, so that an agent drives a viewer's scene: it loads a context, focuses a node
+and filters by kind. It is off unless `EVENTSGRAPH_CONTROL_PORT` is set, and then listens on `127.0.0.1` only, at
+`http://127.0.0.1:<port>/mcp` (streamable HTTP). With `EVENTSGRAPH_CONTROL_TOKEN` set, every request needs
+`Authorization: Bearer <token>`. Requests that carry an `Origin` header, as a browser page's do, are refused.
+
+An agent acts only on sessions whose viewer opened EventsGraph with `?agent` in the URL; the page then shows
+"Agent control on". When one such session exists, tools act on it; with several, they need its `session` id.
+
+| Tool | Does |
+| :-- | :-- |
+| `list_sessions` | Lists the sessions that allow agent control, with their open feeds |
+| `list_oracles` | Lists oracles, their contexts and each context's params |
+| `open_feed` | `{ collection, context, params? }`. The viewer's page requests the context the way the HUD does, so the request is checked and encoded the same way. Answers with the feed id and `receiving`, `completed`, `failed` (with the reason) or `waiting` |
+| `close_feed` | Closes the session's feeds; the scene keeps what it shows |
+| `focus_node` | `{ node }`, an id or an exact label. Focuses the node and moves the camera to it, as a click does |
+| `filter_kinds` | `{ kinds? }`. Shows only nodes of those kinds, including nodes that arrive later; no kinds shows all. Loading another context clears it |
+| `describe_scene` | `{ kind?, limit? }`. Node and link counts, counts by kind, the focused node, the filter, the open feeds and a list of nodes |
+
+Hidden nodes' links stay drawn. The HUD's context menu does not change when an agent opens a feed.
+
 ---
 
 ## 7. API Endpoint Specification
@@ -612,6 +634,8 @@ requests, feeds and messages never reach another viewer. The Socket.IO events ar
 | `feedRejected` | Server → Client | `{ feed, type, reason }` for a v2 message the server did not forward; the feed stays open |
 | `closeFeed` | Client → Server | `{ feed }`; answered with `feedClosed` |
 | `closeStream` | Client → Server | (no payload); closes all of the viewer's feeds, answered with `streamsClosed` |
+| `agentControl` | Client → Server | `{ allow: boolean }`; acknowledged with `{ allow, session }`. Sent by a page opened with `?agent` |
+| `agentCommand` | Server → Client | A command from agent control (`openFeed`, `focusNode`, `filterKinds`, `describeScene`); the page acknowledges with `{ ok: true, ... }` or `{ ok: false, reason }` |
 | `error` | Server → Client | `{ message: string, errors?: object[] }` |
 
 A request may carry a `requestId`, which `feedOpened` echoes so the client can tell which request a feed answers.

@@ -1,0 +1,150 @@
+import http from 'http'
+import { AddressInfo } from 'net'
+import { randomUUID, timingSafeEqual } from 'crypto'
+// The SDK's tool types name zod/v3; plain 'zod' resolves to other declarations under this tsconfig.
+import { z } from 'zod/v3'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { logger } from '../lib/logger'
+import SceneControl from './SceneControl'
+
+export interface ControlServerOptions {
+  control: SceneControl
+  port: number
+  token?: string
+}
+
+export interface ControlServer {
+  url: string
+  close(): Promise<void>
+}
+
+const HOST: string = '127.0.0.1'
+
+const MAX_SESSIONS: number = 16
+
+const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] })
+
+const session = z.string().max(100).optional().describe('Session id from list_sessions; may be left out when only one viewer allows agent control')
+
+const createMcpServer = (control: SceneControl): McpServer => {
+
+  const server = new McpServer({ name: 'eventsgraph-control', version: '1.0.0' })
+
+  server.registerTool('list_sessions', {
+    title: 'List sessions',
+    description: 'Viewers who have allowed agent control, with the feeds each has open',
+  }, async () => result(control.listSessions()))
+
+  server.registerTool('list_oracles', {
+    title: 'List oracles',
+    description: 'Data sources and their contexts, with each context\'s parameters',
+  }, async () => result(await control.listOracles()))
+
+  server.registerTool('open_feed', {
+    title: 'Open a feed',
+    description: 'Loads a context into a viewer\'s scene, as if the viewer had requested it in the HUD',
+    inputSchema: {
+      collection: z.string().max(100).describe('Oracle id from list_oracles'),
+      context: z.string().max(100).describe('Context id from list_oracles'),
+      params: z.record(z.unknown()).optional().describe('Parameters, per the context\'s params schema'),
+      session,
+    },
+  }, async (input) => result(await control.openFeed(input)))
+
+  server.registerTool('close_feed', {
+    title: 'Close feeds',
+    description: 'Stops every feed a viewer has open; the scene keeps what it shows',
+    inputSchema: { session },
+  }, async (input) => result(control.closeFeeds(input)))
+
+  server.registerTool('focus_node', {
+    title: 'Focus a node',
+    description: 'Focuses a node in the viewer\'s scene and moves the camera to it',
+    inputSchema: { node: z.string().max(256).describe('Node id, or its exact label'), session },
+  }, async (input) => result(await control.focusNode(input)))
+
+  server.registerTool('filter_kinds', {
+    title: 'Filter by kind',
+    description: 'Shows only nodes of the given kinds; leave kinds out to show every node again',
+    inputSchema: { kinds: z.array(z.string().max(256)).max(100).optional().describe('Kinds to show'), session },
+  }, async (input) => result(await control.filterKinds(input)))
+
+  server.registerTool('describe_scene', {
+    title: 'Describe the scene',
+    description: 'Node and link counts, counts by kind, the focused node and the filter, and a list of nodes',
+    inputSchema: {
+      kind: z.string().max(256).optional().describe('List only nodes of this kind'),
+      limit: z.number().int().min(0).max(500).default(50).describe('How many nodes to list'),
+      session,
+    },
+  }, async (input) => result(await control.describeScene(input)))
+
+  return server
+}
+
+const sameToken = (header: string | undefined, token: string): boolean => {
+  const given = Buffer.from(header || ''), expected = Buffer.from(`Bearer ${token}`)
+  return given.length === expected.length && timingSafeEqual(given, expected)
+}
+
+/**
+ * startControlServer
+ *
+ * @description An MCP server over streamable HTTP through which an agent drives the scenes of viewers who allowed
+ *              it. It listens on loopback only and refuses requests a browser page makes.
+ */
+
+export const startControlServer = (options: ControlServerOptions): Promise<ControlServer> => new Promise((resolve, reject) => {
+
+  const transports = new Map<string, StreamableHTTPServerTransport>()
+  let allowedHosts: string[] = []
+
+  const httpServer = http.createServer(async (req, res) => {
+
+    if (!req.url?.startsWith('/mcp')) { res.writeHead(404).end(); return }
+    // MCP clients send no Origin; a page in a browser always does.
+    if (req.headers.origin !== undefined) { res.writeHead(403).end(); return }
+    if (options.token && !sameToken(req.headers.authorization, options.token)) { res.writeHead(401).end(); return }
+
+    const id = req.headers['mcp-session-id']
+    let transport = typeof id === 'string' ? transports.get(id) : undefined
+
+    if (!transport) {
+      if (id !== undefined || req.method !== 'POST') { res.writeHead(404).end(); return }
+      if (transports.size >= MAX_SESSIONS) { res.writeHead(503).end(); return }
+      const created: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: () => randomUUID(),
+        enableDnsRebindingProtection: true,
+        allowedHosts,
+        onsessioninitialized: (sessionId) => { transports.set(sessionId, created) },
+        onsessionclosed: (sessionId) => { transports.delete(sessionId) },
+      })
+      created.onclose = (): void => { if (created.sessionId) { transports.delete(created.sessionId) } }
+      await createMcpServer(options.control).connect(created)
+      transport = created
+    }
+
+    try {
+      await transport.handleRequest(req, res)
+    } catch (err) {
+      logger.error({ err }, 'agent control: request failed')
+      if (!res.headersSent) { res.writeHead(500).end() }
+    }
+  })
+
+  httpServer.once('error', reject)
+  httpServer.listen(options.port, HOST, () => {
+    const { port } = httpServer.address() as AddressInfo
+    allowedHosts = [`${HOST}:${port}`, `localhost:${port}`]
+    const url = `http://${HOST}:${port}/mcp`
+    logger.info({ url }, 'agent control: listening')
+    resolve({
+      url,
+      close: async (): Promise<void> => {
+        await Promise.all([...transports.values()].map((transport) => transport.close().catch(() => {})))
+        await new Promise<void>((done) => httpServer.close(() => done()))
+      },
+    })
+  })
+})

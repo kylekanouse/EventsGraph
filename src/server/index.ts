@@ -14,6 +14,8 @@ import EventsGraphDataRepo from './lib/repos/EventsGraphDataRepo'
 import RemoteHttpSseOracle from './sources/RemoteHttpSseOracle'
 import McpOracle from './sources/McpOracle'
 import { loadSourcesConfig } from './sources/config'
+import SceneControl from './agent/SceneControl'
+import { startControlServer } from './agent/ControlServer'
 
 // call express
 const app: Express = express() // define our app using express
@@ -56,7 +58,17 @@ const io = require("socket.io")(server, {
 })
 
 // Setup socket
-initializeSocketIO(io)
+const sessions = initializeSocketIO(io)
+
+// Agent control is off unless a port is configured; it listens on loopback only.
+if (process.env.EVENTSGRAPH_CONTROL_PORT) {
+  const control = new SceneControl({
+    sessions,
+    manifests: async () => { await EventsGraphDataRepo.refreshUnavailable(); return EventsGraphDataRepo.getManifests() },
+  })
+  startControlServer({ control, port: Number(process.env.EVENTSGRAPH_CONTROL_PORT), token: process.env.EVENTSGRAPH_CONTROL_TOKEN || undefined })
+    .catch((err) => logger.error({ err }, 'agent control: could not start'))
+}
 
 // Remote sources: read their manifests in the background; one that is down is retried when the oracles are listed
 loadSourcesConfig().oracles.forEach((config) => {

@@ -5,6 +5,7 @@ import GraphDataService from '../lib/GraphDataService'
 import HUD from './controls/HUD'
 import { parseBenchParams } from '../bench/fixtures'
 import { startBenchmark } from '../bench/BenchmarkRunner'
+import AgentControl, { agentControlFromQuery } from '../lib/AgentControl'
 
 /**
  * EventsGraph
@@ -12,6 +13,8 @@ import { startBenchmark } from '../bench/BenchmarkRunner'
  * @param param
  * @returns
  */
+
+const agentAllowed: boolean = agentControlFromQuery(window.location.search)
 
 const EventsGraph = ({ socket }: any) => {
 
@@ -114,6 +117,10 @@ const EventsGraph = ({ socket }: any) => {
         .onGraphMessage((message: Message): void => { graph.current?.applyMessage(message) })
         .onFeedRejected(({ type, reason }): void => { console.warn(`EventsGraph | the server rejected a ${type}: ${reason}`) })
 
+      if (agentAllowed) {
+        new AgentControl(socket, () => graph.current, requestGraphData).start()
+      }
+
       const benchParams = parseBenchParams(window.location.search)
       if (benchParams) {
         startBenchmark(graph.current, benchParams)
@@ -130,6 +137,7 @@ const EventsGraph = ({ socket }: any) => {
     <div className='events-graph-app' data-mode='scene-focus'>
       <div className="eventsgraph-graph-wrapper" >
         <HUD onRequestControlsUpdate={requestGraphData}></HUD>
+        {agentAllowed && <div className="eg-agent-badge" role="status">Agent control on</div>}
         <div className="graph" ref={graphRef}></div>
       </div>
     </div>

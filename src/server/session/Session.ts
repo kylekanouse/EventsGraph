@@ -11,7 +11,11 @@ export const MAX_FEEDS_PER_SESSION: number = 4
 
 export interface SessionTransport {
   emit(event: string, payload: unknown): void
+  // Sends an event the viewer's page answers; rejects when it does not answer in time.
+  request?(event: string, payload: unknown, timeoutMs: number): Promise<unknown>
 }
+
+export type SessionObserver = (event: string, payload: any) => void
 
 export interface FeedSources {
   getDataStream(request: IEventsGraphCollectionContextRequest, cb: IUpdateGraphDataCallback): void
@@ -35,10 +39,35 @@ export default class Session {
 
   private _graphLimits    : GraphLimits | undefined
 
+  private _observers      : Set<SessionObserver>            = new Set()
+
+  private _agentControl   : boolean                         = false
+
   constructor(id: string, transport: SessionTransport, graphLimits?: GraphLimits) {
     this.id           = id
     this._transport   = transport
     this._graphLimits = graphLimits
+  }
+
+  get agentControl(): boolean { return this._agentControl }
+
+  // Only the viewer's own page can turn this on, so an agent acts only on sessions whose viewer agreed.
+  allowAgentControl(allow: boolean): void { this._agentControl = allow }
+
+  // Everything the session sends to its viewer, also seen by observers such as the agent control service.
+  send(event: string, payload: unknown): void {
+    this._transport.emit(event, payload)
+    this._observers.forEach((observer) => observer(event, payload))
+  }
+
+  observe(observer: SessionObserver): () => void {
+    this._observers.add(observer)
+    return (): void => { this._observers.delete(observer) }
+  }
+
+  ask(event: string, payload: unknown, timeoutMs: number): Promise<unknown> {
+    if (!this._transport.request) { return Promise.reject(new Error('this session cannot answer requests')) }
+    return this._transport.request(event, payload, timeoutMs)
   }
 
   get openFeeds(): FeedSubscription[] { return [...this._feeds.values()].filter((sub) => sub.isOpen) }
@@ -46,13 +75,13 @@ export default class Session {
   private _open(request: IEventsGraphCollectionContextRequest, contractVersion: '1' | '2'): FeedSubscription | undefined {
 
     if (this.openFeeds.length >= MAX_FEEDS_PER_SESSION) {
-      this._transport.emit('error', { message: `At most ${MAX_FEEDS_PER_SESSION} open feeds per session` })
+      this.send('error', { message: `At most ${MAX_FEEDS_PER_SESSION} open feeds per session` })
       return undefined
     }
 
     const sub = new FeedSubscription({ oracleId: request.collection, contextId: request.context }, request.params || {}, contractVersion, this._graphLimits)
     this._feeds.set(sub.feed, sub)
-    this._transport.emit('feedOpened', { feed: sub.feed, requestId: request.requestId, collection: request.collection, context: request.context, contractVersion })
+    this.send('feedOpened', { feed: sub.feed, requestId: request.requestId, collection: request.collection, context: request.context, contractVersion })
     return sub
   }
 
@@ -60,7 +89,7 @@ export default class Session {
     if (!sub.isOpen) { return }
     sub.end('failed')
     this._feeds.delete(sub.feed)
-    this._transport.emit('feedFailed', { feed: sub.feed, reason })
+    this.send('feedFailed', { feed: sub.feed, reason })
   }
 
   openV1Stream(request: IEventsGraphCollectionContextRequest, sources: FeedSources): FeedSubscription | undefined {
@@ -74,7 +103,7 @@ export default class Session {
       if (error) { this._fail(sub, error.message); return }
       if (!data) { return }
       sub.status = 'live'
-      this._transport.emit('graphStream', { ...data, feed: sub.feed, seq: sub.nextSeq() })
+      this.send('graphStream', { ...data, feed: sub.feed, seq: sub.nextSeq() })
     })
 
     return sub
@@ -106,12 +135,12 @@ export default class Session {
       const applied = Session._apply(sub.graph as GraphState, checked.data)
       if (!applied.ok) {
         logger.warn({ feed: sub.feed, type: checked.data.type, reason: applied.reason }, 'Session: a feed message was rejected')
-        this._transport.emit('feedRejected', { feed: sub.feed, type: checked.data.type, reason: applied.reason })
+        this.send('feedRejected', { feed: sub.feed, type: checked.data.type, reason: applied.reason })
         return
       }
       sub.nextSeq()
       sub.status = 'live'
-      this._transport.emit('graphMessage', checked.data)
+      this.send('graphMessage', checked.data)
       if (checked.data.type === 'complete') { sub.end('completed'); this._feeds.delete(sub.feed) }
       if (checked.data.type === 'error') { this._fail(sub, checked.data.message) }
     }
@@ -130,7 +159,7 @@ export default class Session {
     const sub = this._feeds.get(feed)
     sub?.end('closed')
     this._feeds.delete(feed)
-    this._transport.emit('feedClosed', { feed })
+    this.send('feedClosed', { feed })
   }
 
   closeAll(): void {

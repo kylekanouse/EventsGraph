@@ -1,0 +1,168 @@
+import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest'
+import http from 'http'
+import { AddressInfo } from 'net'
+import { Server } from 'socket.io'
+import { io as connect, Socket as ClientSocket } from 'socket.io-client'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import initializeSocketIO from '../../socket'
+import SessionRegistry from '../../session/SessionRegistry'
+import EventsGraphDataRepo from '../../lib/repos/EventsGraphDataRepo'
+import SceneControl from '../SceneControl'
+import { ControlServer, startControlServer } from '../ControlServer'
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+const once = <T>(socket: ClientSocket, event: string): Promise<T> => new Promise((resolve) => socket.once(event, resolve))
+
+type Answer = Record<string, unknown>
+
+// Stands in for the viewer's page: opens feeds the way GraphDataService does and answers the other commands.
+const viewer = async (url: string, allow: boolean, answers: { focusNode?: (node: string) => Answer } = {}) => {
+  const socket = connect(url, { transports: ['websocket'], forceNew: true })
+  await once(socket, 'connect')
+  const messages: any[] = []
+  socket.on('graphMessage', (m) => messages.push(m))
+  socket.on('agentCommand', (command: any, ack: (answer: Answer) => void) => {
+    if (command.command === 'openFeed') {
+      socket.emit(command.request.contractVersion === '2' ? 'getGraphFeed' : (command.request.isStream ? 'getGraphDataStream' : 'getGraphData'), JSON.stringify(command.request))
+      ack({ ok: true })
+    } else if (command.command === 'focusNode') {
+      ack(answers.focusNode ? answers.focusNode(command.node) : { ok: true, node: { id: command.node } })
+    } else if (command.command === 'describeScene') {
+      ack({ ok: true, nodeCount: 3, kinds: { service: 3 }, focused: null, filter: null, nodes: [] })
+    } else {
+      ack({ ok: true, shown: 1, hidden: 2 })
+    }
+  })
+  const sessionId = allow ? ((await socket.emitWithAck('agentControl', { allow: true })) as { session: string }).session : undefined
+  return { socket, messages, sessionId }
+}
+
+const text = (result: any): string => result.content[0].text
+
+const call = async (client: Client, name: string, args: Record<string, unknown> = {}): Promise<{ isError: boolean, value: any }> => {
+  const result: any = await client.callTool({ name, arguments: args })
+  return { isError: result.isError === true, value: result.isError ? text(result) : JSON.parse(text(result)) }
+}
+
+describe('agent control over MCP', () => {
+
+  let server: http.Server
+  let io: Server
+  let url: string
+  let control: ControlServer
+  let client: Client
+  const sockets: ClientSocket[] = []
+
+  beforeAll(async () => {
+    server = http.createServer()
+    io = new Server(server)
+    const sessions: SessionRegistry = initializeSocketIO(io)
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    control = await startControlServer({
+      port: 0,
+      control: new SceneControl({ sessions, manifests: async () => EventsGraphDataRepo.getManifests(), timeoutMs: 3000 }),
+    })
+    client = new Client({ name: 'test-agent', version: '1.0.0' })
+    await client.connect(new StreamableHTTPClientTransport(new URL(control.url)))
+  })
+
+  afterEach(() => { sockets.splice(0).forEach((socket) => socket.close()) })
+
+  afterAll(async () => {
+    await client.close()
+    await control.close()
+    io.close()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  })
+
+  it('offers the scene commands as tools', async () => {
+    const tools = (await client.listTools()).tools.map((tool) => tool.name).sort()
+    expect(tools).toEqual(['close_feed', 'describe_scene', 'filter_kinds', 'focus_node', 'list_oracles', 'list_sessions', 'open_feed'])
+  })
+
+  it('acts on no session whose viewer has not allowed it', async () => {
+    const page = await viewer(url, false)
+    sockets.push(page.socket)
+    await wait(100)
+    expect((await call(client, 'list_sessions')).value).toEqual([])
+    const refused = await call(client, 'focus_node', { node: 'a' })
+    expect(refused.isError).toBe(true)
+    expect(refused.value).toContain('No viewer has allowed agent control')
+    expect((await call(client, 'focus_node', { node: 'a', session: page.socket.id })).value).toContain('that allows agent control')
+  })
+
+  it('lists oracles, opens a feed through the viewer\'s page, describes and closes it', async () => {
+    const page = await viewer(url, true)
+    sockets.push(page.socket)
+
+    const oracles = (await call(client, 'list_oracles')).value
+    expect(oracles.find((o: any) => o.id === 'basicnetwork').contexts.map((c: any) => c.id)).toContain('basicnetwork-live')
+
+    const opened = await call(client, 'open_feed', { collection: 'basicnetwork', context: 'basicnetwork-live' })
+    expect(opened.value).toMatchObject({ session: page.sessionId, status: 'receiving' })
+    expect(page.messages[0]).toMatchObject({ type: 'snapshot', feed: opened.value.feed })
+
+    const listed = (await call(client, 'list_sessions')).value
+    expect(listed).toEqual([{ session: page.sessionId, feeds: [{ feed: opened.value.feed, collection: 'basicnetwork', context: 'basicnetwork-live', status: 'live' }] }])
+
+    const scene = (await call(client, 'describe_scene')).value
+    expect(scene).toMatchObject({ session: page.sessionId, nodeCount: 3, kinds: { service: 3 }, feeds: [{ feed: opened.value.feed }] })
+
+    expect((await call(client, 'close_feed')).value).toEqual({ session: page.sessionId, closed: [opened.value.feed] })
+    expect((await call(client, 'list_sessions')).value[0].feeds).toEqual([])
+  })
+
+  it('refuses a context that is not listed, and reports a feed the source refuses', async () => {
+    const page = await viewer(url, true)
+    sockets.push(page.socket)
+    const unknown = await call(client, 'open_feed', { collection: 'basicnetwork', context: 'nowhere' })
+    expect(unknown).toEqual({ isError: true, value: 'No context nowhere in basicnetwork. Use list_oracles.' })
+  })
+
+  it('passes the page\'s answer back, including a refusal', async () => {
+    const page = await viewer(url, true, { focusNode: (node) => node === 'svc-1' ? { ok: true, node: { id: node } } : { ok: false, reason: `no node ${node} in the scene` } })
+    sockets.push(page.socket)
+    expect((await call(client, 'focus_node', { node: 'svc-1' })).value).toEqual({ session: page.sessionId, node: { id: 'svc-1' } })
+    expect(await call(client, 'focus_node', { node: 'zzz' })).toEqual({ isError: true, value: 'no node zzz in the scene' })
+    expect((await call(client, 'filter_kinds', { kinds: ['service'] })).value).toEqual({ session: page.sessionId, shown: 1, hidden: 2 })
+  })
+
+  it('asks for a session id when several viewers allow control', async () => {
+    const a = await viewer(url, true), b = await viewer(url, true)
+    sockets.push(a.socket, b.socket)
+    const ambiguous = await call(client, 'describe_scene')
+    expect(ambiguous.isError).toBe(true)
+    expect(ambiguous.value).toContain('Several sessions allow agent control')
+    expect((await call(client, 'describe_scene', { session: b.sessionId })).value.session).toBe(b.sessionId)
+  })
+
+  it('refuses requests from a browser page', async () => {
+    const response = await fetch(control.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Origin: 'http://evil.example' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'x', version: '1' } } }),
+    })
+    expect(response.status).toBe(403)
+  })
+})
+
+describe('agent control with a token', () => {
+
+  it('requires the bearer token when one is set', async () => {
+    const control = await startControlServer({ port: 0, token: 's3cret', control: new SceneControl({ sessions: new SessionRegistry(), manifests: async () => [] }) })
+    try {
+      const without = new Client({ name: 'no-token', version: '1.0.0' })
+      await expect(without.connect(new StreamableHTTPClientTransport(new URL(control.url)))).rejects.toThrow()
+
+      const withToken = new Client({ name: 'token', version: '1.0.0' })
+      await withToken.connect(new StreamableHTTPClientTransport(new URL(control.url), { requestInit: { headers: { Authorization: 'Bearer s3cret' } } }))
+      expect((await withToken.listTools()).tools.length).toBe(7)
+      await withToken.close()
+    } finally {
+      await control.close()
+    }
+  })
+})

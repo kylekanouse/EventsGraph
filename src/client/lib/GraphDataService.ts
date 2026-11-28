@@ -106,7 +106,7 @@ export default class GraphDataService {
 
     const emitEvent: string = (request.contractVersion === '2') ? 'getGraphFeed' : 'getGraphData' + ((request.isStream) ? 'Stream' : '')
     const progress: number | undefined = (request.isStream) ? 0 : undefined
-    const requestId = uuidv4()
+    const requestId = request.requestId ?? uuidv4()
 
     const send = (): void => {
       this._requestId = requestId

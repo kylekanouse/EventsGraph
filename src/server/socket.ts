@@ -37,14 +37,17 @@ export default (io: Server, sources: FeedSources = defaultSources, sessions: Ses
 
   io.on("connection", (socket: Socket) => {
 
-    const session: Session = sessions.open(socket.id, { emit: (event, payload) => socket.emit(event, payload) })
+    const session: Session = sessions.open(socket.id, {
+      emit: (event, payload) => socket.emit(event, payload),
+      request: (event, payload, timeoutMs) => socket.timeout(timeoutMs).emitWithAck(event, payload),
+    })
 
     socket.on("getGraphData", (raw: unknown): void => {
       const request = parseRequest(socket, raw)
       if (!request) { return }
 
       EventsGraphService.getData(request).then((res: IEventsGraphCollectionContextResponse) => {
-        socket.emit("graphData", res)
+        session.send("graphData", res)
       }).catch((err) => {
         logger.error({ err }, 'EventsGraphService error')
       })
@@ -67,6 +70,12 @@ export default (io: Server, sources: FeedSources = defaultSources, sessions: Ses
     socket.on("closeStream", (): void => {
       session.closeAll()
       socket.emit("streamsClosed", {})
+    })
+
+    socket.on("agentControl", (payload: { allow?: unknown } | undefined, ack?: unknown): void => {
+      session.allowAgentControl(payload?.allow === true)
+      logger.info({ session: session.id, allow: session.agentControl }, 'SOCKET: agent control')
+      if (typeof ack === 'function') { ack({ allow: session.agentControl, session: session.id }) }
     })
 
     socket.on("disconnect", (reason: string) => {
