@@ -84,6 +84,8 @@ conventions.
 
 ### Fixed
 
+- **Client tests are typechecked.** The client tsconfig covered only
+  top-level files and their imports.
 - **The client build on case-sensitive filesystems.** `app.tsx`
   imported `./EventsGraph` while the file was `eventsGraph.tsx`; it is
   now `EventsGraph.tsx`.

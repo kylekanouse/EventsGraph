@@ -87,8 +87,8 @@ describe('SceneStore', () => {
     store.applySnapshot({ nodes: [{ id: 'a' }, { id: 'b' }], links: [{ source: 'a', target: 'b' }] })
     const applied = store.applySnapshot({ nodes: [{ id: 'a', label: 'A' }, { id: 'b' }], links: [] })
 
-    expect(applied.changes.updatedNodes.sort()).toEqual(['a', 'b'])
-    expect(applied.changes.removedLinks).toEqual([linkKey('a', 'b')])
+    expect(applied?.changes.updatedNodes.sort()).toEqual(['a', 'b'])
+    expect(applied?.changes.removedLinks).toEqual([linkKey('a', 'b')])
     expect(store.node('a')?.label).toBe('A')
   })
 })
