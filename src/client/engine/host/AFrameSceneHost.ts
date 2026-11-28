@@ -1,5 +1,5 @@
 import 'aframe-extras'
-import { Object3D } from 'three'
+import { Group, Object3D, WebGLRenderer } from 'three'
 
 const COMPONENT: string = 'eg-scene-engine'
 
@@ -40,6 +40,10 @@ export default class AFrameSceneHost {
 
   private _container      : HTMLElement
 
+  readonly sceneElement   : HTMLElement & { renderer?: WebGLRenderer }
+
+  private _rig            : HTMLElement & { object3D?: Group }
+
   constructor(element: HTMLElement) {
 
     element.innerHTML = ''
@@ -60,7 +64,6 @@ export default class AFrameSceneHost {
 
     scene.appendChild(el('a-sky', { radius: '3000', color: '#000022' }))
 
-    // getCameraGroup() takes the document's first a-entity as the camera rig.
     scene.appendChild(rig)
     rig.appendChild(camera)
     camera.appendChild(el('a-text', { position: '0 -0.3 -1', width: '2', align: 'center', color: 'lavender', value: '' }))
@@ -84,7 +87,11 @@ export default class AFrameSceneHost {
     element.appendChild(container)
 
     this._container = container
+    this.sceneElement = scene
+    this._rig = rig
   }
+
+  get rig(): Group | undefined { return this._rig.object3D }
 
   mounted(parent: Object3D): void {
     this._parent = parent

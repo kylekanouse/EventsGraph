@@ -11,7 +11,6 @@ export interface BenchParams {
   rate: number
   seconds: number
   delta: number
-  renderer: string
 }
 
 const NODE_TYPES: string[] = ['service', 'user', 'data', 'queue']
@@ -23,7 +22,6 @@ const DEFAULTS: BenchParams = {
   rate: 100,
   seconds: 10,
   delta: 100,
-  renderer: 'legacy',
 }
 
 const MAX_NODES: number = 200000
@@ -60,7 +58,6 @@ export const parseBenchParams = (search: string): BenchParams | undefined => {
     rate: toInt(query.get('rate'), DEFAULTS.rate, 0, 100000),
     seconds: toInt(query.get('seconds'), DEFAULTS.seconds, 1, 600),
     delta: toInt(query.get('delta'), DEFAULTS.delta, 0, MAX_NODES),
-    renderer: query.get('renderer') || DEFAULTS.renderer,
   }
 }
 

@@ -1,14 +1,14 @@
-import Node from '../../lib/Node'
-import GraphLoadedObserved from '../../lib/observers/GraphLoadedObserved'
-import { Id, SceneEvent, SceneRenderer, Unsubscribe } from '../scene/SceneRenderer'
+import Node from './Node'
+import GraphLoadedObserved from './observers/GraphLoadedObserved'
+import { Id, SceneEvent, SceneRenderer, Unsubscribe } from '../engine/scene/SceneRenderer'
 
 /**
- * LegacyEntityBridge
+ * SceneEntityBridge
  *
  * @description Keeps the observer-based client (Node wrappers, stage observers, HUD) in step with the scene's events
  */
 
-export default class LegacyEntityBridge {
+export default class SceneEntityBridge {
 
   private _renderer         : SceneRenderer
 

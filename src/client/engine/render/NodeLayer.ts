@@ -15,8 +15,8 @@ const ACTIVE_COLOR: Color = new Color(0xff6600),
       STATE_DIMMED: number = stateCode('dimmed'),
       STATE_HIDDEN: number = stateCode('hidden')
 
-// Nodes are camera-facing quads: a disc, or an icon from the atlas when iconUv has a size. The legacy spheres are
-// unlit, so a flat disc looks the same at two triangles instead of hundreds.
+// Nodes are camera-facing quads: a disc, or an icon from the atlas when iconUv has a size. Nodes are unlit, so a flat
+// disc looks like a sphere at two triangles instead of hundreds.
 const vertexShader = /* glsl */`
   attribute vec4 iconUv;
   varying vec2 vUv;

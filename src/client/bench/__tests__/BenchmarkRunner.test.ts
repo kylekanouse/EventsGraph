@@ -5,7 +5,7 @@ import { BenchParams } from '../fixtures'
 import { EventDataV1 as IEventData, GraphDataV1 as IGraphData } from '../../../contract'
 
 const params = (overrides: Partial<BenchParams> = {}): BenchParams => ({
-  kind: 'scalefree', nodes: 200, seed: 1, rate: 50, seconds: 1, delta: 10, renderer: 'legacy', ...overrides,
+  kind: 'scalefree', nodes: 200, seed: 1, rate: 50, seconds: 1, delta: 10, ...overrides,
 })
 
 const createSampler = (): FrameSampler => ({

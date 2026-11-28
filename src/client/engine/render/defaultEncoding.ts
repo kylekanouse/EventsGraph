@@ -5,7 +5,7 @@ import {
   SceneNode,
 } from '../scene/SceneRenderer'
 
-// d3's schemePaired, the palette three-forcegraph auto-colours with.
+// d3's schemePaired.
 const PAIRED: string[] = 'a6cee31f78b4b2df8a33a02cfb9a99e31a1cfdbf6fff7f00cab2d66a3d9affff99b15928'
   .match(/.{6}/g)!.map((hex: string) => '#' + hex)
 
@@ -13,7 +13,7 @@ export const ICON_SIZE: number = 12
 
 export const ACTIVITY_SOUND_URL: string = './assets/audio/bee_buzz.ogg'
 
-// The legacy particle moves 0.01 of its link per frame: 100 frames at 60 frames per second.
+// A particle crosses its link in about 100 frames at 60 frames per second.
 export const ACTIVITY_DURATION_MS: number = 1600
 
 const DEFAULT_RADIUS: number = 10,
@@ -24,7 +24,7 @@ const toRgb = (style: string, color: Color = new Color()): Rgb => {
   return [color.r, color.g, color.b]
 }
 
-// Matches the legacy renderer: one ordinal scale per scene, shared by node groups and link values, in order of first use.
+// One ordinal scale per scene, shared by node groups and link values, in order of first use.
 export class OrdinalPalette {
 
   private _assigned: Map<unknown, string> = new Map()
@@ -49,7 +49,7 @@ export const activityColor = (kind: string | undefined, fallback: Rgb): Rgb => {
   return style ? toRgb(style) : fallback
 }
 
-// Reproduces the legacy renderer's look: no per-node charge or per-link distance, so the layout's defaults apply.
+// No per-node charge or per-link distance, so the layout's defaults apply.
 export const createDefaultEncoding = (palette: OrdinalPalette = new OrdinalPalette()): SceneEncoding => {
 
   const scratch = new Color()

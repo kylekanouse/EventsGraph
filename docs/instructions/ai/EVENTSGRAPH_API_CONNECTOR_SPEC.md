@@ -32,7 +32,7 @@ EventsGraph is a VR graph data visualization system that transforms arbitrary st
 |-------|-----------|------|
 | VR Runtime | A-Frame (WebXR) | VR scene management, camera, controls |
 | 3D Rendering | Three.js (via super-three from A-Frame) | 3D objects, materials, lighting |
-| Force-Directed Graph | 3d-force-graph-vr | Physics simulation, node/link layout |
+| Scene Engine | d3-force-3d (in a Web Worker), instanced Three.js meshes | Node and link layout and drawing |
 | UI Panels | three-mesh-ui | In-VR text panels and UI elements |
 | Text Rendering | three-spritetext, troika-three-text | 3D text labels in scene |
 | Audio | Three.js PositionalAudio + AudioListener | Spatial sound tied to graph events |
@@ -331,11 +331,11 @@ interface IResponseMeta {
 
 ### 5.1 Physics & Spatial Layout
 
-The force-directed graph physics engine (d3-force-3d under 3d-force-graph-vr) positions nodes in 3D space based on:
+The scene engine's force layout (d3-force-3d, run in a Web Worker) positions nodes in 3D space based on:
 
 - **Link connections** → connected nodes are pulled together
 - **Node repulsion** → all nodes repel each other to prevent overlap
-- **Node value (val)** → affects the collision radius (`nodeRelSize: 3`)
+- **Node value (val)** → sets the node's drawn size; the layout does not use it
 
 This means the spatial arrangement is emergent from the data topology — densely connected clusters form visible 3D groupings naturally.
 
@@ -563,8 +563,7 @@ was given: a room carries presence, never graph data. Join from the HUD's Room p
   shared, so the same node can be in different places for different participants.
 - Others see a participant id, a display name (control characters removed, at most 40 characters) and a colour,
   never the viewer's connection id.
-- Avatars are a head with a visor showing where the person faces, their name, and their hands. They work with both
-  renderers.
+- Avatars are a head with a visor showing where the person faces, their name, and their hands.
 
 ---
 

@@ -12,7 +12,7 @@ type NumberChannel = number | ValueMapping | undefined
 
 type ColorChannel = string | { from: string, map: Record<string, string>, default?: string } | undefined
 
-// The legacy particle speed is a fraction of the link per frame at 60 frames per second.
+// Particle speed is a fraction of the link per frame at 60 frames per second.
 const FRAME_MS: number = 1000 / 60
 
 const field = (entity: Entity, path: string): unknown =>

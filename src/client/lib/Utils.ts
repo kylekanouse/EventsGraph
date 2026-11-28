@@ -1,4 +1,4 @@
-import { Camera, Mesh, MeshBasicMaterial, Object3D, Scene, SphereGeometry, Sprite, SpriteMaterial, TextureLoader, Group, Material, MeshPhongMaterial, DoubleSide, DodecahedronGeometry, Sphere, BufferGeometry, PlaneGeometry } from "three"
+import { Camera, Mesh, MeshBasicMaterial, Object3D, Scene, SphereGeometry, Sprite, SpriteMaterial, TextureLoader, Material, MeshPhongMaterial, DoubleSide, DodecahedronGeometry, Sphere, BufferGeometry, PlaneGeometry } from "three"
 import SpriteText from "three-spritetext"
 import { constants } from "../../server/constants"
 import { normalize } from "../../server/lib/Utils"
@@ -274,17 +274,6 @@ export const getBoundingSphere = (geometry: BufferGeometry): Sphere | null => {
 export const getCamera = (): Camera => {
   const ele = <any> document.getElementsByTagName("A-SCENE")[0]
   return (AFRAME && AFRAME.scenes.length) ? AFRAME.scenes[0].camera : ele.camera
-}
-
-/**
- * getCameraGroup
- *
- * @returns {Group}
- */
-
-export const getCameraGroup = (): Group => {
-  const ele = <any> document.getElementsByTagName("a-entity")[0]
-  return ele.object3D
 }
 
 /**

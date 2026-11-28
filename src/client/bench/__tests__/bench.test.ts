@@ -86,18 +86,17 @@ describe('parseBenchParams', () => {
 
   it('applies defaults', () => {
     expect(parseBenchParams('?bench')).toEqual({
-      kind: 'scalefree', nodes: 1000, seed: 1, rate: 100, seconds: 10, delta: 100, renderer: 'legacy',
+      kind: 'scalefree', nodes: 1000, seed: 1, rate: 100, seconds: 10, delta: 100,
     })
   })
 
   it('reads and clamps values', () => {
-    const p = parseBenchParams('?bench=clustered&nodes=999999999&rate=-5&seconds=abc&seed=9&renderer=engine')!
+    const p = parseBenchParams('?bench=clustered&nodes=999999999&rate=-5&seconds=abc&seed=9')!
     expect(p.kind).toBe('clustered')
     expect(p.nodes).toBe(200000)
     expect(p.rate).toBe(0)
     expect(p.seconds).toBe(10)
     expect(p.seed).toBe(9)
-    expect(p.renderer).toBe('engine')
   })
 })
 

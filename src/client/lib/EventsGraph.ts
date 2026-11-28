@@ -1,5 +1,5 @@
 /// <reference path='../types/index.d.ts' />
-import { Scene, Camera, WebGLRenderer, Group } from 'three'
+import { Scene, Camera, Group } from 'three'
 import { EncodingProfile, EventDataV1 as IEventData, GraphDataV1 as IGraphData, Message, MessageSchema } from '../../contract'
 import Node from './Node'
 import ThreeMeshUI from 'three-mesh-ui'
@@ -23,8 +23,7 @@ import {
 } from '../engine/scene/ContractAdapter'
 import { createProfileEncoding } from '../encoding/encode'
 import { createDefaultEncoding } from '../engine/render/defaultEncoding'
-import LegacyForceGraphRenderer from '../engine/legacy/LegacyForceGraphRenderer'
-import LegacyEntityBridge from '../engine/legacy/LegacyEntityBridge'
+import SceneEntityBridge from './SceneEntityBridge'
 import AFramePointerSource from '../engine/host/AFramePointerSource'
 import AFrameSceneHost from '../engine/host/AFrameSceneHost'
 import EngineRenderer from '../engine/EngineRenderer'
@@ -41,11 +40,6 @@ import InteractionModeManager from './InteractionModeManager'
 /**
  * CONST
  */
-
-export type RendererKind = 'legacy' | 'engine'
-
-export const rendererFromQuery = (search: string): RendererKind =>
-  (new URLSearchParams(search).get('renderer') === 'engine') ? 'engine' : 'legacy'
 
 const initLoadSoundUrl              : string                        = __INIT_SOUND_LOAD_URL__,
       initLoadSoundVol              : number                        = 0.2,
@@ -64,9 +58,9 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
   private _renderer                   : SceneRenderer
 
-  private _host                       : AFrameSceneHost | undefined
+  private _host                       : AFrameSceneHost
 
-  private _bridge                     : LegacyEntityBridge
+  private _bridge                     : SceneEntityBridge
 
   private _association                : LinearAssociation             = new LinearAssociation()
 
@@ -94,22 +88,18 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
    * @param loadingText
    */
 
-  constructor(id: string, ele: HTMLElement, loadingText = "Loading", renderer: RendererKind = rendererFromQuery(window.location.search)) {
+  constructor(id: string, ele: HTMLElement, loadingText = "Loading") {
 
     this._id                  = id
 
     // Initialize sub-managers
     this._audioManager        = new AudioManager(initLoadSoundUrl, initLoadSoundVol)
-    this._sceneManager        = new SceneManager()
+    this._host                = new AFrameSceneHost(ele)
+    this._sceneManager        = new SceneManager(this._host)
     this._progressManager     = new StreamProgressManager(loadingText, () => this.scene)
 
-    this._renderer            = (renderer === 'engine') ? this._createEngine(ele) : new LegacyForceGraphRenderer({
-                                  element: ele,
-                                  getScene: () => this.scene,
-                                  getRenderer: () => this._sceneManager.renderer,
-                                  getAudioListener: () => this._audioManager.listener,
-                                })
-    this._bridge              = new LegacyEntityBridge(this._renderer)
+    this._renderer            = this._createEngine(ele)
+    this._bridge              = new SceneEntityBridge(this._renderer)
     this._interactionManager  = new NodeInteractionManager({
                                   renderer: this._renderer,
                                   pointer: new AFramePointerSource(() => ele.querySelector('a-scene'), () => this.camera),
@@ -197,8 +187,6 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   }
 
   private _createEngine(ele: HTMLElement): SceneRenderer {
-
-    this._host = new AFrameSceneHost(ele)
 
     const engine = new EngineRenderer({
       element: ele,
@@ -300,11 +288,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
   private _initScene(): EventsGraph {
 
-    this._sceneManager.initScene(
-      (renderer: WebGLRenderer, _scene: Scene, _camera: Camera, _renderTarget: any): void => {
-        this._sceneManager.captureRenderer(renderer)
-      }
-    )
+    this._sceneManager.initScene()
 
     return this
   }

@@ -46,7 +46,7 @@ export const ActivityRuleSchema = z.object({
   particle: z.object({
     color: Color.optional(),
     width: z.number().positive().max(100).optional(),
-    // Fraction of the link travelled per frame at 60 frames per second, as the legacy renderer's particle speed.
+    // Fraction of the link travelled per frame at 60 frames per second.
     speed: NumberChannel.optional(),
   }).strict().optional(),
   pulse: z.object({

@@ -204,7 +204,7 @@ const createOverlay = (): { status: (message: string) => void, done: (result: Be
       el.textContent = json + '\n'
       const link = document.createElement('a')
       link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
-      link.download = `eventsgraph-bench-${result.params.kind}-${result.params.nodes}-${result.params.renderer}-${Date.now()}.json`
+      link.download = `eventsgraph-bench-${result.params.kind}-${result.params.nodes}-${Date.now()}.json`
       link.textContent = 'Download JSON'
       link.style.color = '#7cc4ff'
       el.appendChild(link)

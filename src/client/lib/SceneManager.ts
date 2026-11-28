@@ -1,70 +1,58 @@
 import { PlaneGeometry, MeshLambertMaterial, Mesh, DoubleSide, Scene, Camera, WebGLRenderer, Group } from 'three'
 import { constants } from "../../server/constants"
-import { getCamera, getCameraGroup, getScene } from "./Utils"
+import { getCamera, getScene } from "./Utils"
+
+export interface SceneHost {
+  readonly rig: Group | undefined
+  readonly sceneElement: HTMLElement & { renderer?: WebGLRenderer }
+}
 
 /**
  * SceneManager
  *
- * @description Manages Three.js scene, camera, renderer lifecycle for EventsGraph
+ * @description The scene's ground plane, and access to the scene, camera, camera rig and renderer the host built
  */
 
 export default class SceneManager {
 
+  private _host: SceneHost
+
   private _plane: Mesh | undefined
+
   private _renderer: WebGLRenderer | undefined
+
+  constructor(host: SceneHost) {
+    this._host = host
+  }
 
   get scene(): Scene { return getScene() }
 
   get camera(): Camera { return getCamera() }
 
-  get cameraGroup(): Group { return getCameraGroup() }
+  get cameraGroup(): Group { return this._host.rig as Group }
 
   get renderer(): WebGLRenderer | undefined { return this._renderer }
 
-  /**
-   * initScene
-   *
-   * @description Initializes plane and scene callbacks
-   * @param onRendered Callback invoked from scene.onBeforeRender to capture renderer
-   * @returns {SceneManager}
-   */
-
-  initScene(onRendered: (renderer: WebGLRenderer, scene: Scene, camera: Camera, renderTarget: any) => void): SceneManager {
+  initScene(): SceneManager {
 
     const planeGeometry       = new PlaneGeometry(2000, 2000, 1, 1)
     const planeMaterial       = new MeshLambertMaterial({ color: constants.MAIN_PLANE_COLOR, side: DoubleSide })
     this._plane               = new Mesh(planeGeometry, planeMaterial)
 
-    // Set position
     this._plane.position.set(-100, -800, -100)
     this._plane.rotation.set(0.5 * Math.PI, 0, 0)
 
-    // Add plane to scene
     this.scene.add(this._plane)
 
-    // Use onBeforeRender to get access to Three.js elements that 3D force Graph does not expose
-    this.scene.onBeforeRender = (
-      renderer: WebGLRenderer,
-      scene: Scene,
-      camera: Camera,
-      _geometry: any,
-      _material: any,
-      renderTarget: any
-    ): void => {
-      onRendered(renderer, scene, camera, renderTarget)
-    }
+    // A-Frame creates its renderer when the scene element attaches; renderstart covers a scene not attached yet.
+    const sceneElement = this._host.sceneElement
+    const capture = (): void => { if (sceneElement.renderer) { this._capture(sceneElement.renderer) } }
+    if (sceneElement.renderer) { capture() } else { sceneElement.addEventListener('renderstart', capture, { once: true }) }
 
     return this
   }
 
-  /**
-   * captureRenderer
-   *
-   * @description Captures the WebGLRenderer from Three.js onBeforeRender callback
-   * @param renderer
-   */
-
-  captureRenderer(renderer: WebGLRenderer): void {
+  private _capture(renderer: WebGLRenderer): void {
     if (!this._renderer) {
       this._renderer = renderer
       this._renderer.xr.enabled = true
