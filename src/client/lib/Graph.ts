@@ -486,4 +486,6 @@ export default class Graph {
    */
 
   onNodeClick(cb: IGraphCallback): Graph { this._onNodeClickCB = cb; return this }
+
+  onEngineStop(cb: () => void): Graph { this._forceGraph.onEngineStop(cb); return this }
 }

@@ -7,6 +7,8 @@ import IEventsGraphCollectionContextRequest from "../../server/domain/IEventsGra
 import IEventData from "../../server/domain/IEventData"
 import GraphDataService from '../lib/GraphDataService'
 import HUD from './controls/HUD'
+import { parseBenchParams } from '../bench/fixtures'
+import { startBenchmark } from '../bench/BenchmarkRunner'
 
 let graph                             : EventsGraphRenderer
 let graphRef                          : HTMLElement | null
@@ -91,6 +93,11 @@ const EventsGraph = ({ socket }: any) => {
       dataService
         .onGraphData(graphDataListener)
         .onGraphStream(graphStreamDataListener)
+
+      const benchParams = parseBenchParams(window.location.search)
+      if (benchParams) {
+        startBenchmark(graph, benchParams)
+      }
     }
   }
 

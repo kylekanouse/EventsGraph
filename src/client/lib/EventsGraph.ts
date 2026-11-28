@@ -538,6 +538,10 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     })
   }
 
+  onLayoutStopped(cb: () => void): EventsGraph { this._graph.onEngineStop(cb); return this }
+
+  drawCalls(): number | undefined { return this._sceneManager.renderer?.info.render.calls }
+
   /**
    * updateProgressText
    *
