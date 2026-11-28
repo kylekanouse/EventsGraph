@@ -181,4 +181,38 @@ describe('EngineRenderer', () => {
     expect(stats.activitiesRejected).toBe(1)
     expect(scene.getObjectsByProperty('name', 'eg-activity-layer')).toHaveLength(1)
   })
+
+  it('re-encodes every node and activity when the encoding changes', async () => {
+    load()
+    await settle(renderer)
+
+    const red: [number, number, number] = [1, 0, 0]
+    let seen: any
+    renderer.setEncoding({
+      node: (node) => ({ size: 4, color: red, charge: node.id === 'a' ? -200 : undefined }),
+      link: () => ({ color: [0, 0, 1], distance: 60 }),
+      activity: (_activity, context) => { seen = context; return { color: [0, 1, 0], radius: 3, durationMs: 500 } },
+    })
+
+    const slot = renderer.store.slotOf('b') as number
+    expect(Array.from(renderer.store.nodeColor.subarray(slot * 3, slot * 3 + 3))).toEqual(red)
+    expect(renderer.store.charge(renderer.store.slotOf('a') as number)).toBe(-200)
+    expect(renderer.node('b')?.radius()).toBe(4)
+
+    renderer.emitActivity({ id: 'x', source: 'a', target: 'b' })
+    expect(seen.onNode).toBe(false)
+    expect(renderer.stats().activitiesInFlight).toBe(1)
+  })
+
+  it('nudges the layout locally for a delta and globally for a snapshot', async () => {
+    const sent: any[] = []
+    const layout = (renderer as any)._layout
+    const original = layout.sendTopology.bind(layout)
+    layout.sendTopology = (change: any) => { sent.push(change); original(change) }
+
+    load()
+    renderer.applyDelta({ upsertNodes: [{ id: 'd' }], upsertLinks: [{ source: 'd', target: 'a' }] })
+
+    expect(sent.map((change) => change.scope)).toEqual(['global', 'local'])
+  })
 })

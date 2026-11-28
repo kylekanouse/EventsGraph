@@ -6,8 +6,8 @@ import { createGraphDataObject } from "../../../server/lib/Utils"
 import { createLinkLabel, getActiveMaterial, getDimmedMaterial, getIcon3D } from "../../lib/Utils"
 import Sound from "../../lib/Sound"
 import {
-  ChangeSet, DeltaResult, Id, NodeHandle, NodeState, PickResult, PickTarget, SceneActivity, SceneDelta,
-  SceneEvent, SceneEvents, SceneLink, SceneNode, SceneRenderer, SceneSnapshot, SceneStats, Unsubscribe,
+  ChangeSet, DeltaResult, FeedPosition, Id, NodeHandle, NodeState, PickResult, PickTarget, SceneActivity, SceneDelta,
+  SceneEncoding, SceneEvent, SceneEvents, SceneLink, SceneNode, SceneRenderer, SceneSnapshot, SceneStats, Unsubscribe,
   emptyChangeSet, linkKey,
 } from "../scene/SceneRenderer"
 import { validateDelta } from "../scene/deltaRules"
@@ -167,6 +167,8 @@ export default class LegacyForceGraphRenderer implements SceneRenderer {
   private _listeners                : { [K in keyof SceneEvents]?: Set<(e: SceneEvents[K]) => void> } = {}
 
   private _activitiesRejected       : number                                = 0
+
+  private _lastSeq                  : Map<string, number>                   = new Map()
 
   constructor(options: LegacyForceGraphRendererOptions) {
 
@@ -387,6 +389,15 @@ export default class LegacyForceGraphRenderer implements SceneRenderer {
     new Sound(activitySoundUrl, listener, this._audioAnchor).play()
   }
 
+  // True when the message is at or below the last seq applied for its feed; otherwise records its seq.
+  private _staleOrAdvance(position: FeedPosition): boolean {
+    if (position.feed === undefined || position.seq === undefined) { return false }
+    const last = this._lastSeq.get(position.feed)
+    if (last !== undefined && position.seq <= last) { return true }
+    this._lastSeq.set(position.feed, position.seq)
+    return false
+  }
+
   private _rejectActivity(activity: SceneActivity, reason: string): void {
     this._activitiesRejected++
     this._emit('activityRejected', { activityId: activity.id, reason })
@@ -397,6 +408,8 @@ export default class LegacyForceGraphRenderer implements SceneRenderer {
    */
 
   applySnapshot(snapshot: SceneSnapshot): void {
+
+    if (this._staleOrAdvance(snapshot)) { return }
 
     const changes: ChangeSet = emptyChangeSet(),
           nodes: Map<Id, LibNode> = new Map(),
@@ -440,9 +453,16 @@ export default class LegacyForceGraphRenderer implements SceneRenderer {
 
   applyDelta(delta: SceneDelta): DeltaResult {
 
+    const last = (delta.feed === undefined) ? undefined : this._lastSeq.get(delta.feed)
+    if (delta.seq !== undefined && last !== undefined && delta.seq <= last) {
+      return { ok: false, reason: `stale delta: seq ${delta.seq} is not after ${last} on feed ${delta.feed}` }
+    }
+
     const reason = validateDelta(delta, (id: Id): boolean => this._nodes.has(id))
 
     if (reason) { return { ok: false, reason } }
+
+    this._staleOrAdvance(delta)
 
     const changes: ChangeSet = emptyChangeSet()
 
@@ -494,6 +514,7 @@ export default class LegacyForceGraphRenderer implements SceneRenderer {
     this._links.forEach((_link: LibLink, key: Id): void => { changes.removedLinks.push(key) })
 
     this.setHover(null)
+    this._lastSeq.clear()
     this._nodes.clear()
     this._links.clear()
     this._states.clear()
@@ -592,6 +613,9 @@ export default class LegacyForceGraphRenderer implements SceneRenderer {
     this._showTooltip(node)
     this._showLinkLabel(link)
   }
+
+  // The library's custom node objects bypass its colour and size accessors (assessment E1); encodings apply on the engine only.
+  setEncoding(_encoding: SceneEncoding): void {}
 
   pin(id: Id): void {
     const node = this._nodes.get(id) as (LibNode & { fx?: number, fy?: number, fz?: number }) | undefined

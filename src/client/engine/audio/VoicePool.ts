@@ -86,7 +86,7 @@ export default class VoicePool {
     return this._voices.reduce((oldest: Voice, voice: Voice) => (voice.startedAt < oldest.startedAt) ? voice : oldest)
   }
 
-  play(url: string, x: number, y: number, z: number, nowMs: number): boolean {
+  play(url: string, x: number, y: number, z: number, nowMs: number, volume: number = VOLUME): boolean {
 
     const listener = this._getListener()
     const buffer = listener ? this._buffer(url) : undefined
@@ -101,6 +101,7 @@ export default class VoicePool {
     if (voice.audio.buffer !== buffer) { voice.audio.setBuffer(buffer) }
 
     voice.anchor.position.set(x, y, z)
+    voice.audio.setVolume(volume)
     voice.startedAt = nowMs
     voice.audio.play()
 

@@ -207,6 +207,23 @@ export const describeSceneRendererContract = (name: string, harness: SceneRender
       expect(hit?.id).toBe(linkKey('a', 'b'))
     })
 
+    it('ignores a snapshot or delta whose seq is not after the last one on its feed', async () => {
+      renderer.applySnapshot({ ...snapshot(), feed: 'f', seq: 5 })
+      await harness.settle(renderer)
+
+      const stale = renderer.applyDelta({ feed: 'f', seq: 5, upsertNodes: [{ id: 'd' }] })
+      expect(stale.ok).toBe(false)
+      expect(renderer.node('d')).toBeUndefined()
+
+      expect(renderer.applyDelta({ feed: 'f', seq: 6, upsertNodes: [{ id: 'd' }] }).ok).toBe(true)
+      expect(renderer.applyDelta({ feed: 'other', seq: 1, upsertNodes: [{ id: 'e' }] }).ok).toBe(true)
+
+      renderer.applySnapshot({ nodes: [{ id: 'z' }], links: [], feed: 'f', seq: 3 })
+      await harness.settle(renderer)
+      expect(renderer.node('z')).toBeUndefined()
+      expect(renderer.node('d')).toBeDefined()
+    })
+
     it('ignores state and hover for unknown ids', () => {
       expect(() => renderer.setNodeState('missing', 'active')).not.toThrow()
       expect(() => renderer.setHover({ kind: 'node', id: 'missing' })).not.toThrow()

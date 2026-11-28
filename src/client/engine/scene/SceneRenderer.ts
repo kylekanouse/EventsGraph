@@ -24,12 +24,18 @@ export interface SceneLink {
   val?: number
 }
 
-export interface SceneSnapshot {
+// A message from a feed carries a seq that increases per feed; anything at or below the last applied seq is stale.
+export interface FeedPosition {
+  feed?: string
+  seq?: number
+}
+
+export interface SceneSnapshot extends FeedPosition {
   nodes: SceneNode[]
   links: SceneLink[]
 }
 
-export interface SceneDelta {
+export interface SceneDelta extends FeedPosition {
   upsertNodes?: SceneNode[]
   removeNodes?: Id[]
   upsertLinks?: SceneLink[]
@@ -56,6 +62,43 @@ export interface ChangeSet {
 }
 
 export type DeltaResult = { ok: true, changes: ChangeSet } | { ok: false, reason: string }
+
+export type Rgb = [number, number, number]
+
+export interface NodeInstruction {
+  size: number
+  color: Rgb
+  icon?: string
+  // Many-body strength for this node; the layout's default when absent.
+  charge?: number
+}
+
+export interface LinkInstruction {
+  color: Rgb
+  // Rest length for this link; the layout's default when absent.
+  distance?: number
+}
+
+export interface ActivityContext {
+  // The link's source node, or the node itself for a node activity.
+  kind?: string
+  color: Rgb
+  size: number
+  onNode: boolean
+}
+
+export interface ActivityInstruction {
+  color: Rgb
+  radius: number
+  durationMs: number
+  sound?: { url: string, volume?: number }
+}
+
+export interface SceneEncoding {
+  node(node: SceneNode): NodeInstruction
+  link(link: SceneLink): LinkInstruction
+  activity(activity: SceneActivity, context: ActivityContext): ActivityInstruction
+}
 
 export interface PickTarget { kind: 'node' | 'link', id: Id }
 
@@ -116,6 +159,7 @@ export interface SceneRenderer {
   // A pinned node keeps its current position while the layout runs.
   pin(id: Id): void
   unpin(id: Id): void
+  setEncoding(encoding: SceneEncoding): void
 
   on<K extends keyof SceneEvents>(event: K, cb: (e: SceneEvents[K]) => void): Unsubscribe
 

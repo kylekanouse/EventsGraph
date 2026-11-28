@@ -15,10 +15,10 @@ vi.mock('three-spritetext', async () => {
 
 import LabelLayer from '../LabelLayer'
 import SceneStore from '../../scene/SceneStore'
-import { createDefaultEncoder } from '../defaultEncoding'
+import { createDefaultEncoding } from '../defaultEncoding'
 
 const setup = (count: number) => {
-  const store = new SceneStore(createDefaultEncoder())
+  const store = new SceneStore(createDefaultEncoding())
   store.applySnapshot({ nodes: Array.from({ length: count }, (_, i) => ({ id: 'n' + i, label: 'N' + i })), links: [] })
   const positions = new Float32Array(store.nodeCapacity * 3)
   for (let i = 0; i < count; i++) { positions[i * 3] = i * 10 }

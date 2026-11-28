@@ -1,7 +1,7 @@
 import { AudioListener, Camera, Group, Object3D, Ray, Scene, Vector3, WebGLRenderer } from 'three'
 import {
-  ChangeSet, DeltaResult, Id, NodeHandle, NodeState, PickResult, PickTarget, SceneActivity, SceneDelta, SceneEvent,
-  SceneEvents, SceneRenderer, SceneSnapshot, SceneStats, Unsubscribe, linkKey,
+  ChangeSet, DeltaResult, Id, NodeHandle, NodeState, PickResult, PickTarget, Rgb, SceneActivity, SceneDelta,
+  SceneEncoding, SceneEvent, SceneEvents, SceneRenderer, SceneSnapshot, SceneStats, Unsubscribe, linkKey,
 } from './scene/SceneRenderer'
 import SceneStore, { Applied, NODE_LIVE, Slot, SlotChanges, stateCode } from './scene/SceneStore'
 import LayoutClient, { createInlineLayoutPort } from './layout/LayoutClient'
@@ -12,12 +12,12 @@ import LinkLayer from './render/LinkLayer'
 import LabelLayer from './render/LabelLayer'
 import ActivityLayer from './render/ActivityLayer'
 import VoicePool from './audio/VoicePool'
-import { activityColor, createDefaultEncoder } from './render/defaultEncoding'
+import { createDefaultEncoding } from './render/defaultEncoding'
 import HoverPresenter from './host/HoverPresenter'
 
-// A change re-energises the layout this much instead of restarting it, so existing nodes barely move.
+// A change re-energises the layout this much instead of restarting it.
 const NUDGE_ALPHA: number = 0.3,
-      ACTIVITY_SOUND_URL: string = './assets/audio/bee_buzz.ogg',
+      DELTA_ALPHA: number = 0.1,
       LINK_PICK_RADIUS: number = 1.5,
       INITIAL_CAPACITY: number = 256,
       STATE_HIDDEN: number = stateCode('hidden'),
@@ -94,6 +94,8 @@ export default class EngineRenderer implements SceneRenderer {
 
   private _now                  : () => number
 
+  private _encoding             : SceneEncoding
+
   private _hoverPresenter       : HoverPresenter
 
   private _handles              : Map<Id, EngineNodeHandle>           = new Map()
@@ -117,7 +119,8 @@ export default class EngineRenderer implements SceneRenderer {
     this._options         = options
     this._random          = options.random || Math.random
     this._now             = options.now || ((): number => performance.now())
-    this.store            = new SceneStore(createDefaultEncoder(), INITIAL_CAPACITY)
+    this._encoding        = createDefaultEncoding()
+    this.store            = new SceneStore(this._encoding, INITIAL_CAPACITY)
     this._linkLayer       = new LinkLayer(this.root)
     this._hoverPresenter  = new HoverPresenter(options.element, (): Object3D => this.root)
     this._layout          = new LayoutClient(
@@ -148,7 +151,8 @@ export default class EngineRenderer implements SceneRenderer {
     return { version: this.store.version, nodes: this.store.size, links: this.store.linkCount, changes }
   }
 
-  private _afterApply({ changes, slots }: Applied, alpha: number): void {
+  // Deltas nudge locally, so only nodes near the change move; snapshots and clears re-run the whole layout.
+  private _afterApply({ changes, slots }: Applied, alpha: number, scope: 'global' | 'local'): void {
 
     const store = this.store,
           layout = this._layout
@@ -170,10 +174,13 @@ export default class EngineRenderer implements SceneRenderer {
       addNodes: slots.addedNodes.map((slot: Slot, i: number) => {
         const [x, y, z] = placements[i]
         layout.place(slot, x, y, z)
-        return { slot, x, y, z }
+        return { slot, x, y, z, charge: store.charge(slot) }
       }),
-      addLinks: slots.addedLinks.map((slot: Slot) => ({ slot, source: store.linkSource[slot], target: store.linkTarget[slot] })),
+      addLinks: slots.addedLinks.map((slot: Slot) => ({ slot, source: store.linkSource[slot], target: store.linkTarget[slot], distance: store.distance(slot) })),
+      updateNodes: slots.updatedNodes.map((slot: Slot) => ({ slot, charge: store.charge(slot) })),
+      updateLinks: slots.updatedLinks.map((slot: Slot) => ({ slot, distance: store.distance(slot) })),
       alpha,
+      scope,
     }
 
     layout.sendTopology(change)
@@ -228,8 +235,9 @@ export default class EngineRenderer implements SceneRenderer {
 
   applySnapshot(snapshot: SceneSnapshot): void {
     const wasEmpty = this.store.size === 0,
-          applied: Applied = this.store.applySnapshot(snapshot)
-    this._afterApply(applied, (wasEmpty || applied.slots.addedNodes.length > this.store.size / 2) ? 1 : NUDGE_ALPHA)
+          applied = this.store.applySnapshot(snapshot)
+    if (!applied) { return }
+    this._afterApply(applied, (wasEmpty || applied.slots.addedNodes.length > this.store.size / 2) ? 1 : NUDGE_ALPHA, 'global')
     this._emit('loaded', this._event(applied.changes))
   }
 
@@ -238,7 +246,7 @@ export default class EngineRenderer implements SceneRenderer {
     const result = this.store.applyDelta(delta)
     if (!result.ok) { return { ok: false, reason: result.reason } }
 
-    this._afterApply({ changes: result.changes, slots: result.slots as SlotChanges }, NUDGE_ALPHA)
+    this._afterApply({ changes: result.changes, slots: result.slots as SlotChanges }, DELTA_ALPHA, 'local')
     this._emit('changed', this._event(result.changes))
 
     return { ok: true, changes: result.changes }
@@ -248,36 +256,39 @@ export default class EngineRenderer implements SceneRenderer {
 
     const store = this.store,
           now = this._now(),
-          p = this._layout.positions
+          p = this._layout.positions,
+          rgb = (array: Float32Array, slot: Slot): Rgb => [array[slot * 3], array[slot * 3 + 1], array[slot * 3 + 2]]
+
+    let source: Slot, target: Slot | undefined, context
 
     if (activity.source === undefined || activity.target === undefined) {
-
       if (activity.node === undefined) { this._rejectActivity(activity, 'activity names no link or node'); return }
-
       const slot = store.slotOf(activity.node)
       if (slot === undefined) { this._rejectActivity(activity, `unknown node ${activity.node}`); return }
-
-      const color = Array.from(store.nodeColor.subarray(slot * 3, slot * 3 + 3)) as [number, number, number]
-      this._activities.emit({ source: slot, color: activityColor(store.nodeAt(slot)?.kind, color), radius: store.nodeSize[slot] }, now)
-      this._voices.play(ACTIVITY_SOUND_URL, p[slot * 3], p[slot * 3 + 1], p[slot * 3 + 2], now)
-      return
+      source = slot
+      context = { kind: store.nodeAt(slot)?.kind, color: rgb(store.nodeColor, slot), size: store.nodeSize[slot], onNode: true }
+    } else {
+      const link = store.link(linkKey(activity.source, activity.target))
+      if (!link) { this._rejectActivity(activity, `unknown link ${activity.source}→${activity.target}`); return }
+      source = link.sourceSlot
+      target = link.targetSlot
+      context = { kind: store.nodeAt(source)?.kind, color: rgb(store.linkColor, link.slot), size: store.nodeSize[source], onNode: false }
     }
 
-    const link = store.link(linkKey(activity.source, activity.target))
-    if (!link) { this._rejectActivity(activity, `unknown link ${activity.source}→${activity.target}`); return }
+    const instruction = this._encoding.activity(activity, context)
 
-    const color = Array.from(store.linkColor.subarray(link.slot * 3, link.slot * 3 + 3)) as [number, number, number],
-          s = link.sourceSlot * 3
+    this._activities.emit({ source, target, color: instruction.color, radius: instruction.radius, durationMs: instruction.durationMs }, now)
 
-    this._activities.emit({ source: link.sourceSlot, target: link.targetSlot, color: activityColor(store.nodeAt(link.sourceSlot)?.kind, color) }, now)
-    this._voices.play(ACTIVITY_SOUND_URL, p[s], p[s + 1], p[s + 2], now)
+    if (instruction.sound) {
+      this._voices.play(instruction.sound.url, p[source * 3], p[source * 3 + 1], p[source * 3 + 2], now, instruction.sound.volume)
+    }
   }
 
   clear(): void {
     this._activities.clear()
     const applied = this.store.clear()
     this._handles.clear()
-    this._afterApply(applied, 0)
+    this._afterApply(applied, 0, 'global')
     this._emit('loaded', this._event(applied.changes))
   }
 
@@ -385,6 +396,26 @@ export default class EngineRenderer implements SceneRenderer {
     } else {
       this._hoverPresenter.linkLabel(undefined)
     }
+  }
+
+  setEncoding(encoding: SceneEncoding): void {
+
+    this._encoding = encoding
+
+    const forces = this.store.setEncoder(encoding)
+
+    if (forces.nodes.length || forces.links.length) {
+      this._layout.sendTopology({
+        updateNodes: forces.nodes.map((slot: Slot) => ({ slot, charge: this.store.charge(slot) })),
+        updateLinks: forces.links.map((slot: Slot) => ({ slot, distance: this.store.distance(slot) })),
+        alpha: NUDGE_ALPHA,
+        scope: 'global',
+      })
+    }
+
+    this._colorsDirty = true
+    this._positionsDirty = true
+    this._labelLayer.invalidate()
   }
 
   pin(id: Id): void {

@@ -52,8 +52,12 @@ declare module 'd3-force-3d' {
     theta(theta: number): this
   }
 
+  export interface CenterForce<N extends SimulationNode> extends Force<N> {
+    strength(strength: number): this
+  }
+
   export function forceSimulation<N extends SimulationNode>(nodes?: N[], numDimensions?: number): Simulation<N>
   export function forceLink<N extends SimulationNode, L extends SimulationLink<N>>(links?: L[]): LinkForce<N, L>
   export function forceManyBody<N extends SimulationNode>(): ManyBodyForce<N>
-  export function forceCenter<N extends SimulationNode>(x?: number, y?: number, z?: number): Force<N>
+  export function forceCenter<N extends SimulationNode>(x?: number, y?: number, z?: number): CenterForce<N>
 }

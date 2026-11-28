@@ -5,6 +5,8 @@ export interface LayoutParams {
   theta: number
   largeGraphTheta: number
   largeGraphNodes: number
+  // How far a local nudge reaches from the changed nodes, in links.
+  localHops: number
   alphaMin: number
   alphaDecay: number
   velocityDecay: number
@@ -18,10 +20,14 @@ export interface LayoutParams {
 export interface TopologyChange {
   removeLinks?: number[]
   removeNodes?: number[]
-  addNodes?: Array<{ slot: number, x: number, y: number, z: number }>
-  addLinks?: Array<{ slot: number, source: number, target: number }>
+  addNodes?: Array<{ slot: number, x: number, y: number, z: number, charge?: number }>
+  addLinks?: Array<{ slot: number, source: number, target: number, distance?: number }>
+  updateNodes?: Array<{ slot: number, charge?: number }>
+  updateLinks?: Array<{ slot: number, distance?: number }>
   // Raise alpha to at least this; 1 restarts the layout, a small value nudges it.
   alpha?: number
+  // 'local' moves only the nodes near the change and holds the rest still for that run.
+  scope?: 'global' | 'local'
 }
 
 export type ToLayout =
@@ -49,6 +55,7 @@ export const DEFAULT_LAYOUT_PARAMS: LayoutParams = {
   theta: 0.9,
   largeGraphTheta: 1.5,
   largeGraphNodes: 2000,
+  localHops: 1,
   alphaMin: 0.001,
   alphaDecay: 0.0228,
   velocityDecay: 0.4,

@@ -1,8 +1,9 @@
 import { Color, DynamicDrawUsage, InstancedMesh, Object3D, PlaneGeometry, ShaderMaterial } from 'three'
 import { Slot } from '../scene/SceneStore'
 
-export const ACTIVITY_POOL: number = 2048,
-             ACTIVITY_DURATION_MS: number = 1600
+export const ACTIVITY_POOL: number = 2048
+
+const DEFAULT_DURATION_MS: number = 1600
 
 const PARTICLE_RADIUS: number = 2,
       PULSE_GROWTH: number = 1.5
@@ -45,6 +46,7 @@ export interface ActivitySpec {
   target?: Slot
   color: [number, number, number]
   radius?: number
+  durationMs?: number
 }
 
 export interface ActivityCounts {
@@ -76,6 +78,8 @@ export default class ActivityLayer {
 
   private _radius         : Float32Array
 
+  private _duration       : Float32Array
+
   private _next           : number                      = 0
 
   private _inFlight       : number                      = 0
@@ -86,12 +90,13 @@ export default class ActivityLayer {
 
   private _color          : Color                       = new Color()
 
-  private _durationMs     : number
+  private _defaultDurationMs : number
 
-  constructor(capacity: number = ACTIVITY_POOL, durationMs: number = ACTIVITY_DURATION_MS) {
+  constructor(capacity: number = ACTIVITY_POOL, defaultDurationMs: number = DEFAULT_DURATION_MS) {
 
     this._capacity    = capacity
-    this._durationMs  = durationMs
+    this._defaultDurationMs = defaultDurationMs
+    this._duration    = new Float32Array(capacity)
     this._kind        = new Uint8Array(capacity)
     this._source      = new Uint32Array(capacity)
     this._target      = new Uint32Array(capacity)
@@ -128,6 +133,7 @@ export default class ActivityLayer {
     this._target[i] = (spec.target === undefined) ? spec.source : spec.target
     this._start[i]  = nowMs
     this._radius[i] = spec.radius ?? PARTICLE_RADIUS
+    this._duration[i] = Math.max(1, spec.durationMs ?? this._defaultDurationMs)
 
     this.mesh.setColorAt(i, this._color.setRGB(spec.color[0], spec.color[1], spec.color[2]))
     if (this.mesh.instanceColor) { this.mesh.instanceColor.needsUpdate = true }
@@ -168,7 +174,7 @@ export default class ActivityLayer {
       let scale = 0, x = 0, y = 0, z = 0
 
       if (this._kind[i] !== KIND_NONE) {
-        const t = (nowMs - this._start[i]) / this._durationMs
+        const t = (nowMs - this._start[i]) / this._duration[i]
         if (t >= 1) {
           this._end(i)
         } else {

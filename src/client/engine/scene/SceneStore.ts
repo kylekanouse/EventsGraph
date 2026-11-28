@@ -1,23 +1,16 @@
 import {
-  ChangeSet, DeltaResult, Id, NodeState, SceneDelta, SceneLink, SceneNode, SceneSnapshot, emptyChangeSet, linkKey,
+  ChangeSet, DeltaResult, FeedPosition, Id, NodeState, SceneDelta, SceneEncoding, SceneLink, SceneNode, SceneSnapshot,
+  emptyChangeSet, linkKey,
 } from './SceneRenderer'
 import { validateDelta } from './deltaRules'
 
 export type Slot = number
 
-export interface NodeEncoding {
-  size: number
-  color: [number, number, number]
-  icon?: string
-}
+export type Encoder = Pick<SceneEncoding, 'node' | 'link'>
 
-export interface LinkEncoding {
-  color: [number, number, number]
-}
-
-export interface Encoder {
-  node(node: SceneNode): NodeEncoding
-  link(link: SceneLink): LinkEncoding
+export interface ForceChanges {
+  nodes: Slot[]
+  links: Slot[]
 }
 
 export interface StoredNode extends SceneNode {
@@ -60,11 +53,14 @@ export const stateCode = (state: NodeState): number => stateCodes.indexOf(state)
 
 export const stateFromCode = (code: number): NodeState => stateCodes[code] || 'default'
 
-const grow = <T extends Float32Array | Uint32Array | Uint8Array>(array: T, length: number): T => {
+const grow = <T extends Float32Array | Uint32Array | Uint8Array>(array: T, length: number, fill?: number): T => {
   const next = new (array.constructor as new (n: number) => T)(length)
+  if (fill !== undefined) { next.fill(fill) }
   next.set(array)
   return next
 }
+
+const same = (a: number, b: number): boolean => a === b || (Number.isNaN(a) && Number.isNaN(b))
 
 /**
  * SceneStore
@@ -92,6 +88,11 @@ export default class SceneStore {
 
   nodeFlags           : Uint8Array
 
+  // NaN where the encoding leaves the layout's default.
+  nodeCharge          : Float32Array
+
+  linkDistance        : Float32Array
+
   linkSource          : Uint32Array
 
   linkTarget          : Uint32Array
@@ -118,6 +119,8 @@ export default class SceneStore {
 
   private _freeLinks  : Slot[]                          = []
 
+  private _lastSeq    : Map<string, number>             = new Map()
+
   constructor(encoder: Encoder, initialCapacity: number = 64) {
 
     this._encoder     = encoder
@@ -128,6 +131,8 @@ export default class SceneStore {
     this.nodeColor    = new Float32Array(initialCapacity * 3)
     this.nodeState    = new Uint8Array(initialCapacity)
     this.nodeFlags    = new Uint8Array(initialCapacity)
+    this.nodeCharge   = new Float32Array(initialCapacity).fill(NaN)
+    this.linkDistance = new Float32Array(initialCapacity).fill(NaN)
     this.linkSource   = new Uint32Array(initialCapacity)
     this.linkTarget   = new Uint32Array(initialCapacity)
     this.linkColor    = new Float32Array(initialCapacity * 3)
@@ -153,6 +158,7 @@ export default class SceneStore {
       this.nodeColor  = grow(this.nodeColor, this.nodeCapacity * 3)
       this.nodeState  = grow(this.nodeState, this.nodeCapacity)
       this.nodeFlags  = grow(this.nodeFlags, this.nodeCapacity)
+      this.nodeCharge = grow(this.nodeCharge, this.nodeCapacity, NaN)
     }
 
     return this.nodeHighWater++
@@ -169,6 +175,7 @@ export default class SceneStore {
       this.linkTarget = grow(this.linkTarget, this.linkCapacity)
       this.linkColor  = grow(this.linkColor, this.linkCapacity * 3)
       this.linkLive   = grow(this.linkLive, this.linkCapacity)
+      this.linkDistance = grow(this.linkDistance, this.linkCapacity, NaN)
     }
 
     return this.linkHighWater++
@@ -182,6 +189,23 @@ export default class SceneStore {
     this.nodeSize[slot] = encoding.size
     this.nodeColor.set(encoding.color, slot * 3)
     this.nodeFlags[slot] = NODE_LIVE | (encoding.icon ? NODE_ICON : 0)
+    this.nodeCharge[slot] = encoding.charge ?? NaN
+  }
+
+  private _encodeLink(record: StoredLink): void {
+    const encoding = this._encoder.link(record)
+    this.linkColor.set(encoding.color, record.slot * 3)
+    this.linkDistance[record.slot] = encoding.distance ?? NaN
+  }
+
+  private _stale(position: FeedPosition): boolean {
+    if (position.feed === undefined || position.seq === undefined) { return false }
+    const last = this._lastSeq.get(position.feed)
+    return last !== undefined && position.seq <= last
+  }
+
+  private _advance(position: FeedPosition): void {
+    if (position.feed !== undefined && position.seq !== undefined) { this._lastSeq.set(position.feed, position.seq) }
   }
 
   private _upsertNode(node: SceneNode, applied: Applied): void {
@@ -233,7 +257,7 @@ export default class SceneStore {
       record.label = link.label
       record.kind = link.kind
       record.val = link.val
-      this.linkColor.set(this._encoder.link(record).color, existing * 3)
+      this._encodeLink(record)
       if (!applied.changes.addedLinks.includes(key)) {
         applied.changes.updatedLinks.push(key)
         applied.slots.updatedLinks.push(existing)
@@ -251,7 +275,7 @@ export default class SceneStore {
     this.linkSource[slot] = sourceSlot
     this.linkTarget[slot] = targetSlot
     this.linkLive[slot] = 1
-    this.linkColor.set(this._encoder.link(record).color, slot * 3)
+    this._encodeLink(record)
 
     this._adjust(sourceSlot, targetSlot, 1)
     this._linksOf(sourceSlot).add(slot)
@@ -315,7 +339,11 @@ export default class SceneStore {
    * ########################################################## PUBLIC
    */
 
-  applySnapshot(snapshot: SceneSnapshot): Applied {
+  // Undefined when the snapshot is stale for its feed.
+  applySnapshot(snapshot: SceneSnapshot): Applied | undefined {
+
+    if (this._stale(snapshot)) { return undefined }
+    this._advance(snapshot)
 
     const applied = this._applied(),
           ids = new Set<Id>(snapshot.nodes.map((node: SceneNode) => node.id)),
@@ -342,8 +370,14 @@ export default class SceneStore {
   // Validates the whole delta before changing anything, so a rejected delta leaves the store untouched.
   applyDelta(delta: SceneDelta): DeltaResult & { slots?: SlotChanges } {
 
+    if (this._stale(delta)) {
+      return { ok: false, reason: `stale delta: seq ${delta.seq} is not after ${this._lastSeq.get(delta.feed as string)} on feed ${delta.feed}` }
+    }
+
     const reason = validateDelta(delta, (id: Id): boolean => this._nodeIndex.has(id))
     if (reason) { return { ok: false, reason } }
+
+    this._advance(delta)
 
     const applied = this._applied()
 
@@ -358,7 +392,40 @@ export default class SceneStore {
   }
 
   clear(): Applied {
-    return this.applySnapshot({ nodes: [], links: [] })
+    this._lastSeq.clear()
+    return this.applySnapshot({ nodes: [], links: [] }) as Applied
+  }
+
+  // Re-encodes every node and link; returns the slots whose layout forces changed.
+  setEncoder(encoder: Encoder): ForceChanges {
+
+    this._encoder = encoder
+
+    const changed: ForceChanges = { nodes: [], links: [] }
+
+    this._nodeIndex.forEach((slot: Slot): void => {
+      const before = this.nodeCharge[slot]
+      this._encodeNode(this._nodeAt[slot] as StoredNode)
+      if (!same(before, this.nodeCharge[slot])) { changed.nodes.push(slot) }
+    })
+
+    this._linkIndex.forEach((slot: Slot): void => {
+      const before = this.linkDistance[slot]
+      this._encodeLink(this._linkAt[slot] as StoredLink)
+      if (!same(before, this.linkDistance[slot])) { changed.links.push(slot) }
+    })
+
+    return changed
+  }
+
+  charge(slot: Slot): number | undefined {
+    const value = this.nodeCharge[slot]
+    return Number.isNaN(value) ? undefined : value
+  }
+
+  distance(slot: Slot): number | undefined {
+    const value = this.linkDistance[slot]
+    return Number.isNaN(value) ? undefined : value
   }
 
   slotOf(id: Id): Slot | undefined { return this._nodeIndex.get(id) }

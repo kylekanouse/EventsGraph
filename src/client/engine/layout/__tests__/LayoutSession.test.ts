@@ -99,3 +99,73 @@ describe('placeNodes', () => {
     expect(Math.hypot(...out[2])).toBeGreaterThan(1)
   })
 })
+
+describe('LayoutSession forces and local nudges', () => {
+
+  const chain = (session: LayoutSession, count: number) => {
+    const nodes = Array.from({ length: count }, (_, i) => ({ slot: i, x: i * 30, y: (i % 3) * 5, z: 0 }))
+    session.apply({ addNodes: nodes, addLinks: nodes.slice(1).map((n, i) => ({ slot: i, source: i, target: n.slot })), alpha: 1 })
+    run(session)
+  }
+
+  const gap = (session: LayoutSession, a: number, b: number): number => {
+    const p = session.position(a)!, q = session.position(b)!
+    return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
+  }
+
+  it('uses a per-link distance', () => {
+    const session = new LayoutSession(DEFAULT_LAYOUT_PARAMS)
+    session.apply({
+      addNodes: [{ slot: 0, x: 0, y: 0, z: 0 }, { slot: 1, x: 5, y: 0, z: 0 }, { slot: 2, x: 0, y: 5, z: 0 }],
+      addLinks: [{ slot: 0, source: 0, target: 1, distance: 120 }, { slot: 1, source: 0, target: 2 }],
+      alpha: 1,
+    })
+    run(session)
+
+    expect(gap(session, 0, 1)).toBeGreaterThan(gap(session, 0, 2) * 2)
+  })
+
+  it('applies a changed charge to a node already in the layout', () => {
+    const plain = new LayoutSession(DEFAULT_LAYOUT_PARAMS)
+    const strong = new LayoutSession(DEFAULT_LAYOUT_PARAMS)
+    chain(plain, 4)
+    chain(strong, 4)
+
+    strong.apply({ updateNodes: [{ slot: 1, charge: -600 }], alpha: 1 })
+    plain.nudge(1)
+    run(plain)
+    run(strong)
+
+    expect(gap(strong, 0, 1)).toBeGreaterThan(gap(plain, 0, 1))
+  })
+
+  it('moves only the nodes near a change on a local nudge, and frees them all after', () => {
+    const session = new LayoutSession({ ...DEFAULT_LAYOUT_PARAMS, localHops: 2 })
+    chain(session, 12)
+
+    const far = session.position(0)!.slice()
+    const leaf = session.position(11)!
+    session.apply({ addNodes: [{ slot: 12, x: leaf[0] + 3, y: leaf[1], z: leaf[2] }], addLinks: [{ slot: 11, source: 11, target: 12 }], alpha: 0.3, scope: 'local' })
+
+    const near = session.position(11)!.slice()
+    run(session)
+
+    expect(session.position(0)).toEqual(far)
+    expect(session.position(11)).not.toEqual(near)
+
+    session.nudge(1)
+    run(session)
+    expect(session.position(0)).not.toEqual(far)
+  })
+
+  it('keeps a user pin through a local nudge and after it', () => {
+    const session = new LayoutSession(DEFAULT_LAYOUT_PARAMS)
+    chain(session, 6)
+    session.pin(5, 1, 2, 3)
+
+    session.apply({ addNodes: [{ slot: 6, x: 0, y: 0, z: 0 }], addLinks: [{ slot: 5, source: 5, target: 6 }], alpha: 0.3, scope: 'local' })
+    run(session)
+
+    expect(session.position(5)).toEqual([1, 2, 3])
+  })
+})
