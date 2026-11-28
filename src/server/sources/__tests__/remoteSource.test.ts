@@ -93,7 +93,6 @@ describe('remote source protocol: the example source', () => {
       expect(await oracle.refresh()).toBe(true)
       expect(oracle.getManifest().oracle).toMatchObject({ id: 'mesh', label: 'Mesh' })
       expect(oracle.getContextIDs()).toEqual(['topology', 'inventory'])
-      expect(oracle.getManifest().contexts.every((c) => c.contractVersion === '2')).toBe(true)
     })
 
     it('streams valid messages and lets only allowed attrs through', async () => {

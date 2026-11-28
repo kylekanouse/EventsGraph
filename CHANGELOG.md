@@ -24,6 +24,20 @@ conventions.
 
 ### Removed (BREAKING)
 
+- **Contract v1.** `getGraphData` and `getGraphDataStream` are gone,
+  with the `graphData` and `graphStream` events, v1 responses
+  (`graphData` / `eventData` / `meta`) and the client's v1 → v2
+  conversion. Every request opens a feed with `getGraphFeed` and is
+  answered with contract messages; a context that does not stream sends
+  one snapshot and completes. The client no longer adds links between
+  nodes that a source did not link.
+- **`contractVersion` on requests and on manifest contexts.** A remote
+  source whose manifest names a version per context is now rejected.
+- **`Link.id`.** A link is identified by its source and target only.
+- **The BasicNetwork operations context**; BasicNetwork live replaces
+  it.
+- **The hand-written DummyData and BasicNetwork request forms.** Every
+  context's form is generated from its manifest.
 - **The Twitter oracle**, its five contexts, its request forms, icons,
   constants, build-time globals and environment variables, and the
   `twitter-v2` dependency. Requests for the `twitter` collection now
@@ -58,6 +72,13 @@ conventions.
 
 ### Changed
 
+- **DummyData is a feed**: one snapshot of the chosen `variant`
+  (`basic`, `request`, `singleNode`), then complete. Its mock graphs are
+  stored in contract shape.
+- Contract types lose their suffix (`NodeV2` → `Node`, `LinkV2` →
+  `Link`, `ActivityV2` → `Activity`, `DeltaV2` → `Delta`); the wire
+  keeps `contractVersion: '2'`.
+- The benchmark drives the scene with contract messages.
 - `src/server/.env.example` lists only the variables the server and the
   client build read.
 
@@ -74,16 +95,3 @@ conventions.
   shared `logger.ts` and `domain/schemas.ts` — were never committed
   and `master`'s server typecheck failed. The rule is now
   `/server/`, anchored to the repo root.
-
-### Unchanged
-
-- **The Oracle / Collection / Context extension point is
-  untouched.** BasicNetwork and DummyData are unaffected,
-  and the generic connector spec at
-  `docs/instructions/ai/EVENTSGRAPH_API_CONNECTOR_SPEC.md` remains
-  authoritative for building a new oracle.
-- No npm dependency was orphaned by the removal.
-- No client file changed.
-- `IGraphNode.color` is retained. It predates the removed connector
-  and remains a valid capability for a future oracle: the renderer
-  honors an explicit node `color` over `nodeAutoColorBy`.

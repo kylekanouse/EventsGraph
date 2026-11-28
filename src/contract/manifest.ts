@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { EncodingProfileSchema } from './encoding'
 import { EMPTY_PARAMS_SCHEMA, ParamsSchemaSchema } from './params'
-import { CONTRACT_VERSION } from './v2'
+import { CONTRACT_VERSION } from './schemas'
 
 const Id = z.string().min(1).max(100)
 
@@ -9,8 +9,6 @@ export const ManifestContextSchema = z.object({
   id: Id,
   label: z.string().max(200),
   streamable: z.boolean(),
-  // Tells the client how to request the context. A remote manifest speaks v2, so that is the default.
-  contractVersion: z.enum(['1', '2']).default('2'),
   params: ParamsSchemaSchema.default(EMPTY_PARAMS_SCHEMA),
   encoding: EncodingProfileSchema.optional(),
   fields: z.object({

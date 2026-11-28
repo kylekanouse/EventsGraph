@@ -1,4 +1,4 @@
-import { ActivityV2, DeltaV2, LinkV2, NodeV2, linkKey, validateDelta, validateSnapshot } from '../../contract'
+import { Activity, Delta, Link, Node, linkKey, validateDelta, validateSnapshot } from '../../contract'
 
 export interface GraphLimits {
   maxNodes: number
@@ -22,9 +22,9 @@ const reject = (reason: string): GraphCheck => ({ ok: false, reason })
 
 export default class GraphState {
 
-  private _nodes          : Map<string, NodeV2>        = new Map()
+  private _nodes          : Map<string, Node>        = new Map()
 
-  private _links          : Map<string, LinkV2>        = new Map()
+  private _links          : Map<string, Link>        = new Map()
 
   private _linksOf        : Map<string, Set<string>>   = new Map()
 
@@ -42,7 +42,7 @@ export default class GraphState {
 
   hasLink(source: string, target: string): boolean { return this._links.has(linkKey(source, target)) }
 
-  toGraph(): { nodes: NodeV2[], links: LinkV2[] } {
+  toGraph(): { nodes: Node[], links: Link[] } {
     return { nodes: [...this._nodes.values()], links: [...this._links.values()] }
   }
 
@@ -58,7 +58,7 @@ export default class GraphState {
     return keys
   }
 
-  private _upsertLink(link: LinkV2): void {
+  private _upsertLink(link: Link): void {
     const key = linkKey(link.source, link.target)
     this._links.set(key, link)
     this._adjacent(link.source).add(key)
@@ -80,7 +80,7 @@ export default class GraphState {
     this._nodes.delete(id)
   }
 
-  applySnapshot(graph: { nodes: NodeV2[], links: LinkV2[] }): GraphCheck {
+  applySnapshot(graph: { nodes: Node[], links: Link[] }): GraphCheck {
 
     const reason = validateSnapshot(graph) || this._overLimits(graph.nodes.length, graph.links.length)
     if (reason) { return reject(reason) }
@@ -94,7 +94,7 @@ export default class GraphState {
   }
 
   // Removals apply first (links, then nodes with their links), then node and link upserts, the order the scene uses.
-  applyDelta(delta: DeltaV2): GraphCheck {
+  applyDelta(delta: Delta): GraphCheck {
 
     const invalid = validateDelta(delta, (id) => this._nodes.has(id))
     if (invalid) { return reject(invalid) }
@@ -126,7 +126,7 @@ export default class GraphState {
     return ok
   }
 
-  checkActivity(activity: ActivityV2): GraphCheck {
+  checkActivity(activity: Activity): GraphCheck {
     if (activity.node !== undefined) {
       return this._nodes.has(activity.node) ? ok : reject(`unknown node ${activity.node}`)
     }

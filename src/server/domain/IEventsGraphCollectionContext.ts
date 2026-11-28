@@ -1,31 +1,9 @@
-import IEventsGraphCollectionContextRequest from "./IEventsGraphCollectionContextRequest";
-import IEventsGraphCollectionContextResponse from "./IEventsGraphCollectionContextResponse";
-import IEventsGraphDataService from "./IEventsGraphDataService";
-import { ManifestContext } from "../../contract";
+import { ContextRequest, ManifestContext } from "../../contract"
+import { CloseFeed, FeedSend } from "./IFeedContext"
 
-/**
- * IEventsGraphRepoContext
- *
- * @description interface for handling EventsGraph collection context
- * @interface
- */
-
-export default interface IEventsGraphCollectionContext extends IEventsGraphDataService{
-
-  /**
-   * getID
-   *
-   * @returns string
-   */
-
+export default interface IEventsGraphCollectionContext {
   getID(): string
-
-  /**
-   * isStreamable
-   *
-   * @type boolean
-   */
-
   isStreamable(): boolean
   describe(): ManifestContext
+  openFeed(request: ContextRequest, send: FeedSend): CloseFeed
 }

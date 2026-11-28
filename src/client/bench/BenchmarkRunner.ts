@@ -1,11 +1,9 @@
-import { EventDataV1 as IEventData, GraphDataV1 as IGraphData } from '../../contract'
+import { CONTRACT_VERSION, Message } from '../../contract'
 import { BenchParams, createActivityPicker, createDelta, createFixture } from './fixtures'
 import { FrameSummary, summarizeFrames } from './stats'
 
 export interface BenchTarget {
-  loadGraphData(data: IGraphData): unknown
-  updateGraphData(data: IGraphData): unknown
-  sendEventFromData(data: IEventData): unknown
+  applyMessage(message: Message): unknown
   onLayoutStopped(cb: () => void): unknown
   drawCalls(): number | undefined
   layoutMsPerTick?(): number | undefined
@@ -121,6 +119,9 @@ export const runBenchmark = async (
 
   const graph = createFixture(params.kind, params.nodes, params.seed)
 
+  let seq = 0
+  const envelope = () => ({ contractVersion: CONTRACT_VERSION, feed: 'bench', seq: ++seq })
+
   const result: BenchResult = {
     params,
     userAgent: navigator.userAgent,
@@ -147,7 +148,7 @@ export const runBenchmark = async (
   onStatus(`layout: ${graph.nodes.length} nodes, ${graph.links.length} links`)
   const layoutStart = performance.now()
   const layoutWait = waitForLayoutStop()
-  target.loadGraphData(graph)
+  target.applyMessage({ ...envelope(), type: 'snapshot', graph })
   if (!(await layoutWait)) { result.timedOut.push('layout') }
   result.layoutStopMs = Math.round(performance.now() - layoutStart)
   endPhase('layout')
@@ -165,7 +166,7 @@ export const runBenchmark = async (
       owed += perTick
       for (; owed >= 1; owed--) {
         const activity = pick()
-        if (activity) { target.sendEventFromData(activity) }
+        if (activity) { target.applyMessage({ ...envelope(), type: 'activity', activity }) }
       }
     }, ACTIVITY_INTERVAL_MS)
     await wait(params.seconds * 1000)
@@ -177,7 +178,8 @@ export const runBenchmark = async (
     onStatus(`delta: +${params.delta} nodes`)
     const deltaStart = performance.now()
     const deltaWait = waitForLayoutStop()
-    target.updateGraphData(createDelta(graph, params.delta, params.seed))
+    const added = createDelta(graph, params.delta, params.seed)
+    target.applyMessage({ ...envelope(), type: 'delta', delta: { upsertNodes: added.nodes, upsertLinks: added.links } })
     if (!(await deltaWait)) { result.timedOut.push('delta') }
     result.deltaLayoutStopMs = Math.round(performance.now() - deltaStart)
     endPhase('delta')

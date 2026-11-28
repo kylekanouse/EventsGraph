@@ -1,51 +1,13 @@
 import IEventsGraphCollectionContext from "./IEventsGraphCollectionContext"
-import IEventsGraphDataService from "./IEventsGraphDataService"
-import { Manifest } from "../../contract"
-import IEventsGraphCollectionContextRequest from "./IEventsGraphCollectionContextRequest"
+import { ContextRequest, Manifest } from "../../contract"
 import { CloseFeed, FeedSend } from "./IFeedContext"
 
-/**
- * IEventsGraphCollection
- *
- * @interface
- */
-
-export default interface IEventsGraphCollection extends IEventsGraphDataService {
-
-  /**
-   * getID
-   *
-   * @returns {string}
-   */
-
-  getID(): string;
-
-  /**
-   * getContextIDs
-   *
-   * @returns {string[]}
-   */
-
-  getContextIDs(): string[];
-
-  /**
-   * getContexts
-   *
-   * @returns {IEventsGraphCollectionContext[]}
-   */
-
-  getContexts(): IEventsGraphCollectionContext[];
-
-  /**
-   * findContextByID
-   *
-   * @param id {string}
-   * @returns {IEventsGraphCollectionContext | undefined}
-   */
-
-  findContextByID(id: string): IEventsGraphCollectionContext | undefined;
-  getManifest(): Manifest;
-  // Absent when the collection has no contract v2 contexts.
-  openFeed?(request: IEventsGraphCollectionContextRequest, send: FeedSend): CloseFeed | Promise<CloseFeed>;
-  isAvailable?(): boolean;
+export default interface IEventsGraphCollection {
+  getID(): string
+  getContextIDs(): string[]
+  getContexts(): IEventsGraphCollectionContext[]
+  findContextByID(id: string): IEventsGraphCollectionContext | undefined
+  getManifest(): Manifest
+  openFeed(request: ContextRequest, send: FeedSend): CloseFeed | Promise<CloseFeed>
+  isAvailable?(): boolean
 }

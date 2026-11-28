@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { runBenchmark, BenchTarget, FrameSampler } from '../BenchmarkRunner'
 import { BenchParams } from '../fixtures'
-import { EventDataV1 as IEventData, GraphDataV1 as IGraphData } from '../../../contract'
+import { Activity, Message } from '../../../contract'
 
 const params = (overrides: Partial<BenchParams> = {}): BenchParams => ({
   kind: 'scalefree', nodes: 200, seed: 1, rate: 50, seconds: 1, delta: 10, ...overrides,
@@ -16,19 +16,23 @@ const createSampler = (): FrameSampler => ({
 
 const createTarget = (stopsLayout: boolean = true) => {
   let stopped: (() => void) | undefined
-  const loaded: IGraphData[] = []
-  const updates: IGraphData[] = []
-  const events: IEventData[] = []
+  const loaded: Array<{ nodes: unknown[] }> = []
+  const updates: Array<{ nodes: unknown[] }> = []
+  const events: Activity[] = []
+  const seqs: number[] = []
 
   const target: BenchTarget = {
-    loadGraphData: (data) => { loaded.push(data); if (stopsLayout) { setTimeout(() => stopped?.(), 500) } },
-    updateGraphData: (data) => { updates.push(data); if (stopsLayout) { setTimeout(() => stopped?.(), 300) } },
-    sendEventFromData: (data) => { events.push(data) },
+    applyMessage: (message: Message) => {
+      seqs.push(message.seq)
+      if (message.type === 'snapshot') { loaded.push(message.graph); if (stopsLayout) { setTimeout(() => stopped?.(), 500) } }
+      if (message.type === 'delta') { updates.push({ nodes: message.delta.upsertNodes ?? [] }); if (stopsLayout) { setTimeout(() => stopped?.(), 300) } }
+      if (message.type === 'activity') { events.push(message.activity) }
+    },
     onLayoutStopped: (cb) => { stopped = cb },
     drawCalls: () => 42,
   }
 
-  return { target, loaded, updates, events }
+  return { target, loaded, updates, events, seqs }
 }
 
 describe('runBenchmark', () => {
@@ -37,7 +41,7 @@ describe('runBenchmark', () => {
   afterEach(() => { vi.useRealTimers() })
 
   it('runs every phase and reports frames, draw calls and counts', async () => {
-    const { target, loaded, updates, events } = createTarget()
+    const { target, loaded, updates, events, seqs } = createTarget()
     const sampler = createSampler()
 
     const run = runBenchmark(target, params(), sampler)
@@ -51,6 +55,7 @@ describe('runBenchmark', () => {
     expect(updates[0].nodes).toHaveLength(10)
     expect(events.length).toBeGreaterThanOrEqual(40)
     expect(events.length).toBeLessThanOrEqual(50)
+    expect(seqs).toEqual(seqs.map((_seq, i) => i + 1))
     expect(Object.keys(result.phases)).toEqual(['layout', 'settled', 'activity', 'delta'])
     expect(result.phases.layout?.frames).toBe(3)
     expect(result.phases.layout?.drawCalls).toBe(42)

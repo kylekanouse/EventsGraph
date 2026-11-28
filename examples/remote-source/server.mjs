@@ -23,7 +23,6 @@ const manifest = {
       id: 'topology',
       label: 'Service topology (live)',
       streamable: true,
-      contractVersion: '2',
       params: {
         type: 'object',
         properties: {
@@ -54,7 +53,6 @@ const manifest = {
       id: 'inventory',
       label: 'Host inventory (one-shot)',
       streamable: false,
-      contractVersion: '2',
       params: {
         type: 'object',
         properties: { region: { type: 'string', title: 'Region', enum: ['north', 'south'], default: 'north' } },

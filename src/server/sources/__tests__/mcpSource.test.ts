@@ -125,7 +125,7 @@ describe('McpOracle over stdio, against the example MCP server', () => {
     expect(manifest.contexts[1].params.required).toEqual(['region'])
   })
 
-  it('turns a tool that answers in contract v2 into a snapshot and completion, with no mapping', async () => {
+  it('turns a tool that answers in the contract into a snapshot and completion, with no mapping', async () => {
     const messages: Message[] = []
     await oracle.openFeed({ collection: 'example-mcp', context: 'topology', isStream: false, params: { services: 4 } }, (m) => messages.push(m))
     expect(messages.map((m) => m.type)).toEqual(['snapshot', 'complete'])

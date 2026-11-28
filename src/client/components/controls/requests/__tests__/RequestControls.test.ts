@@ -3,7 +3,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import React, { act } from 'react'
 import { createRoot, Root } from 'react-dom/client'
 import { ContextRequest, Manifest } from '../../../../../contract'
-import { constants } from '../../../../../server/constants'
 
 const { manifests } = vi.hoisted(() => ({ manifests: { calls: 0, responses: [] as Manifest[][] } }))
 
@@ -23,7 +22,7 @@ const live = (id: string, label: string): Manifest => ({
   contractVersion: '2',
   oracle: { id, label },
   contexts: [{
-    id: 'topology', label: 'Topology', streamable: true, contractVersion: '2',
+    id: 'topology', label: 'Topology', streamable: true,
     params: { type: 'object', properties: { services: { type: 'integer', minimum: 3, maximum: 40, default: 8 } } },
   }],
 })
@@ -58,24 +57,29 @@ describe('RequestControls showing a request made outside the menu', () => {
     await render()
     expect(shown()).toContain('Select Context')
 
-    await render({ collection: 'mesh', context: 'topology', isStream: true, params: { services: 12 }, contractVersion: '2' })
+    await render({ collection: 'mesh', context: 'topology', isStream: true, params: { services: 12 } })
     expect(shown()).toBe('Mesh: Topology')
     expect(fieldValue()).toBe('12')
 
-    await render({ collection: 'mesh', context: 'topology', isStream: true, params: { services: 20 }, contractVersion: '2' })
+    await render({ collection: 'mesh', context: 'topology', isStream: true, params: { services: 20 } })
     expect(fieldValue()).toBe('20')
   })
 
-  it('selects a context with a hand-written form', async () => {
+  it('selects a context whose form is an enum', async () => {
+    manifests.responses = [[live('mesh', 'Mesh'), {
+      contractVersion: '2',
+      oracle: { id: 'dummydata', label: 'Dummy data' },
+      contexts: [{ id: 'dummydata-basic', label: 'Fixed graph', streamable: false, params: { type: 'object', properties: { variant: { type: 'string', enum: ['basic', 'singleNode'], default: 'basic' } } } }],
+    }]]
     await render()
-    await render({ collection: constants.DUMMY_DATA_COLLECTION_ID, context: constants.DUMMY_DATA_BASIC_CONTEXT_ID, isStream: false, params: {} })
-    expect(shown()).toBe('Dummy Data Basic')
+    await render({ collection: 'dummydata', context: 'dummydata-basic', isStream: false, params: { variant: 'singleNode' } })
+    expect(shown()).toBe('Dummy data: Fixed graph')
   })
 
   it('reads the manifests again for a context it does not list yet', async () => {
     manifests.responses = [[], [live('late', 'Late source')]]
     await render()
-    await render({ collection: 'late', context: 'topology', isStream: true, params: {}, contractVersion: '2' })
+    await render({ collection: 'late', context: 'topology', isStream: true, params: {} })
     expect(manifests.calls).toBe(2)
     expect(shown()).toBe('Late source: Topology')
     expect(fieldValue()).toBe('8')
@@ -83,7 +87,7 @@ describe('RequestControls showing a request made outside the menu', () => {
 
   it('shows no context rather than a wrong one when the request\'s context is not offered', async () => {
     await render()
-    await render({ collection: 'mesh', context: 'topology', isStream: true, params: {}, contractVersion: '2' })
+    await render({ collection: 'mesh', context: 'topology', isStream: true, params: {} })
     await render({ collection: 'retired', context: 'gone', isStream: false, params: {} })
     expect(shown()).toContain('Select Context')
     expect(fieldValue()).toBeUndefined()

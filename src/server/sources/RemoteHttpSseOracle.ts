@@ -1,9 +1,6 @@
-import { CONTRACT_VERSION, Manifest, ManifestContext, ManifestSchema, Message, checkParams, createV2Schemas } from '../../contract'
+import { CONTRACT_VERSION, ContextRequest, Manifest, ManifestContext, ManifestSchema, Message, checkParams, createSchemas } from '../../contract'
 import IEventsGraphCollection from '../domain/IEventsGraphCollection'
 import IEventsGraphCollectionContext from '../domain/IEventsGraphCollectionContext'
-import IEventsGraphCollectionContextRequest from '../domain/IEventsGraphCollectionContextRequest'
-import IEventsGraphCollectionContextResponse from '../domain/IEventsGraphCollectionContextResponse'
-import IUpdateGraphDataCallback from '../domain/IUpdateGraphDataCallback'
 import { CloseFeed, FeedSend } from '../domain/IFeedContext'
 import { logger } from '../lib/logger'
 import { RemoteSourceConfig } from './config'
@@ -15,7 +12,7 @@ const MAX_INVALID_MESSAGES: number = 20
 
 const MAX_RECONNECT_DELAY_MS: number = 10000
 
-const { Message: MessageSchema } = createV2Schemas()
+const { Message: MessageSchema } = createSchemas()
 
 export interface RemoteDeps {
   fetch: typeof fetch
@@ -254,7 +251,6 @@ export default class RemoteHttpSseOracle implements IEventsGraphCollection {
       this._manifest = {
         ...checked.data,
         oracle: { ...checked.data.oracle, id: this.config.id, label: this.config.label || checked.data.oracle.label },
-        contexts: checked.data.contexts.map((context) => ({ ...context, contractVersion: '2' as const })),
       }
       this._lastError = undefined
       return true
@@ -276,16 +272,8 @@ export default class RemoteHttpSseOracle implements IEventsGraphCollection {
 
   findContextByID(): IEventsGraphCollectionContext | undefined { return undefined }
 
-  async getData(_request: IEventsGraphCollectionContextRequest): Promise<IEventsGraphCollectionContextResponse> {
-    throw new Error(`${this.config.id} speaks contract v2; open it as a feed`)
-  }
-
-  getDataStream(_request: IEventsGraphCollectionContextRequest, cb: IUpdateGraphDataCallback): void {
-    cb(new Error(`${this.config.id} speaks contract v2; open it as a feed`))
-  }
-
   // Parameters are checked against the context's schema here, so a browser cannot send a source anything else.
-  async openFeed(request: IEventsGraphCollectionContextRequest, send: FeedSend): Promise<CloseFeed> {
+  async openFeed(request: ContextRequest, send: FeedSend): Promise<CloseFeed> {
 
     if (!this._manifest) { await this.refresh() }
 

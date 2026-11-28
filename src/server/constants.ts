@@ -40,7 +40,6 @@ export abstract class constants {
 
    static readonly BASICNETWORK_COLLECTION_ID: string = 'basicnetwork'
 
-   static readonly BASICNETWORK_OPERATIONS_CONTEXT_ID: string = 'basicnetwork-operations'
 
    static readonly BASICNETWORK_LIVE_CONTEXT_ID: string = 'basicnetwork-live'
 

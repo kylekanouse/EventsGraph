@@ -126,9 +126,9 @@ describe('rooms and presence over Socket.IO', () => {
   it('carries presence, never data: a feed one participant opens reaches no one else', async () => {
     const a = await client(), b = await client()
     await join(a, 'demo'); await join(b, 'demo')
-    a.emit('getGraphFeed', JSON.stringify({ collection: 'basicnetwork', context: 'basicnetwork-live', isStream: true, params: {}, contractVersion: '2' }))
+    a.emit('getGraphFeed', JSON.stringify({ collection: 'basicnetwork', context: 'basicnetwork-live', isStream: true, params: {} }))
     await wait(1500)
     expect(received(a, 'graphMessage').length).toBeGreaterThan(0)
-    expect(b.events.filter(([e]) => ['graphMessage', 'graphStream', 'graphData', 'feedOpened'].includes(e))).toEqual([])
+    expect(b.events.filter(([e]) => ['graphMessage', 'feedOpened'].includes(e))).toEqual([])
   })
 })

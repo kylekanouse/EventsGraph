@@ -101,10 +101,9 @@ export default class SceneControl {
     const requestId = uuidv4()
     const request = {
       collection: input.collection, context: input.context, params: input.params || {},
-      isStream: context.streamable, contractVersion: context.contractVersion, requestId,
+      isStream: context.streamable, requestId,
     }
     const base = { session: session.id, collection: input.collection, context: input.context }
-    const oneShotV1 = context.contractVersion === '1' && !context.streamable
 
     let stopObserving = (): void => {}
     const outcome = new Promise<OpenFeedResult>((resolve) => {
@@ -112,15 +111,11 @@ export default class SceneControl {
       const timer = setTimeout(() => resolve({ ...base, feed, status: 'waiting' }), this._timeoutMs)
       const done = (result: OpenFeedResult): void => { clearTimeout(timer); resolve(result) }
       stopObserving = session.observe((event, payload) => {
-        if (oneShotV1) {
-          if (event === 'graphData') { done({ ...base, status: 'completed' }) }
-          return
-        }
         if (event === 'feedOpened' && payload?.requestId === requestId) { feed = payload.feed; return }
         if (event === 'error' && feed === undefined) { done({ ...base, status: 'failed', reason: payload?.message }); return }
         if (feed === undefined || payload?.feed !== feed) { return }
         if (event === 'feedFailed') { done({ ...base, feed, status: 'failed', reason: payload.reason }) }
-        if (event === 'graphStream' || event === 'graphMessage') {
+        if (event === 'graphMessage') {
           done({ ...base, feed, status: payload?.type === 'complete' ? 'completed' : 'receiving' })
         }
       })

@@ -22,7 +22,7 @@ describe('EventsGraphDataRepo', () => {
   describe('getCollectionContextIDs', () => {
     it('returns the context IDs of a known collection', () => {
       expect(EventsGraphDataRepo.getCollectionContextIDs('dummydata')).toEqual(['dummydata-basic'])
-      expect(EventsGraphDataRepo.getCollectionContextIDs('basicnetwork')).toContain('basicnetwork-operations')
+      expect(EventsGraphDataRepo.getCollectionContextIDs('basicnetwork')).toEqual(['basicnetwork-live'])
     })
 
     it('returns undefined for an unknown collection', () => {
@@ -57,70 +57,15 @@ describe('EventsGraphDataRepo', () => {
     })
   })
 
-  // ── getData ───────────────────────────────────────────────────
+  // ── openFeed ──────────────────────────────────────────────
 
-  describe('getData', () => {
-    it('rejects when collection is not found', async () => {
-      const request = {
-        collection: 'unknown-collection',
-        context: 'some-context',
-        isStream: false,
-        params: {},
-      }
-      await expect(EventsGraphDataRepo.getData(request)).rejects.toBeDefined()
+  describe('openFeed', () => {
+    it('throws when the collection is not found', () => {
+      expect(() => EventsGraphDataRepo.openFeed({ collection: 'nonexistent', context: 'ctx', isStream: true, params: {} }, () => {})).toThrow('Unable to find collection')
     })
 
-    it('delegates to correct collection (dummydata)', async () => {
-      const request = {
-        collection: 'dummydata',
-        context: 'dummydata-basic',
-        isStream: false,
-        params: {},
-      }
-      // DummyData should resolve without throwing (it has a valid context)
-      const response = await EventsGraphDataRepo.getData(request)
-      expect(response).toBeDefined()
-      expect(response.collection).toBe('dummydata')
-      expect(response.meta).toBeDefined()
-    })
-  })
-
-  // ── getDataStream ─────────────────────────────────────────────
-
-  describe('getDataStream', () => {
-    it('calls error callback when collection is not found', () => {
-      const request = {
-        collection: 'nonexistent',
-        context: 'ctx',
-        isStream: true,
-        params: {},
-      }
-
-      let capturedError: Error | undefined
-      EventsGraphDataRepo.getDataStream(request, (err: Error | null) => {
-        if (err) capturedError = err
-      })
-
-      expect(capturedError).toBeDefined()
-      expect(capturedError!.message).toContain('Unable to find collection')
-    })
-
-    it('calls error callback when collection exists but context stream is unavailable', () => {
-      const request = {
-        collection: 'dummydata',
-        context: 'dummydata-basic',
-        isStream: true,
-        params: {},
-      }
-
-      let capturedError: Error | undefined
-      EventsGraphDataRepo.getDataStream(request, (err: Error | null) => {
-        if (err) capturedError = err
-      })
-
-      // Should produce an error — either not streamable or context stream not found
-      expect(capturedError).toBeDefined()
-      expect(capturedError).toBeInstanceOf(Error)
+    it('throws when the context is not found', () => {
+      expect(() => EventsGraphDataRepo.openFeed({ collection: 'dummydata', context: 'nonexistent', isStream: false, params: {} }, () => {})).toThrow('Unable to find context')
     })
   })
 })

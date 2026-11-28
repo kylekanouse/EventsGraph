@@ -13,9 +13,7 @@ const once = <T>(socket: ClientSocket, event: string, timeoutMs: number = 3000):
   socket.once(event, (payload: T) => { clearTimeout(timer); resolve(payload) })
 })
 
-const streamRequest = (requestId: string) => JSON.stringify({ collection: 'basicnetwork', context: 'basicnetwork-operations', isStream: true, params: {}, requestId })
-
-const feedRequest = (requestId: string) => JSON.stringify({ collection: 'basicnetwork', context: 'basicnetwork-live', isStream: true, params: {}, contractVersion: '2', requestId })
+const feedRequest = (requestId: string) => JSON.stringify({ collection: 'basicnetwork', context: 'basicnetwork-live', isStream: true, params: {}, requestId })
 
 describe('sessions over Socket.IO', () => {
 
@@ -50,12 +48,12 @@ describe('sessions over Socket.IO', () => {
 
     const a = await client(), b = await client()
     const received = { a: [] as any[], b: [] as any[] }
-    a.on('graphStream', (m: any) => received.a.push(m))
-    b.on('graphStream', (m: any) => received.b.push(m))
+    a.on('graphMessage', (m: any) => received.a.push(m))
+    b.on('graphMessage', (m: any) => received.b.push(m))
 
     const openedA = once<any>(a, 'feedOpened'), openedB = once<any>(b, 'feedOpened')
-    a.emit('getGraphDataStream', streamRequest('ra'))
-    b.emit('getGraphDataStream', streamRequest('rb'))
+    a.emit('getGraphFeed', feedRequest('ra'))
+    b.emit('getGraphFeed', feedRequest('rb'))
     const [feedA, feedB] = await Promise.all([openedA, openedB])
 
     expect(feedA.requestId).toBe('ra')
@@ -78,7 +76,7 @@ describe('sessions over Socket.IO', () => {
     expect(received.b.length).toBeGreaterThan(countB)
   }, 10000)
 
-  it('keeps v2 feeds per viewer, each with its own feed id and seq from 1', async () => {
+  it('gives each viewer its own feed id and seqs from 1', async () => {
 
     const a = await client(), b = await client()
     const firstA = once<any>(a, 'graphMessage'), firstB = once<any>(b, 'graphMessage')
@@ -95,7 +93,7 @@ describe('sessions over Socket.IO', () => {
   it('acknowledges closing every stream, and drops the session on disconnect', async () => {
 
     const a = await client()
-    a.emit('getGraphDataStream', streamRequest('rc'))
+    a.emit('getGraphFeed', feedRequest('rc'))
     await once(a, 'feedOpened')
     const id = a.id as string
     expect(sessions.get(id)?.openFeeds.length).toBe(1)
@@ -113,7 +111,7 @@ describe('sessions over Socket.IO', () => {
   it('refuses a request outside the schema', async () => {
     const a = await client()
     const error = once<any>(a, 'error')
-    a.emit('getGraphDataStream', JSON.stringify({ collection: '' }))
+    a.emit('getGraphFeed', JSON.stringify({ collection: '' }))
     expect((await error).message).toBe('Invalid request')
   })
 })

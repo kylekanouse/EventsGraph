@@ -1,4 +1,4 @@
-import { ActivityV2, LinkV2, Message, NodeV2 } from '../../contract'
+import { Activity, Link, Message, Node } from '../../contract'
 
 export interface FieldPolicy {
   node?: string[]
@@ -6,7 +6,7 @@ export interface FieldPolicy {
   activity?: string[]
 }
 
-type Attrs = NodeV2['attrs']
+type Attrs = Node['attrs']
 
 const pick = (attrs: Attrs, allowed: string[] | undefined): Attrs => {
   if (!attrs || !allowed?.length) { return undefined }
@@ -27,8 +27,8 @@ export const applyFieldPolicy = (message: Message, policy: FieldPolicy): Message
       return {
         ...message,
         graph: {
-          nodes: message.graph.nodes.map((node) => withAttrs<NodeV2>(node, policy.node)),
-          links: message.graph.links.map((link) => withAttrs<LinkV2>(link, policy.link)),
+          nodes: message.graph.nodes.map((node) => withAttrs<Node>(node, policy.node)),
+          links: message.graph.links.map((link) => withAttrs<Link>(link, policy.link)),
         },
       }
     case 'delta':
@@ -36,12 +36,12 @@ export const applyFieldPolicy = (message: Message, policy: FieldPolicy): Message
         ...message,
         delta: {
           ...message.delta,
-          upsertNodes: message.delta.upsertNodes?.map((node) => withAttrs<NodeV2>(node, policy.node)),
-          upsertLinks: message.delta.upsertLinks?.map((link) => withAttrs<LinkV2>(link, policy.link)),
+          upsertNodes: message.delta.upsertNodes?.map((node) => withAttrs<Node>(node, policy.node)),
+          upsertLinks: message.delta.upsertLinks?.map((link) => withAttrs<Link>(link, policy.link)),
         },
       }
     case 'activity':
-      return { ...message, activity: withAttrs<ActivityV2>(message.activity, policy.activity) }
+      return { ...message, activity: withAttrs<Activity>(message.activity, policy.activity) }
     default:
       return message
   }

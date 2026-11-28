@@ -18,7 +18,7 @@ export const DEFAULT_LIMITS: ContractLimits = {
 
 export const CONTRACT_VERSION = '2' as const
 
-export const createV2Schemas = (limits: ContractLimits = DEFAULT_LIMITS) => {
+export const createSchemas = (limits: ContractLimits = DEFAULT_LIMITS) => {
 
   const Id = z.string().min(1).max(limits.maxIdLength)
   const Text = z.string().max(limits.maxTextLength)
@@ -39,7 +39,6 @@ export const createV2Schemas = (limits: ContractLimits = DEFAULT_LIMITS) => {
   }).strict()
 
   const Link = z.object({
-    id: Id.optional(),
     source: Id,
     target: Id,
     label: Text.optional(),
@@ -96,7 +95,7 @@ export const createV2Schemas = (limits: ContractLimits = DEFAULT_LIMITS) => {
   return { Node, Link, LinkRef, Activity, Delta, Message }
 }
 
-const schemas = createV2Schemas()
+const schemas = createSchemas()
 
 export const NodeSchema = schemas.Node
 export const LinkSchema = schemas.Link
@@ -104,10 +103,10 @@ export const ActivitySchema = schemas.Activity
 export const DeltaSchema = schemas.Delta
 export const MessageSchema = schemas.Message
 
-export type NodeV2 = z.infer<typeof NodeSchema>
-export type LinkV2 = z.infer<typeof LinkSchema>
-export type ActivityV2 = z.infer<typeof ActivitySchema>
-export type DeltaV2 = z.infer<typeof DeltaSchema>
+export type Node = z.infer<typeof NodeSchema>
+export type Link = z.infer<typeof LinkSchema>
+export type Activity = z.infer<typeof ActivitySchema>
+export type Delta = z.infer<typeof DeltaSchema>
 export type Message = z.infer<typeof MessageSchema>
 export type SnapshotMessage = Extract<Message, { type: 'snapshot' }>
 export type DeltaMessage = Extract<Message, { type: 'delta' }>

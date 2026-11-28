@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react"
 import EventsGraphRenderer from '../lib/EventsGraph'
-import { ContextRequest as IEventsGraphCollectionContextRequest, ContextResponseV1 as IResponse, EventDataV1 as IEventData, GraphDataV1 as IGraphData, Message, ResponseMetaV1 as IResponseMeta } from '../../contract'
+import { ContextRequest as IEventsGraphCollectionContextRequest, Message } from '../../contract'
 import GraphDataService from '../lib/GraphDataService'
 import HUD from './controls/HUD'
 import { parseBenchParams } from '../bench/fixtures'
@@ -22,7 +22,6 @@ const EventsGraph = ({ socket }: any) => {
   const graphRef      = useRef<HTMLDivElement | null>(null)
   const graph         = useRef<EventsGraphRenderer | null>(null)
   const dataService   = useRef<GraphDataService | null>(null)
-  const profiled      = useRef<boolean>(false)
   const room          = useRef<RoomClient | null>(null)
   const [agentRequest, setAgentRequest] = useState<IEventsGraphCollectionContextRequest | undefined>()
   if (!room.current) { room.current = new RoomClient(socket) }
@@ -40,69 +39,15 @@ const EventsGraph = ({ socket }: any) => {
     })
   }
 
-  // A v2 context's manifest may carry an encoding profile; any other request goes back to the default look.
+  // A context's manifest may carry an encoding profile; without one the scene uses the default look.
   const applyEncodingFor = async (request: IEventsGraphCollectionContextRequest): Promise<void> => {
-
-    if (request.contractVersion !== '2') {
-      if (profiled.current) { graph.current?.setEncodingProfile(undefined) }
-      profiled.current = false
-      return
-    }
-
     try {
       const manifests = await dataService.current?.fetchManifests() || []
       const context = manifests.find((m) => m.oracle.id === request.collection)?.contexts.find((c) => c.id === request.context)
       graph.current?.setEncodingProfile(context?.encoding)
-      profiled.current = !!context?.encoding
     } catch (err) {
       console.warn('EventsGraph | could not read the oracle manifests', err)
       graph.current?.setEncodingProfile(undefined)
-      profiled.current = false
-    }
-  }
-
-  /**
-   * graphDataListener
-   *
-   * @param {IResponse} data
-   */
-
-  const graphDataListener = (data: IResponse): void => {
-
-    const graphData     : IGraphData | undefined    = data.graphData || undefined
-    const meta          : IResponseMeta             = data.meta
-
-    if (meta.progress) {
-      graph.current?.updateProgressText(meta.progress)
-    }
-
-    if (graphData) {
-      graph.current?.loadGraphData(graphData)
-    }
-  }
-
-  /**
-   * graphStreamDataListener
-   *
-   * @param {IResponse} data
-   */
-
-  const graphStreamDataListener = (data: IResponse) => {
-
-    const graphData     : IGraphData | undefined      = data.graphData || undefined
-    const eventData     : IEventData | undefined      = data.eventData || undefined
-    const meta          : IResponseMeta               = data.meta
-
-    if (meta.progress) {
-      graph.current?.updateProgressText(meta.progress)
-    }
-
-    if (graphData) {
-      graph.current?.updateGraphData(graphData)
-    }
-
-    if (eventData) {
-      graph.current?.sendEventFromData(eventData)
     }
   }
 
@@ -116,8 +61,6 @@ const EventsGraph = ({ socket }: any) => {
 
       dataService.current = new GraphDataService(socket)
       dataService.current
-        .onGraphData(graphDataListener)
-        .onGraphStream(graphStreamDataListener)
         .onGraphMessage((message: Message): void => { graph.current?.applyMessage(message) })
         .onFeedRejected(({ type, reason }): void => { console.warn(`EventsGraph | the server rejected a ${type}: ${reason}`) })
 

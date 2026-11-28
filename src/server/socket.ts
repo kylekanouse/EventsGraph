@@ -1,7 +1,5 @@
 import { Server, Socket } from "socket.io"
-import EventsGraphService from './lib/EventsGraphService'
-import IEventsGraphCollectionContextRequest from "./domain/IEventsGraphCollectionContextRequest"
-import IEventsGraphCollectionContextResponse from "./domain/IEventsGraphCollectionContextResponse"
+import { ContextRequest } from '../contract'
 import { GraphDataRequestSchema } from './domain/schemas'
 import { logger } from './lib/logger'
 import EventsGraphDataRepo from './lib/repos/EventsGraphDataRepo'
@@ -10,7 +8,7 @@ import Session, { FeedSources } from './session/Session'
 import RoomRegistry from './room/RoomRegistry'
 import { registerRoomHandlers } from './room/roomHandlers'
 
-const parseRequest = (socket: Socket, raw: unknown): IEventsGraphCollectionContextRequest | undefined => {
+const parseRequest = (socket: Socket, raw: unknown): ContextRequest | undefined => {
 
   let parsed: unknown
   try {
@@ -26,11 +24,10 @@ const parseRequest = (socket: Socket, raw: unknown): IEventsGraphCollectionConte
     return undefined
   }
 
-  return result.data as IEventsGraphCollectionContextRequest
+  return result.data as ContextRequest
 }
 
 const defaultSources: FeedSources = {
-  getDataStream: (request, cb) => EventsGraphService.getDataStream(request, cb),
   openFeed: (request, send) => EventsGraphDataRepo.openFeed(request, send),
 }
 
@@ -44,25 +41,9 @@ export default (io: Server, sources: FeedSources = defaultSources, sessions: Ses
       request: (event, payload, timeoutMs) => socket.timeout(timeoutMs).emitWithAck(event, payload),
     })
 
-    socket.on("getGraphData", (raw: unknown): void => {
-      const request = parseRequest(socket, raw)
-      if (!request) { return }
-
-      EventsGraphService.getData(request).then((res: IEventsGraphCollectionContextResponse) => {
-        session.send("graphData", res)
-      }).catch((err) => {
-        logger.error({ err }, 'EventsGraphService error')
-      })
-    })
-
-    socket.on("getGraphDataStream", (raw: unknown): void => {
-      const request = parseRequest(socket, raw)
-      if (request) { session.openV1Stream(request, sources) }
-    })
-
     socket.on("getGraphFeed", (raw: unknown): void => {
       const request = parseRequest(socket, raw)
-      if (request) { void session.openV2Feed(request, sources) }
+      if (request) { void session.openFeed(request, sources) }
     })
 
     socket.on("closeFeed", (payload: { feed?: unknown } | undefined): void => {

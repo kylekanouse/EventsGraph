@@ -1,6 +1,6 @@
 /// <reference path='../types/index.d.ts' />
 import { Scene, Camera, Group } from 'three'
-import { EncodingProfile, EventDataV1 as IEventData, GraphDataV1 as IGraphData, Message, MessageSchema } from '../../contract'
+import { EncodingProfile, Message, MessageSchema } from '../../contract'
 import Node from './Node'
 import ThreeMeshUI from 'three-mesh-ui'
 import VRControlsUI from './VRControlsUI'
@@ -18,9 +18,7 @@ import KeysController from './KeysController'
 import Entity from './Entity'
 import Stats from 'stats.js'
 import { Id, SceneRenderer } from '../engine/scene/SceneRenderer'
-import {
-  LinearAssociation, activityFromV1, activityFromV2, deltaFromV1, deltaFromV2, snapshotFromV1, snapshotFromV2,
-} from '../engine/scene/ContractAdapter'
+import { activityFromContract, deltaFromContract, snapshotFromContract } from '../engine/scene/ContractAdapter'
 import { createProfileEncoding } from '../encoding/encode'
 import { createDefaultEncoding } from '../engine/render/defaultEncoding'
 import SceneEntityBridge from './SceneEntityBridge'
@@ -61,8 +59,6 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   private _host                       : AFrameSceneHost
 
   private _bridge                     : SceneEntityBridge
-
-  private _association                : LinearAssociation             = new LinearAssociation()
 
   private _vrControlsUI               : VRControlsUI
 
@@ -396,7 +392,6 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     this._interactionManager.deactivateAllNodes(() => this.getFocusedNode())
     this._vrControlsUI.deactivate()
     this._renderer.clear()
-    this._association.reset()
     this._kindFilter = undefined
     this._hiddenByFilter.clear()
 
@@ -441,21 +436,6 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   }
 
   /**
-   * loadGraphData
-   *
-   * @param {IGraphData} data
-   * @returns {EventsGraph}
-   */
-
-  loadGraphData(data: IGraphData): EventsGraph {
-
-    this._beforeData()
-    this._renderer.applySnapshot(snapshotFromV1(data))
-
-    return this
-  }
-
-  /**
    * moveCameraToEntity
    *
    * @param {Entity<any>} entity
@@ -493,18 +473,6 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   prev(): EventsGraph { this._commandsOB.sendCommand({ commandID: 'prev' }); return this }
 
   /**
-   * sendEventFromData
-   *
-   * @param {IEventData} data
-   * @returns {EventsGraph}
-   */
-
-  sendEventFromData(data: IEventData): EventsGraph {
-    this._renderer.emitActivity(activityFromV1(data))
-    return this
-  }
-
-  /**
    * showLoader
    *
    * @returns {EventsGraph}
@@ -516,36 +484,9 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   }
 
   /**
-   * updateGraphData
-   *
-   * @param {IGraphData} data
-   * @param {string | number} rootNodeID
-   * @returns {EventsGraph}
-   */
-
-  updateGraphData(data: IGraphData, rootNodeID?: string | number): EventsGraph {
-
-    const renderer = this._renderer,
-          delta = this._association.link(deltaFromV1(data), {
-            size: renderer.size,
-            has: (id: Id): boolean => renderer.node(id) !== undefined,
-            firstId: (): Id | undefined => { for (const node of renderer.nodes()) { return node.id } return undefined },
-          }, (rootNodeID === undefined) ? undefined : String(rootNodeID))
-
-    this._beforeData()
-
-    const result = renderer.applyDelta(delta)
-    if (!result.ok) {
-      console.warn('EventsGraph | graph update rejected: ' + result.reason)
-    }
-
-    return this
-  }
-
-  /**
    * applyMessage
    *
-   * @description applies one contract v2 message; v2 sources send their own links, so nothing is chained
+   * @description applies one contract message to the scene
    * @param {Message} message
    * @returns {EventsGraph}
    */
@@ -563,16 +504,16 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     switch (valid.type) {
       case 'snapshot':
         this._beforeData()
-        this._renderer.applySnapshot(snapshotFromV2(valid))
+        this._renderer.applySnapshot(snapshotFromContract(valid))
         break
       case 'delta': {
         this._beforeData()
-        const result = this._renderer.applyDelta(deltaFromV2(valid))
+        const result = this._renderer.applyDelta(deltaFromContract(valid))
         if (!result.ok) { console.warn('EventsGraph | delta rejected: ' + result.reason) }
         break
       }
       case 'activity':
-        this._renderer.emitActivity(activityFromV2(valid.activity))
+        this._renderer.emitActivity(activityFromContract(valid.activity))
         break
       case 'progress':
         this.updateProgressText(valid.progress)

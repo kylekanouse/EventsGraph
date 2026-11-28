@@ -1,8 +1,5 @@
-import { Message, MessageSchema } from '../../contract'
-import IEventsGraphCollectionContextRequest from '../domain/IEventsGraphCollectionContextRequest'
-import IEventsGraphCollectionContextResponse from '../domain/IEventsGraphCollectionContextResponse'
+import { ContextRequest, Message, MessageSchema } from '../../contract'
 import { CloseFeed, FeedSend } from '../domain/IFeedContext'
-import IUpdateGraphDataCallback from '../domain/IUpdateGraphDataCallback'
 import { logger } from '../lib/logger'
 import FeedSubscription from './FeedSubscription'
 import GraphState, { GraphCheck, GraphLimits } from './GraphState'
@@ -18,14 +15,13 @@ export interface SessionTransport {
 export type SessionObserver = (event: string, payload: any) => void
 
 export interface FeedSources {
-  getDataStream(request: IEventsGraphCollectionContextRequest, cb: IUpdateGraphDataCallback): void
-  openFeed(request: IEventsGraphCollectionContextRequest, send: FeedSend): CloseFeed | Promise<CloseFeed>
+  openFeed(request: ContextRequest, send: FeedSend): CloseFeed | Promise<CloseFeed>
 }
 
 /**
  * Session
  *
- * @description One viewer's server-side state: their open feeds, the seq of each, and the graph each v2 feed has
+ * @description One viewer's server-side state: their open feeds, the seq of each, and the graph each feed has
  *              sent. Everything it sends goes to that viewer's transport only.
  */
 
@@ -72,16 +68,16 @@ export default class Session {
 
   get openFeeds(): FeedSubscription[] { return [...this._feeds.values()].filter((sub) => sub.isOpen) }
 
-  private _open(request: IEventsGraphCollectionContextRequest, contractVersion: '1' | '2'): FeedSubscription | undefined {
+  private _open(request: ContextRequest): FeedSubscription | undefined {
 
     if (this.openFeeds.length >= MAX_FEEDS_PER_SESSION) {
       this.send('error', { message: `At most ${MAX_FEEDS_PER_SESSION} open feeds per session` })
       return undefined
     }
 
-    const sub = new FeedSubscription({ oracleId: request.collection, contextId: request.context }, request.params || {}, contractVersion, this._graphLimits)
+    const sub = new FeedSubscription({ oracleId: request.collection, contextId: request.context }, request.params || {}, this._graphLimits)
     this._feeds.set(sub.feed, sub)
-    this.send('feedOpened', { feed: sub.feed, requestId: request.requestId, collection: request.collection, context: request.context, contractVersion })
+    this.send('feedOpened', { feed: sub.feed, requestId: request.requestId, collection: request.collection, context: request.context })
     return sub
   }
 
@@ -90,23 +86,6 @@ export default class Session {
     sub.end('failed')
     this._feeds.delete(sub.feed)
     this.send('feedFailed', { feed: sub.feed, reason })
-  }
-
-  openV1Stream(request: IEventsGraphCollectionContextRequest, sources: FeedSources): FeedSubscription | undefined {
-
-    const sub = this._open(request, '1')
-    if (!sub) { return undefined }
-
-    sources.getDataStream(request, (error: Error | null, data?: IEventsGraphCollectionContextResponse, closeStream?: () => void): void => {
-      if (closeStream) { sub.attachClose(closeStream) }
-      if (!sub.isOpen) { return }
-      if (error) { this._fail(sub, error.message); return }
-      if (!data) { return }
-      sub.status = 'live'
-      this.send('graphStream', { ...data, feed: sub.feed, seq: sub.nextSeq() })
-    })
-
-    return sub
   }
 
   private static _apply(graph: GraphState, message: Message): GraphCheck {
@@ -120,9 +99,9 @@ export default class Session {
 
   // The session owns feed ids and seqs: whatever a source stamps on its messages is replaced before they are validated and sent.
   // A rejected message changes neither the feed's graph nor its seq, so the viewer's seqs stay contiguous.
-  async openV2Feed(request: IEventsGraphCollectionContextRequest, sources: FeedSources): Promise<FeedSubscription | undefined> {
+  async openFeed(request: ContextRequest, sources: FeedSources): Promise<FeedSubscription | undefined> {
 
-    const sub = this._open(request, '2')
+    const sub = this._open(request)
     if (!sub) { return undefined }
 
     const send: FeedSend = (message: Message): void => {
@@ -132,7 +111,7 @@ export default class Session {
         logger.error({ feed: sub.feed, issues: checked.error.issues }, 'Session: a feed sent a message outside the contract')
         return
       }
-      const applied = Session._apply(sub.graph as GraphState, checked.data)
+      const applied = Session._apply(sub.graph, checked.data)
       if (!applied.ok) {
         logger.warn({ feed: sub.feed, type: checked.data.type, reason: applied.reason }, 'Session: a feed message was rejected')
         this.send('feedRejected', { feed: sub.feed, type: checked.data.type, reason: applied.reason })

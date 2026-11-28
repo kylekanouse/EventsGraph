@@ -1,5 +1,5 @@
 import { search } from 'jmespath'
-import { DeltaV2, LinkV2, NodeV2, ParamPropertySchema, ParamsSchema, linkKey } from '../../contract'
+import { Delta, Link, Node, ParamPropertySchema, ParamsSchema, linkKey } from '../../contract'
 
 const PARAM_KEYS = ['type', 'title', 'description', 'enum', 'items', 'default', 'minimum', 'maximum', 'maxLength'] as const
 
@@ -57,7 +57,7 @@ export interface MappedGraph {
 }
 
 /**
- * Reads a graph from a tool result or resource. With no mapping the JSON must already be a contract v2 snapshot
+ * Reads a graph from a tool result or resource. With no mapping the JSON must already be a contract snapshot
  * (without its envelope) or a { nodes, links } graph. The result is not validated here.
  */
 export const graphFromJson = (json: unknown, mapping?: Mapping): MappedGraph => {
@@ -77,20 +77,20 @@ export const graphFromJson = (json: unknown, mapping?: Mapping): MappedGraph => 
     return { nodes: json.nodes, links: (json.links ?? []) as unknown[] }
   }
 
-  throw new Error('the answer is not a contract v2 snapshot or a { nodes, links } graph, and the context has no mapping')
+  throw new Error('the answer is not a contract snapshot or a { nodes, links } graph, and the context has no mapping')
 }
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
 // The delta that turns one graph into the next; an empty delta means nothing changed.
-export const diffGraphs = (previous: { nodes: NodeV2[], links: LinkV2[] }, next: { nodes: NodeV2[], links: LinkV2[] }): DeltaV2 => {
+export const diffGraphs = (previous: { nodes: Node[], links: Link[] }, next: { nodes: Node[], links: Link[] }): Delta => {
 
   const before = new Map(previous.nodes.map((node) => [node.id, node])),
         after = new Map(next.nodes.map((node) => [node.id, node])),
         linksBefore = new Map(previous.links.map((link) => [linkKey(link.source, link.target), link])),
         linksAfter = new Map(next.links.map((link) => [linkKey(link.source, link.target), link]))
 
-  const delta: DeltaV2 = {}
+  const delta: Delta = {}
 
   const removeNodes = [...before.keys()].filter((id) => !after.has(id))
   const upsertNodes = next.nodes.filter((node) => !before.has(node.id) || !same(before.get(node.id), node))
@@ -110,4 +110,4 @@ export const diffGraphs = (previous: { nodes: NodeV2[], links: LinkV2[] }, next:
   return delta
 }
 
-export const isEmptyDelta = (delta: DeltaV2): boolean => Object.keys(delta).length === 0
+export const isEmptyDelta = (delta: Delta): boolean => Object.keys(delta).length === 0

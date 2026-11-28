@@ -37,7 +37,7 @@ const McpContextSchema = z.object({
   label: z.string().max(200).optional(),
   tool: z.string().min(1).max(200).optional(),
   resource: z.string().min(1).max(2000).optional(),
-  // Without a mapping, the tool or resource must answer with a contract v2 snapshot or a { nodes, links } graph.
+  // Without a mapping, the tool or resource must answer with a contract snapshot or a { nodes, links } graph.
   mapping: z.object({ nodes: JmesPath, links: JmesPath.optional() }).strict().optional(),
   subscribe: z.boolean().default(false),
   encoding: EncodingProfileSchema.optional(),

@@ -1,92 +1,31 @@
 import { describe, it, expect } from 'vitest'
-import { LinearAssociation, activityFromV1, deltaFromV1, snapshotFromV1 } from '../ContractAdapter'
-import { validateDelta } from '../../../../contract'
+import { activityFromContract, deltaFromContract, snapshotFromContract } from '../ContractAdapter'
+import { CONTRACT_VERSION, validateDelta } from '../../../../contract'
 import { Id } from '../SceneRenderer'
 
-const sceneOf = (ids: Id[]) => ({
-  size: ids.length,
-  has: (id: Id): boolean => ids.includes(id),
-  firstId: (): Id | undefined => ids[0],
-})
+const envelope = { contractVersion: CONTRACT_VERSION, feed: 'f', seq: 3 }
 
-describe('ContractAdapter (v1)', () => {
+describe('ContractAdapter', () => {
 
-  it('maps v1 nodes, turning type into kind and ids into strings', () => {
-    const snapshot = snapshotFromV1({
-      nodes: [{ id: 7, label: 'Seven', type: 'user', group: 2, val: 3, desc: '', icon: '', url: 'https://x' }],
-      links: [],
+  it('keeps the feed position and every contract field of a snapshot', () => {
+    const snapshot = snapshotFromContract({
+      ...envelope, type: 'snapshot',
+      graph: { nodes: [{ id: 'a', label: 'A', kind: 'user', attrs: { load: 2 } }], links: [{ source: 'a', target: 'a', kind: 'self' }] },
     })
-
-    expect(snapshot.nodes).toEqual([{
-      id: '7', label: 'Seven', kind: 'user', group: 2, val: 3, color: undefined, icon: undefined, desc: undefined, url: 'https://x',
-    }])
+    expect(snapshot).toMatchObject({ feed: 'f', seq: 3 })
+    expect(snapshot.nodes[0]).toMatchObject({ id: 'a', label: 'A', kind: 'user', attrs: { load: 2 } })
+    expect(snapshot.links[0]).toMatchObject({ source: 'a', target: 'a', kind: 'self' })
   })
 
-  it('accepts link endpoints as ids or as resolved node objects, and drops links without both', () => {
-    const snapshot = snapshotFromV1({
-      nodes: [{ id: 'a' }, { id: 'b' }],
-      links: [
-        { source: 'a', target: 'b', label: 'ab' },
-        { source: { id: 'b' }, target: { id: 'a' } },
-        { source: 'a' },
-      ],
-    })
-
-    expect(snapshot.links.map((l) => [l.source, l.target])).toEqual([['a', 'b'], ['b', 'a']])
-    expect(snapshot.links[0].label).toBe('ab')
+  it('keeps removals in a delta', () => {
+    const delta = deltaFromContract({ ...envelope, type: 'delta', delta: { removeNodes: ['a'], removeLinks: [{ source: 'a', target: 'b' }] } })
+    expect(delta).toMatchObject({ feed: 'f', seq: 3, removeNodes: ['a'], removeLinks: [{ source: 'a', target: 'b' }] })
+    expect(delta.upsertNodes).toBeUndefined()
   })
 
-  it('skips nodes without an id', () => {
-    expect(snapshotFromV1({ nodes: [{ label: 'x' }, { id: 'a' }], links: [] }).nodes.map((n) => n.id)).toEqual(['a'])
-  })
-
-  it('turns a v1 graph increment into upserts', () => {
-    const delta = deltaFromV1({ nodes: [{ id: 'a' }], links: [{ source: 'a', target: 'b' }] })
-    expect(delta.upsertNodes?.map((n) => n.id)).toEqual(['a'])
-    expect(delta.upsertLinks?.map((l) => l.target)).toEqual(['b'])
-    expect(delta.removeNodes).toBeUndefined()
-  })
-
-  it('maps a v1 event to an activity on its link', () => {
-    const activity = activityFromV1({ id: 'e1', action: 'post', category: 'post', source: 'a', target: 'b', val: 4 })
-    expect(activity).toEqual({ id: 'e1', kind: 'post', source: 'a', target: 'b', magnitude: 4, label: undefined })
-  })
-
-  it('gives an event without an id a stable one from its endpoints and timestamp', () => {
-    const activity = activityFromV1({ action: 'x', source: 'a', target: 'b', timestamp: 42 })
-    expect(activity.id).toBe('v1:42:a→b')
-  })
-})
-
-describe('LinearAssociation', () => {
-
-  it('does nothing while the scene is empty', () => {
-    const chain = new LinearAssociation()
-    const delta = { upsertNodes: [{ id: 'x' }] }
-    expect(chain.link(delta, sceneOf([]))).toBe(delta)
-  })
-
-  it('links each batch\'s first node to the previous batch\'s first node', () => {
-    const chain = new LinearAssociation()
-
-    const first = chain.link({ upsertNodes: [{ id: 'x' }, { id: 'y' }] }, sceneOf(['root', 'other']))
-    expect(first.upsertLinks).toEqual([{ source: 'x', target: 'root', label: undefined, val: 0 }])
-
-    const second = chain.link({ upsertNodes: [{ id: 'z' }] }, sceneOf(['root', 'other', 'x', 'y']))
-    expect(second.upsertLinks?.[0]).toMatchObject({ source: 'z', target: 'x' })
-  })
-
-  it('prefers a root node that exists', () => {
-    const chain = new LinearAssociation()
-    expect(chain.link({ upsertNodes: [{ id: 'x' }] }, sceneOf(['a', 'b']), 'b').upsertLinks?.[0].target).toBe('b')
-  })
-
-  it('reseeds when the remembered node is gone', () => {
-    const chain = new LinearAssociation()
-    chain.link({ upsertNodes: [{ id: 'x' }] }, sceneOf(['a']))
-
-    const after = chain.link({ upsertNodes: [{ id: 'y' }] }, sceneOf(['fresh']))
-    expect(after.upsertLinks?.[0].target).toBe('fresh')
+  it('maps an activity on a node', () => {
+    expect(activityFromContract({ id: 'x', at: '2026-11-28T00:00:00Z', kind: 'ping', node: 'a', magnitude: 2 }))
+      .toMatchObject({ id: 'x', kind: 'ping', node: 'a', magnitude: 2 })
   })
 })
 

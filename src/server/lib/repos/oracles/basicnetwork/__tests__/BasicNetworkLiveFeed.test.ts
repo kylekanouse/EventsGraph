@@ -69,17 +69,17 @@ describe('BasicNetworkLiveFeed', () => {
 
 describe('manifests and feeds', () => {
 
-  it('describes every oracle with a valid manifest, and marks the v2 context', () => {
+  it('describes every oracle with a valid manifest, with the live context\'s encoding', () => {
     const manifests = EventsGraphDataRepo.getManifests()
     manifests.forEach((m) => expect(ManifestSchema.safeParse(m).success).toBe(true))
     const live = manifests.find((m) => m.oracle.id === 'basicnetwork')?.contexts.find((c) => c.id === 'basicnetwork-live')
-    expect(live?.contractVersion).toBe('2')
+    expect(live?.streamable).toBe(true)
     expect(live?.encoding?.activities?.length).toBeGreaterThan(0)
   })
 
-  it('opens a feed only on a context that speaks v2', async () => {
+  it('opens a feed of the live context and refuses a context it does not have', async () => {
     const request = (context: string) => ({ collection: 'basicnetwork', context, isStream: true, params: {} })
-    expect(() => EventsGraphDataRepo.openFeed(request('basicnetwork-operations'), () => {})).toThrow()
+    expect(() => EventsGraphDataRepo.openFeed(request('nonexistent'), () => {})).toThrow()
 
     const messages: Message[] = []
     const close = await EventsGraphDataRepo.openFeed(request('basicnetwork-live'), (m) => messages.push(m))

@@ -85,7 +85,7 @@ describe('validateSnapshot', () => {
   })
 })
 
-describe('a session applying a v2 feed to its graph', () => {
+describe('a session applying a feed to its graph', () => {
 
   const envelope = { contractVersion: CONTRACT_VERSION, feed: 'from-source', seq: 0 }
 
@@ -94,10 +94,9 @@ describe('a session applying a v2 feed to its graph', () => {
     const session = new Session('s1', { emit: (event, payload) => emitted.push({ event, payload }) })
     let send: FeedSend = () => {}
     const sources: FeedSources = {
-      getDataStream: () => {},
       openFeed: (_request, s) => { send = s; return () => {} },
     }
-    const sub = await session.openV2Feed({ collection: 'o', context: 'c', isStream: true, params: {} }, sources)
+    const sub = await session.openFeed({ collection: 'o', context: 'c', isStream: true, params: {} }, sources)
     return { emitted, send: (m: Partial<Message>) => send({ ...envelope, ...m } as Message), sub: sub! }
   }
 
@@ -117,7 +116,7 @@ describe('a session applying a v2 feed to its graph', () => {
       { feed: sub.feed, type: 'delta', reason: 'link a→q: unknown target node q' },
       { feed: sub.feed, type: 'activity', reason: 'unknown node q' },
     ])
-    expect(sub.graph?.toGraph().nodes.map((n) => n.id)).toEqual(['a', 'b', 'q'])
+    expect(sub.graph.toGraph().nodes.map((n) => n.id)).toEqual(['a', 'b', 'q'])
     expect(sub.isOpen).toBe(true)
   })
 })

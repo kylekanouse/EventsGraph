@@ -1,18 +1,11 @@
 import IEventsGraphDataRepo from '../../domain/IEventsGraphDataRepo'
 import IEventsGraphCollection from '../../domain/IEventsGraphCollection'
-import IEventsGraphCollectionContextRequest from '../../domain/IEventsGraphCollectionContextRequest'
-import IEventsGraphCollectionContextResponse from '../../domain/IEventsGraphCollectionContextResponse'
 import BasicNetwork from './oracles/BasicNetwork'
 import DummyData from './oracles/DummyData'
-import { isStreamable } from '../Utils'
-import IUpdateGraphDataCallback from '../../domain/IUpdateGraphDataCallback'
 import { CloseFeed, FeedSend } from '../../domain/IFeedContext'
-import { Manifest } from '../../../contract'
+import { ContextRequest, Manifest } from '../../../contract'
 import RemoteOracle from '../../sources/RemoteOracle'
 import { logger } from '../logger'
-
-const ERROR_NO_COLLECTION_PREFIX: string = 'Unable to find collection'
-const ERROR_NO_STREAM_COLLECTION: string = ERROR_NO_COLLECTION_PREFIX.concat('', 'that is streamable')
 
 /**
  * GraphDataRepo
@@ -57,11 +50,11 @@ class EventsGraphDataRepo implements IEventsGraphDataRepo {
   /**
    * _getCollectionIDfromRequest
    *
-   * @param request {IEventsGraphCollectionActionRequest}
+   * @param request {ContextRequest}
    * @returns {string}
    */
 
-  protected _getCollectionIDfromRequest(request: IEventsGraphCollectionContextRequest): string {
+  protected _getCollectionIDfromRequest(request: ContextRequest): string {
     return request.collection.toLowerCase()
   }
 
@@ -122,72 +115,15 @@ class EventsGraphDataRepo implements IEventsGraphDataRepo {
       .map((oracle) => oracle.refresh()))
   }
 
-  // Throws when the context is unknown or does not speak contract v2.
-  public openFeed(request: IEventsGraphCollectionContextRequest, send: FeedSend): CloseFeed | Promise<CloseFeed> {
+  // Throws when the collection is unknown.
+  public openFeed(request: ContextRequest, send: FeedSend): CloseFeed | Promise<CloseFeed> {
     const collection = this.findCollectionByID(this._getCollectionIDfromRequest(request))
-    if (!collection?.openFeed) {
-      throw new Error(`No contract v2 feed for ${request.collection}/${request.context}`)
-    }
+    if (!collection) { throw new Error(`Unable to find collection ${this._getCollectionIDfromRequest(request)}`) }
     return collection.openFeed(request, send)
   }
 
   public findCollectionByID(id: string): IEventsGraphCollection | undefined {
     return this._repo.get( id )
-  }
-
-  /**
-   * getData
-   *
-   * @param request {IEventsGraphCollectionContextRequest}
-   * @async
-   * @returns {Promise<IEventsGraphCollectionContextResponse>}
-   */
-
-  public async getData(request: IEventsGraphCollectionContextRequest): Promise<IEventsGraphCollectionContextResponse> {
-
-    // Return Promise
-    return new Promise((resolve, reject) => {
-
-      // Search for requested context
-      const collection: IEventsGraphCollection | undefined = this.findCollectionByID( this._getCollectionIDfromRequest(request) )
-
-      // If collection found make request
-      if (collection !== undefined) {
-
-        // Make request on collection
-        collection.getData(request).then((res: IEventsGraphCollectionContextResponse) => {
-          resolve(res)
-        }).catch((err) => {
-          reject(err)
-        })
-
-      } else {
-        reject( ERROR_NO_COLLECTION_PREFIX.concat(' ', this._getCollectionIDfromRequest(request)) )
-      }
-    })
-  }
-
-  /**
-   * getDataStream
-   *
-   * @param {IEventsGraphCollectionContextRequest} request 
-   * @param {IUpdateGraphDataCallback} cb 
-   */
-
-  public getDataStream(request: IEventsGraphCollectionContextRequest, cb: IUpdateGraphDataCallback): void {
-
-      // Search for requested context
-      const collection: IEventsGraphCollection | undefined = this.findCollectionByID( this._getCollectionIDfromRequest(request) )
-
-      // If found and streamable make request
-      if (collection !== undefined && isStreamable(collection)) {     
-
-        // Make call to collection and pass callback
-        collection.getDataStream(request, cb)
-
-      } else {
-        cb( new Error( ERROR_NO_STREAM_COLLECTION.concat(' ', this._getCollectionIDfromRequest(request)) ))
-      }
   }
 }
 

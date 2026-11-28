@@ -18,7 +18,7 @@ class DummyData extends Oracle {
    */
 
   constructor() {
-    super(constants.DUMMY_DATA_COLLECTION_ID, [CDummyDataBasic])
+    super(constants.DUMMY_DATA_COLLECTION_ID, [CDummyDataBasic], 'Dummy data')
   }
 }
 

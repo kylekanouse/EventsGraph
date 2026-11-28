@@ -12,7 +12,7 @@ export interface ContextRef {
  * FeedSubscription
  *
  * @description One feed a session has open: its context, status, the close handle its source gave it, the seq
- *              of the last message sent to the viewer, and for a v2 feed the graph sent so far.
+ *              of the last message sent to the viewer, and the graph sent so far.
  */
 
 export default class FeedSubscription {
@@ -23,10 +23,7 @@ export default class FeedSubscription {
 
   readonly params         : Record<string, unknown>
 
-  readonly contractVersion: '1' | '2'
-
-  // v1 streams keep no state here: the client chains their nodes itself.
-  readonly graph          : GraphState | undefined
+  readonly graph          : GraphState
 
   status                 : FeedStatus              = 'opening'
 
@@ -34,11 +31,10 @@ export default class FeedSubscription {
 
   private _close          : (() => void) | undefined
 
-  constructor(context: ContextRef, params: Record<string, unknown>, contractVersion: '1' | '2', limits?: GraphLimits) {
+  constructor(context: ContextRef, params: Record<string, unknown>, limits?: GraphLimits) {
     this.context          = context
     this.params           = params
-    this.contractVersion  = contractVersion
-    this.graph            = (contractVersion === '2') ? new GraphState(limits) : undefined
+    this.graph            = new GraphState(limits)
   }
 
   get seq(): number { return this._seq }

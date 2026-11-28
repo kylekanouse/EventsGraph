@@ -1,6 +1,9 @@
-import { EventDataV1 as IEventData, GraphDataV1 as IGraphData, GraphLinkV1 as IGraphLink, GraphNodeV1 } from '../../contract'
+import { Activity, Link, Node } from '../../contract'
 
-type IGraphNode = GraphNodeV1 & { id: string }
+export interface Graph {
+  nodes: Node[]
+  links: Link[]
+}
 
 export type FixtureKind = 'scalefree' | 'clustered'
 
@@ -61,20 +64,17 @@ export const parseBenchParams = (search: string): BenchParams | undefined => {
   }
 }
 
-const createNode = (index: number, group: number, random: () => number, prefix: string = 'n'): IGraphNode => ({
+const createNode = (index: number, group: number, random: () => number, prefix: string = 'n'): Node => ({
   id: prefix + index,
   label: 'Node ' + prefix + index,
   val: 1 + Math.floor(random() * 10),
   group,
-  type: NODE_TYPES[index % NODE_TYPES.length],
-  desc: '',
-  icon: '',
-  url: '',
+  kind: NODE_TYPES[index % NODE_TYPES.length],
 })
 
 const linkCount = (random: () => number): number => (random() < 0.5) ? 1 : 2
 
-const addLink = (links: IGraphLink[], seen: Set<string>, source: string, target: string): void => {
+const addLink = (links: Link[], seen: Set<string>, source: string, target: string): void => {
   if (source === target) { return }
   const key = source < target ? source + '|' + target : target + '|' + source
   if (seen.has(key)) { return }
@@ -83,10 +83,10 @@ const addLink = (links: IGraphLink[], seen: Set<string>, source: string, target:
 }
 
 // Preferential attachment: picking a uniform entry from the endpoint list picks a node in proportion to its degree.
-const scaleFree = (count: number, random: () => number): IGraphData => {
+const scaleFree = (count: number, random: () => number): Graph => {
 
-  const nodes: IGraphNode[] = [],
-        links: IGraphLink[] = [],
+  const nodes: Node[] = [],
+        links: Link[] = [],
         seen: Set<string> = new Set(),
         endpoints: string[] = []
 
@@ -110,12 +110,12 @@ const scaleFree = (count: number, random: () => number): IGraphData => {
   return { nodes, links }
 }
 
-const clustered = (count: number, random: () => number): IGraphData => {
+const clustered = (count: number, random: () => number): Graph => {
 
   const clusters: number = Math.max(4, Math.round(Math.sqrt(count) / 2)),
         members: string[][] = Array.from({ length: clusters }, () => []),
-        nodes: IGraphNode[] = [],
-        links: IGraphLink[] = [],
+        nodes: Node[] = [],
+        links: Link[] = [],
         seen: Set<string> = new Set()
 
   for (let i = 0; i < count; i++) {
@@ -142,16 +142,16 @@ const clustered = (count: number, random: () => number): IGraphData => {
   return { nodes, links }
 }
 
-export const createFixture = (kind: FixtureKind, count: number, seed: number): IGraphData => {
+export const createFixture = (kind: FixtureKind, count: number, seed: number): Graph => {
   const random = createRandom(seed)
   return (kind === 'clustered') ? clustered(count, random) : scaleFree(count, random)
 }
 
-export const createDelta = (base: IGraphData, count: number, seed: number): IGraphData => {
+export const createDelta = (base: Graph, count: number, seed: number): Graph => {
 
   const random = createRandom(seed + 1),
-        nodes: IGraphNode[] = [],
-        links: IGraphLink[] = [],
+        nodes: Node[] = [],
+        links: Link[] = [],
         seen: Set<string> = new Set()
 
   if (!base.nodes.length) { return { nodes, links } }
@@ -159,23 +159,21 @@ export const createDelta = (base: IGraphData, count: number, seed: number): IGra
   for (let i = 0; i < count; i++) {
     const node = createNode(i, 9, random, 'd')
     nodes.push(node)
-    const target = String(base.nodes[Math.floor(random() * base.nodes.length)].id)
+    const target = base.nodes[Math.floor(random() * base.nodes.length)].id
     addLink(links, seen, node.id, target)
   }
 
   return { nodes, links }
 }
 
-export const createActivityPicker = (graph: IGraphData, seed: number): (() => IEventData | undefined) => {
+export const createActivityPicker = (graph: Graph, seed: number, now: () => number = Date.now): (() => Activity | undefined) => {
 
   const random = createRandom(seed + 2)
   let next = 0
 
-  return (): IEventData | undefined => {
+  return (): Activity | undefined => {
     if (!graph.links.length) { return undefined }
-    const link = graph.links[Math.floor(random() * graph.links.length)]
-    const source = typeof link.source === 'object' ? (link.source as { id: string }).id : link.source
-    const target = typeof link.target === 'object' ? (link.target as { id: string }).id : link.target
-    return { id: 'bench-' + (next++), action: 'bench', category: 'bench', source, target, val: 1 }
+    const { source, target } = graph.links[Math.floor(random() * graph.links.length)]
+    return { id: 'bench-' + (next++), at: new Date(now()).toISOString(), kind: 'bench', source, target, magnitude: 1 }
   }
 }

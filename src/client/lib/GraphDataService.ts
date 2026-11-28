@@ -1,9 +1,7 @@
 import { Socket } from 'socket.io-client'
 import { v4 as uuidv4 } from 'uuid'
-import { ContextRequest as IEventsGraphCollectionContextRequest, ContextResponseV1 as IEventsGraphCollectionContextResponse, Manifest, Message } from '../../contract'
+import { ContextRequest, Manifest, Message } from '../../contract'
 import { fetchManifests } from './manifests'
-
-type GraphDataCallback = (response: IEventsGraphCollectionContextResponse) => void
 
 type GraphMessageCallback = (message: Message) => void
 
@@ -26,11 +24,9 @@ const CLOSE_ACK_TIMEOUT_MS: number = 3000
 export default class GraphDataService {
 
   private _socket: Socket
-  private _isStreaming: boolean = false
+  private _hasFeed: boolean = false
   private _requestId: string | undefined
   private _feed: string | undefined
-  private _graphDataCallback: GraphDataCallback | undefined
-  private _graphStreamCallback: GraphDataCallback | undefined
 
   constructor(socket: Socket) {
     this._socket = socket
@@ -42,38 +38,6 @@ export default class GraphDataService {
   // Messages from a feed this viewer has moved on from are dropped.
   private _isCurrent(feed: string | undefined): boolean {
     return feed === undefined || feed === this._feed
-  }
-
-  /**
-   * onGraphData
-   *
-   * @description Subscribe to graph data responses
-   */
-
-  onGraphData(callback: GraphDataCallback): GraphDataService {
-    this._graphDataCallback = callback
-    this._socket.on("graphData", (data: IEventsGraphCollectionContextResponse) => {
-      if (this._graphDataCallback) {
-        this._graphDataCallback(data)
-      }
-    })
-    return this
-  }
-
-  /**
-   * onGraphStream
-   *
-   * @description Subscribe to graph stream responses
-   */
-
-  onGraphStream(callback: GraphDataCallback): GraphDataService {
-    this._graphStreamCallback = callback
-    this._socket.on("graphStream", (data: IEventsGraphCollectionContextResponse) => {
-      if (this._graphStreamCallback && this._isCurrent(data.feed)) {
-        this._graphStreamCallback(data)
-      }
-    })
-    return this
   }
 
   onGraphMessage(callback: GraphMessageCallback): GraphDataService {
@@ -100,11 +64,10 @@ export default class GraphDataService {
    */
 
   requestData(
-    request: IEventsGraphCollectionContextRequest,
+    request: ContextRequest,
     onBeforeEmit: (progress: number | undefined) => void
   ): void {
 
-    const emitEvent: string = (request.contractVersion === '2') ? 'getGraphFeed' : 'getGraphData' + ((request.isStream) ? 'Stream' : '')
     const progress: number | undefined = (request.isStream) ? 0 : undefined
     const requestId = request.requestId ?? uuidv4()
 
@@ -112,10 +75,10 @@ export default class GraphDataService {
       this._requestId = requestId
       this._feed = undefined
       onBeforeEmit(progress)
-      this._socket.emit(emitEvent, JSON.stringify({ ...request, requestId }))
+      this._socket.emit('getGraphFeed', JSON.stringify({ ...request, requestId }))
     }
 
-    if (this._isStreaming) {
+    if (this._hasFeed) {
       this._requestId = undefined
       this._feed = undefined
       let sent = false
@@ -127,7 +90,7 @@ export default class GraphDataService {
       send()
     }
 
-    this._isStreaming = request.isStream || request.contractVersion === '2'
+    this._hasFeed = true
   }
 
   fetchManifests(): Promise<Manifest[]> { return fetchManifests() }
@@ -139,8 +102,6 @@ export default class GraphDataService {
    */
 
   dispose(): void {
-    this._socket.off("graphData")
-    this._socket.off("graphStream")
     this._socket.off("graphMessage")
     this._socket.off("feedOpened")
     this._socket.off("feedRejected")

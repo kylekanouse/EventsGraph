@@ -25,7 +25,7 @@ const viewer = async (url: string, allow: boolean, answers: { focusNode?: (node:
   socket.on('graphMessage', (m) => messages.push(m))
   socket.on('agentCommand', (command: any, ack: (answer: Answer) => void) => {
     if (command.command === 'openFeed') {
-      socket.emit(command.request.contractVersion === '2' ? 'getGraphFeed' : (command.request.isStream ? 'getGraphDataStream' : 'getGraphData'), JSON.stringify(command.request))
+      socket.emit('getGraphFeed', JSON.stringify(command.request))
       ack({ ok: true })
     } else if (command.command === 'focusNode') {
       ack(answers.focusNode ? answers.focusNode(command.node) : { ok: true, node: { id: command.node } })

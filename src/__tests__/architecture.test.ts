@@ -12,10 +12,6 @@ const ENTRIES = ['src/client/index.tsx', 'src/server/index.ts']
 const CLIENT_TO_SERVER_BASELINE: string[] = [
   'src/client/components/app.tsx -> src/server/domain/IApp.ts',
   'src/client/components/controls/requests/GeneratedRequestControls.tsx -> src/server/constants.ts',
-  'src/client/components/controls/requests/RequestControls.tsx -> src/server/constants.ts',
-  'src/client/components/controls/requests/basicnetwork/RequestBasicNetworkOperations.tsx -> src/server/constants.ts',
-  'src/client/components/controls/requests/dummydata/RequestDummyData.tsx -> src/server/constants.ts',
-  'src/client/components/controls/requests/dummydata/RequestDummyData.tsx -> src/server/lib/repos/oracles/dummydata/data/DummyDataType.d.ts',
   'src/client/engine/render/defaultEncoding.ts -> src/server/lib/Utils.ts',
   'src/client/lib/Loader.ts -> src/server/lib/Utils.ts',
   'src/client/lib/SceneManager.ts -> src/server/constants.ts',
@@ -34,13 +30,21 @@ const IMPLICIT_DEPENDENCIES: Record<string, string> = {
 }
 
 // Identifiers and package names of removed concepts. A phase that retires a concept adds its names.
-const RETIRED: Array<{ token: string, reason: string, ignoreCase?: boolean }> = [
-  { token: '3d-force-graph-vr', reason: 'the scene engine is the only renderer' },
-  { token: 'LegacyForceGraphRenderer', reason: 'the scene engine is the only renderer' },
-  { token: 'rendererFromQuery', reason: 'the scene engine is the only renderer' },
-  { token: 'mongoose', reason: 'Events Graph has no database' },
-  { token: 'twitter', reason: 'the Twitter oracle is removed', ignoreCase: true },
-  { token: 'tweet', reason: 'the Twitter oracle is removed', ignoreCase: true },
+const RETIRED: Array<{ name: string, pattern: RegExp, reason: string }> = [
+  { name: '3d-force-graph-vr', pattern: /3d-force-graph-vr/, reason: 'the scene engine is the only renderer' },
+  { name: 'LegacyForceGraphRenderer', pattern: /LegacyForceGraphRenderer/, reason: 'the scene engine is the only renderer' },
+  { name: 'rendererFromQuery', pattern: /rendererFromQuery/, reason: 'the scene engine is the only renderer' },
+  { name: 'mongoose', pattern: /mongoose/, reason: 'Events Graph has no database' },
+  { name: 'twitter', pattern: /twitter/i, reason: 'the Twitter oracle is removed' },
+  { name: 'tweet', pattern: /tweet/i, reason: 'the Twitter oracle is removed' },
+  { name: '…V1 identifiers', pattern: /[A-Za-z]V1\b|\bv1(?!\/)\b/, reason: 'contract v1 is removed' },
+  { name: 'v1ToV2', pattern: /v1ToV2/, reason: 'contract v1 is removed' },
+  { name: 'getGraphData', pattern: /getGraphData/, reason: 'feeds are the only way to request a graph' },
+  { name: 'getDataStream', pattern: /getDataStream/, reason: 'feeds are the only way to request a graph' },
+  { name: 'graphStream', pattern: /graphStream/, reason: 'feeds are the only way to request a graph' },
+  { name: 'buildResponse', pattern: /buildResponse/, reason: 'feeds are the only way to request a graph' },
+  { name: 'LinearAssociation', pattern: /LinearAssociation/, reason: 'sources send their own links' },
+  { name: 'basicnetwork-operations', pattern: /basicnetwork-operations|BASICNETWORK_OPERATIONS/, reason: 'BasicNetwork live replaces it' },
 ]
 
 const imported = (from: string, to: string): string[] => crossings(graph, from, to)
@@ -105,11 +109,11 @@ describe('architecture: no dead code', () => {
 
 describe('architecture: retired concepts stay retired', () => {
 
-  const scanned = [...graph.files.filter((file) => file !== 'src/__tests__/architecture.test.ts'), 'package.json', 'vite.config.ts']
+  const vendored = (file: string): boolean => file.startsWith('src/client/lib/tween/')
+  const scanned = [...graph.files.filter((file) => file !== 'src/__tests__/architecture.test.ts' && !vendored(file)), 'package.json', 'vite.config.ts']
   const texts = scanned.map((file) => ({ file, text: fs.readFileSync(path.join(root, file), 'utf8') }))
 
-  it.each(RETIRED)('$token ($reason)', ({ token, ignoreCase }) => {
-    const found = (text: string): boolean => ignoreCase ? text.toLowerCase().includes(token.toLowerCase()) : text.includes(token)
-    expect(texts.filter(({ text }) => found(text)).map(({ file }) => file)).toEqual([])
+  it.each(RETIRED)('$name ($reason)', ({ pattern }) => {
+    expect(texts.filter(({ text }) => pattern.test(text)).map(({ file }) => file)).toEqual([])
   })
 })

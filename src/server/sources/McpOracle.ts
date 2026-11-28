@@ -4,13 +4,10 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import { ResourceUpdatedNotificationSchema, Tool } from '@modelcontextprotocol/sdk/types.js'
 import {
-  CONTRACT_VERSION, EMPTY_PARAMS_SCHEMA, LinkV2, Manifest, ManifestContext, ManifestSchema, Message, MessageSchema, NodeV2,
+  CONTRACT_VERSION, ContextRequest, EMPTY_PARAMS_SCHEMA, Link, Manifest, ManifestContext, ManifestSchema, Message, MessageSchema, Node,
   SnapshotMessage, checkParams, validateSnapshot,
 } from '../../contract'
 import IEventsGraphCollectionContext from '../domain/IEventsGraphCollectionContext'
-import IEventsGraphCollectionContextRequest from '../domain/IEventsGraphCollectionContextRequest'
-import IEventsGraphCollectionContextResponse from '../domain/IEventsGraphCollectionContextResponse'
-import IUpdateGraphDataCallback from '../domain/IUpdateGraphDataCallback'
 import { CloseFeed, FeedSend } from '../domain/IFeedContext'
 import { logger } from '../lib/logger'
 import { McpContextConfig, McpSourceConfig } from './config'
@@ -58,14 +55,14 @@ interface Watcher {
   lost(reason: string): void
 }
 
-type Graph = { nodes: NodeV2[], links: LinkV2[] }
+type Graph = { nodes: Node[], links: Link[] }
 
 /**
  * McpOracle
  *
  * @description An oracle backed by an MCP server, over stdio or streamable HTTP. The anti-corruption layer for MCP:
  *              tools and resources become contexts, a tool's input schema becomes the context's params, answers are
- *              mapped to contract v2 and validated, and a subscribed resource becomes a feed of deltas.
+ *              mapped to the contract and validated, and a subscribed resource becomes a feed of deltas.
  */
 
 export default class McpOracle implements RemoteOracle {
@@ -157,7 +154,7 @@ export default class McpOracle implements RemoteOracle {
       return undefined
     }
 
-    const base = { id: context.id, contractVersion: '2' as const, encoding: context.encoding }
+    const base = { id: context.id, encoding: context.encoding }
 
     if (context.tool !== undefined) {
       const tool = tools.get(context.tool)
@@ -361,16 +358,8 @@ export default class McpOracle implements RemoteOracle {
 
   findContextByID(): IEventsGraphCollectionContext | undefined { return undefined }
 
-  async getData(_request: IEventsGraphCollectionContextRequest): Promise<IEventsGraphCollectionContextResponse> {
-    throw new Error(`${this.config.id} speaks contract v2; open it as a feed`)
-  }
-
-  getDataStream(_request: IEventsGraphCollectionContextRequest, cb: IUpdateGraphDataCallback): void {
-    cb(new Error(`${this.config.id} speaks contract v2; open it as a feed`))
-  }
-
   // Parameters are checked against the tool's input schema here, so a browser cannot call a tool with anything else.
-  async openFeed(request: IEventsGraphCollectionContextRequest, send: FeedSend): Promise<CloseFeed> {
+  async openFeed(request: ContextRequest, send: FeedSend): Promise<CloseFeed> {
 
     if (!this._manifest) { await this.refresh() }
 
