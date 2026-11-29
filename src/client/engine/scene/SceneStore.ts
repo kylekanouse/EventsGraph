@@ -40,6 +40,8 @@ export interface Applied {
   slots: SlotChanges
 }
 
+export const OUTLINE_STYLES = { single: 1, double: 2, dashed: 3 } as const
+
 export const NODE_LIVE: number = 1,
              NODE_ICON: number = 2
 
@@ -93,6 +95,11 @@ export default class SceneStore {
 
   linkDistance        : Float32Array
 
+  // rgb and style per node: 0 none, 1 single, 2 double, 3 dashed.
+  nodeOutline         : Float32Array
+
+  nodeEmphasis        : Float32Array
+
   linkSource          : Uint32Array
 
   linkTarget          : Uint32Array
@@ -133,6 +140,8 @@ export default class SceneStore {
     this.nodeFlags    = new Uint8Array(initialCapacity)
     this.nodeCharge   = new Float32Array(initialCapacity).fill(NaN)
     this.linkDistance = new Float32Array(initialCapacity).fill(NaN)
+    this.nodeOutline  = new Float32Array(initialCapacity * 4)
+    this.nodeEmphasis = new Float32Array(initialCapacity)
     this.linkSource   = new Uint32Array(initialCapacity)
     this.linkTarget   = new Uint32Array(initialCapacity)
     this.linkColor    = new Float32Array(initialCapacity * 3)
@@ -159,6 +168,8 @@ export default class SceneStore {
       this.nodeState  = grow(this.nodeState, this.nodeCapacity)
       this.nodeFlags  = grow(this.nodeFlags, this.nodeCapacity)
       this.nodeCharge = grow(this.nodeCharge, this.nodeCapacity, NaN)
+      this.nodeOutline = grow(this.nodeOutline, this.nodeCapacity * 4)
+      this.nodeEmphasis = grow(this.nodeEmphasis, this.nodeCapacity)
     }
 
     return this.nodeHighWater++
@@ -190,6 +201,14 @@ export default class SceneStore {
     this.nodeColor.set(encoding.color, slot * 3)
     this.nodeFlags[slot] = NODE_LIVE | (encoding.icon ? NODE_ICON : 0)
     this.nodeCharge[slot] = encoding.charge ?? NaN
+    const outline = encoding.outline
+    if (outline) {
+      this.nodeOutline.set(outline.color, slot * 4)
+      this.nodeOutline[slot * 4 + 3] = OUTLINE_STYLES[outline.style]
+    } else {
+      this.nodeOutline.fill(0, slot * 4, slot * 4 + 4)
+    }
+    this.nodeEmphasis[slot] = encoding.emphasis ?? 0
   }
 
   private _encodeLink(record: StoredLink): void {
@@ -325,6 +344,8 @@ export default class SceneStore {
     this._nodeIndex.delete(id)
     this._nodeAt[slot] = undefined
     this.nodeFlags[slot] = 0
+    this.nodeOutline.fill(0, slot * 4, slot * 4 + 4)
+    this.nodeEmphasis[slot] = 0
     this.nodeState[slot] = 0
     this._freeNodes.push(slot)
 

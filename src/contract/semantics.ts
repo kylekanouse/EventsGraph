@@ -1,0 +1,69 @@
+import { z } from 'zod'
+import { LocalUrlSchema } from './encoding'
+
+const Key = z.string().min(1).max(100)
+
+const Label = z.string().min(1).max(200)
+
+// One scale for every source, so the viewer can draw health the same way whatever sent it.
+export const HealthSchema = z.enum(['ok', 'warning', 'critical', 'unknown', 'inactive'])
+
+export const OutcomeSchema = z.enum(['ok', 'warning', 'error'])
+
+export const FieldDescriptorSchema = z.object({
+  key: Key,
+  label: z.string().max(100).optional(),
+  type: z.enum(['string', 'number', 'boolean', 'time']).optional(),
+  unit: z.string().max(20).optional(),
+  format: z.enum(['number', 'percent', 'duration', 'bytes', 'time']).optional(),
+  role: z.enum(['health', 'primary', 'secondary', 'detail', 'identifier', 'hidden']).optional(),
+  // Maps the field's values to the health scale.
+  health: z.record(z.string().max(200), HealthSchema).optional(),
+}).strict().refine((field) => field.health === undefined || field.role === 'health', { message: 'a health map needs role "health"' })
+
+// A field is named by its key alone, or described.
+export const FieldRefSchema = z.union([Key, FieldDescriptorSchema])
+
+export const NodeKindSchema = z.object({ kind: Key, label: Label.optional(), plural: Label.optional(), icon: LocalUrlSchema.optional() }).strict()
+
+// `label` reads from the source ("calls"), `inverseLabel` from the target ("called by").
+export const LinkKindSchema = z.object({ kind: Key, label: Label.optional(), inverseLabel: Label.optional() }).strict()
+
+export const ActivityKindSchema = z.object({ kind: Key, label: Label.optional(), outcome: OutcomeSchema.optional() }).strict()
+
+export type Health = z.infer<typeof HealthSchema>
+export type Outcome = z.infer<typeof OutcomeSchema>
+export type FieldDescriptor = z.infer<typeof FieldDescriptorSchema>
+export type FieldRef = z.infer<typeof FieldRefSchema>
+export type NodeKind = z.infer<typeof NodeKindSchema>
+export type LinkKind = z.infer<typeof LinkKindSchema>
+export type ActivityKind = z.infer<typeof ActivityKindSchema>
+
+export const HEALTH_SEVERITY: Record<Health, number> = { critical: 4, warning: 3, unknown: 2, ok: 1, inactive: 0 }
+
+export const fieldKey = (ref: FieldRef): string => typeof ref === 'string' ? ref : ref.key
+
+export const fieldKeys = (refs: ReadonlyArray<FieldRef> | undefined): string[] | undefined => refs?.map(fieldKey)
+
+export const describeField = (ref: FieldRef): FieldDescriptor => typeof ref === 'string' ? { key: ref } : ref
+
+export const healthField = (refs: ReadonlyArray<FieldRef> | undefined): FieldDescriptor | undefined =>
+  refs?.map(describeField).find((field) => field.role === 'health')
+
+const SCALE = new Set<string>(HealthSchema.options)
+
+/**
+ * healthOf
+ *
+ * @description An entity's health from its health field: undefined when no field is declared, unknown when the
+ *              value is missing or unmapped, the mapped value, or the value itself when it is already on the scale.
+ */
+
+export const healthOf = (entity: { attrs?: Record<string, unknown> }, field: FieldDescriptor | undefined): Health | undefined => {
+  if (!field) { return undefined }
+  const value = entity.attrs?.[field.key]
+  if (value === undefined || value === null) { return 'unknown' }
+  const mapped = field.health?.[String(value)]
+  if (mapped) { return mapped }
+  return SCALE.has(String(value)) ? String(value) as Health : 'unknown'
+}

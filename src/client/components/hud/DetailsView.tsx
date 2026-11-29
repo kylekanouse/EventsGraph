@@ -7,13 +7,18 @@ import { clockTime, formatValue } from '../../viewmodel/format'
 import { ActivitySummary } from './SelectionView'
 import { FieldRow, SectionTitle } from './parts'
 import ActionMenu from './ActionMenu'
+import Semantics from '../../viewmodel/Semantics'
 
-const describeEntry = (entry: LogEntry, title: (id: string) => string): string => {
+const describeEntry = (entry: LogEntry, title: (id: string) => string, semantics?: Semantics): string => {
   switch (entry.type) {
     case 'activity': {
       const a = entry.activity
       const where = a.node !== undefined ? title(a.node) : `${title(a.source as string)} → ${title(a.target as string)}`
-      return `${a.kind} ${where}${a.label ? ` · ${a.label}` : ''}${a.magnitude !== undefined ? ` · ${formatValue(a.magnitude)}` : ''}`
+      const fields = semantics ? semantics.fields('activity', a.attrs).filter((f) => f.value !== undefined && f.role !== 'hidden').slice(0, 2)
+        .map((f) => ` · ${f.label} ${f.display}${f.unit ? ' ' + f.unit : ''}`).join('') : ''
+      const kind = semantics ? semantics.activityLabel(a.kind) : a.kind
+      const outcome = semantics && semantics.outcomeOf(a) === 'warning' ? ' · warning' : ''
+      return `${kind} ${where}${a.label ? ` · ${a.label}` : ''}${a.magnitude !== undefined ? ` · ${formatValue(a.magnitude)}` : ''}${fields}${outcome}`
     }
     case 'added': return `added ${entry.label ?? entry.node}`
     case 'removed': return `removed ${entry.label ?? entry.node}`
@@ -41,6 +46,7 @@ const DetailsView = ({ viewer, details }: { viewer: Viewer, details: EntityDetai
       <SectionTitle>Fields</SectionTitle>
       {[...details.summary, ...details.fields].map((field) => <FieldRow key={field.key} field={field} />)}
       {details.summary.length + details.fields.length === 0 && <Typography variant="body2" sx={{ color: 'text.secondary' }}>This source sends no fields for it</Typography>}
+      {details.withheld ? <Typography variant="body2" sx={{ color: 'text.secondary' }}>{details.withheld} declared {details.withheld === 1 ? 'field' : 'fields'} withheld by this server's field policy</Typography> : null}
       {details.description && (
         <>
           <SectionTitle>Description</SectionTitle>
@@ -63,7 +69,7 @@ const DetailsView = ({ viewer, details }: { viewer: Viewer, details: EntityDetai
           {details.activity.recent.map((entry) => (
             <Box key={entry.n} sx={{ display: 'flex', gap: 1, fontFamily: 'monospace', fontSize: 12, color: entry.type === 'activity' && entry.error ? 'error.main' : 'text.primary' }}>
               <span style={{ opacity: 0.7 }}>{clockTime(entry.at)}</span>
-              <span>{describeEntry(entry, title)}</span>
+              <span>{describeEntry(entry, title, viewer.semantics.get())}</span>
             </Box>
           ))}
         </>

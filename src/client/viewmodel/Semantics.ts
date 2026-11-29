@@ -1,9 +1,34 @@
-import { Activity, EncodingProfile, Link, ManifestContext, Node } from '../../contract'
+import {
+  Activity, EncodingProfile, FieldDescriptor, HEALTH_SEVERITY, Health, Link, ManifestContext, Node, Outcome, describeField, healthField,
+  healthOf,
+} from '../../contract'
 import { formatValue, ValueFormat } from './format'
 
 export type FieldRole = 'health' | 'primary' | 'secondary' | 'detail' | 'identifier' | 'hidden'
 
-export type Outcome = 'ok' | 'warning' | 'error'
+export type { Health, Outcome }
+
+const ROLE_ORDER: Record<FieldRole, number> = { health: 0, primary: 1, secondary: 2, detail: 3, identifier: 4, hidden: 5 }
+
+export interface HealthLook {
+  label: string
+  // Undefined for health that draws no ring.
+  color?: string
+  ring?: 'single' | 'double' | 'dashed'
+}
+
+// One fixed palette for every source; the ring style is a second cue so colour is never the only one.
+export const HEALTH_LOOK: Record<Health, HealthLook> = {
+  critical: { label: 'Critical', color: '#f85149', ring: 'double' },
+  warning: { label: 'Warning', color: '#d29922', ring: 'single' },
+  unknown: { label: 'Unknown', color: '#8b949e', ring: 'dashed' },
+  ok: { label: 'OK' },
+  inactive: { label: 'Inactive' },
+}
+
+export const HEALTH_ORDER: Health[] = ['critical', 'warning', 'unknown', 'ok', 'inactive']
+
+export { HEALTH_SEVERITY }
 
 export type EntityType = 'node' | 'link' | 'activity'
 
@@ -63,8 +88,8 @@ const titleCase = (key: string): string => key
  * Semantics
  *
  * @description Resolved meaning for one open context: which fields an entity has and in what order, what each
- *              drives in the encoding, how kinds and relations read, and whether an activity is an error. Answers
- *              from what the source declares, and falls back to inference from keys and the encoding profile.
+ *              drives in the encoding, how kinds and relations read, a node's health, and an activity's outcome.
+ *              Answers from what the source declares, and falls back to inference from keys and the encoding.
  */
 
 export default class Semantics {
@@ -85,40 +110,66 @@ export default class Semantics {
 
   sets(entity: EntityType, key: string): string[] | undefined { return this._sets[entity].get(key) }
 
-  // Declared keys first in their order, encoding-referenced keys before others; then attrs present but undeclared.
+  // Declared fields by role (health, primary, secondary, detail, identifier) in declared order; undeclared keys that
+  // the encoding reads count as primary. Attrs present but undeclared come last.
   fields(entity: EntityType, attrs: Record<string, unknown> | undefined): ResolvedField[] {
-    const declared = this.context?.fields?.[entity] || []
-    const present = Object.keys(attrs || {})
-    const keys = [...declared, ...present.filter((key) => !declared.includes(key))]
-    const ranked = keys
-      .map((key, i) => ({ key, i, encoded: this._sets[entity].has(key) }))
-      .sort((a, b) => Number(b.encoded) - Number(a.encoded) || a.i - b.i)
-    return ranked.map(({ key, encoded }) => {
-      const value = attrs?.[key]
-      return {
-        key,
-        label: titleCase(key),
+    const declared: FieldDescriptor[] = (this.context?.fields?.[entity] || []).map(describeField)
+    const declaredKeys = declared.map((field) => field.key)
+    const present = Object.keys(attrs || {}).filter((key) => !declaredKeys.includes(key)).map((key): FieldDescriptor => ({ key }))
+    const resolved = [...declared, ...present].map((field, i) => {
+      const described = Object.keys(field).length > 1
+      const role: FieldRole = field.role ?? (this._sets[entity].has(field.key) ? 'primary' : 'detail')
+      const value = attrs?.[field.key]
+      const sets = this._sets[entity].get(field.key)
+      const out: ResolvedField = {
+        key: field.key,
+        label: field.label ?? titleCase(field.key),
         value,
-        display: formatValue(value),
-        role: encoded ? 'primary' : 'detail',
-        ...(this._sets[entity].get(key) ? { sets: this._sets[entity].get(key) } : {}),
-        basis: 'inferred',
+        display: formatValue(value, { format: field.format }),
+        role,
+        basis: described ? 'declared' : 'inferred',
+        ...(field.unit ? { unit: field.unit } : {}),
+        ...(field.format ? { format: field.format } : {}),
+        ...(sets ? { sets } : {}),
       }
+      return { out, i, rank: ROLE_ORDER[role] }
     })
+    return resolved.sort((a, b) => a.rank - b.rank || a.i - b.i).map(({ out }) => out)
+  }
+
+  // Undefined when the source declares no health field: then nothing on screen claims a health.
+  healthOf(node: Pick<Node, 'attrs'>): Health | undefined {
+    return healthOf(node, healthField(this.context?.fields?.node))
+  }
+
+  get declaresHealth(): boolean { return !!healthField(this.context?.fields?.node) }
+
+  activityLabel(kind: string): string {
+    return this.context?.kinds?.activity?.find((k) => k.kind === kind)?.label ?? kind
   }
 
   kindLabel(kind: string | undefined, plural: boolean = false): string {
     if (!kind) { return plural ? 'Nodes without a kind' : 'No kind' }
-    const label = titleCase(kind)
-    return plural ? (label.endsWith('s') ? label : label + 's') : label
+    const declared = this.context?.kinds?.node?.find((k) => k.kind === kind)
+    const label = declared?.label ?? titleCase(kind)
+    if (!plural) { return label }
+    return declared?.plural ?? (label.endsWith('s') ? label : label + 's')
   }
 
-  // How a node reads a relation it is part of: outgoing "→ calls", incoming "← calls".
+  // How a node reads a relation it is part of: the declared label outgoing ("calls") and inverse label incoming
+  // ("called by"); without them, "→ calls" and "← calls".
   relationPhrase(kind: string | undefined, direction: 'in' | 'out'): string {
-    return `${direction === 'out' ? '→' : '←'} ${kind || 'linked'}`
+    const declared = kind ? this.context?.kinds?.link?.find((k) => k.kind === kind) : undefined
+    if (direction === 'out' && declared?.label) { return declared.label }
+    if (direction === 'in' && declared?.inverseLabel) { return declared.inverseLabel }
+    return `${direction === 'out' ? '→' : '←'} ${declared?.label ?? kind ?? 'linked'}`
   }
 
-  outcomeOf(activity: Pick<Activity, 'kind'>): Outcome {
+  // The activity's own outcome, else its kind's declared outcome, else an error only for a kind named error.
+  outcomeOf(activity: Pick<Activity, 'kind'> & { outcome?: Outcome }): Outcome {
+    if (activity.outcome) { return activity.outcome }
+    const declared = this.context?.kinds?.activity?.find((k) => k.kind === activity.kind)?.outcome
+    if (declared) { return declared }
     return activity.kind.toLowerCase() === 'error' ? 'error' : 'ok'
   }
 

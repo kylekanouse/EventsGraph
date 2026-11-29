@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { OutcomeSchema } from './semantics'
 
 export interface ContractLimits {
   maxNodesPerMessage: number
@@ -16,7 +17,10 @@ export const DEFAULT_LIMITS: ContractLimits = {
   maxAttrs: 32,
 }
 
-export const CONTRACT_VERSION = '2' as const
+export const CONTRACT_VERSION = '3' as const
+
+// At most this many recent activities ride on a snapshot, for the viewer's event log.
+export const MAX_BACKLOG: number = 500
 
 export const createSchemas = (limits: ContractLimits = DEFAULT_LIMITS) => {
 
@@ -60,6 +64,8 @@ export const createSchemas = (limits: ContractLimits = DEFAULT_LIMITS) => {
     durationMs: z.number().positive().max(60000).optional(),
     label: Text.optional(),
     attrs: Attrs.optional(),
+    // Overrides the outcome the activity's kind declares, for this one activity.
+    outcome: OutcomeSchema.optional(),
   }).strict().refine(
     (a) => (a.node !== undefined && a.source === undefined && a.target === undefined)
       || (a.node === undefined && a.source !== undefined && a.target !== undefined),
@@ -74,6 +80,9 @@ export const createSchemas = (limits: ContractLimits = DEFAULT_LIMITS) => {
   }).strict()
 
   // Payloads are what sources send; a message is a payload with the envelope only the session assigns.
+  // `at` is the source's time the graph was true, or the change happened.
+  const SourceTime = z.string().datetime({ offset: true })
+
   const shapes = {
     snapshot: {
       type: z.literal('snapshot'),
@@ -82,8 +91,11 @@ export const createSchemas = (limits: ContractLimits = DEFAULT_LIMITS) => {
         links: z.array(Link).max(limits.maxLinksPerMessage),
       }).strict(),
       rootNodeId: Id.optional(),
+      at: SourceTime.optional(),
+      // Recent activities for the event log; drawn as history only, never animated.
+      activities: z.array(Activity).max(MAX_BACKLOG).optional(),
     },
-    delta: { type: z.literal('delta'), delta: Delta },
+    delta: { type: z.literal('delta'), delta: Delta, at: SourceTime.optional() },
     activity: { type: z.literal('activity'), activity: Activity },
     progress: { type: z.literal('progress'), progress: z.number().min(0).max(1) },
     complete: { type: z.literal('complete') },

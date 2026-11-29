@@ -1,7 +1,7 @@
 import fs from 'fs'
 import { search } from 'jmespath'
 import { z } from 'zod'
-import { EncodingProfileSchema } from '../../contract'
+import { EncodingProfileSchema, ManifestContextSchema } from '../../contract'
 import { logger } from '../platform/logger'
 
 const Keys = z.array(z.string().min(1).max(100)).max(100)
@@ -41,9 +41,13 @@ const McpContextSchema = z.object({
   mapping: z.object({ nodes: JmesPath, links: JmesPath.optional() }).strict().optional(),
   subscribe: z.boolean().default(false),
   encoding: EncodingProfileSchema.optional(),
+  // What the fields and kinds mean, said by the operator since an MCP server cannot say it.
+  fields: ManifestContextSchema.innerType().shape.fields,
+  kinds: ManifestContextSchema.innerType().shape.kinds,
 }).strict()
   .refine((c) => (c.tool === undefined) !== (c.resource === undefined), 'a context names either a tool or a resource')
   .refine((c) => !c.subscribe || c.resource !== undefined, 'only a resource can be subscribed to')
+  .refine((c) => ManifestContextSchema.safeParse({ id: c.id, label: '', streamable: false, fields: c.fields, kinds: c.kinds }).success, 'fields or kinds break the manifest rules')
 
 const McpTransportSchema = z.discriminatedUnion('type', [
   z.object({

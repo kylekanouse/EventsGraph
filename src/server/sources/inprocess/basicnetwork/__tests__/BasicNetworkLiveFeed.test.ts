@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import BasicNetworkLiveFeed, { LiveStep } from '../BasicNetworkLiveFeed'
-import { ManifestSchema, Payload, PayloadSchema } from '../../../../../contract'
+import { ManifestSchema, Payload, PayloadSchema, fieldKeys, healthField } from '../../../../../contract'
 import { buildRegistry } from '../../..'
 
 const collect = (): { messages: Payload[], feed: BasicNetworkLiveFeed } => {
@@ -75,7 +75,9 @@ describe('the basic network oracle', () => {
     const live = manifests.find((m) => m.oracle.id === 'basicnetwork')?.contexts.find((c) => c.id === 'basicnetwork-live')
     expect(live?.streamable).toBe(true)
     expect(live?.encoding?.activities?.length).toBeGreaterThan(0)
-    expect(live?.fields).toEqual({ node: ['status', 'weight'] })
+    expect(fieldKeys(live?.fields?.node)).toEqual(['status', 'weight'])
+    expect(healthField(live?.fields?.node)?.health).toEqual({ ok: 'ok', degraded: 'warning', down: 'critical' })
+    expect(live?.kinds?.link).toEqual([{ kind: 'calls', label: 'calls', inverseLabel: 'called by' }])
   })
 
   it('opens the live context with its attrs intact, and refuses a context it does not have', async () => {

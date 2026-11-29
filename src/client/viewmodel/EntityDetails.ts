@@ -2,7 +2,7 @@ import { Link, Node, linkKey } from '../../contract'
 import type { Rgb } from '../engine/scene/SceneRenderer'
 import type { SceneReader } from './SceneReader'
 import EventLog, { LogEntry } from './EventLog'
-import Semantics, { ResolvedField } from './Semantics'
+import Semantics, { HEALTH_SEVERITY, Health, ResolvedField } from './Semantics'
 import { EntityRef, isNodeRef, refKey } from './refs'
 
 export interface AvailableAction {
@@ -28,6 +28,7 @@ export interface EntityHeader {
   kindLabel?: string
   id: string
   swatch?: Rgb
+  health?: Health
   updated?: { at: number, basis: 'source' | 'received' }
   source?: { oracle: string, context: string }
 }
@@ -40,7 +41,7 @@ export interface EntityDetails {
   withheld?: number
   description?: string
   connections: Connection[]
-  activity: { counts: Record<string, number>, errors60s: number, means: Record<string, number>, recent: LogEntry[] }
+  activity: { counts: Record<string, number>, errors60s: number, means: Record<string, number>, fields: ResolvedField[], recent: LogEntry[] }
   record: Record<string, unknown>
   actions: AvailableAction[]
   removed?: true
@@ -76,13 +77,20 @@ const split = (fields: ResolvedField[]): { summary: ResolvedField[], fields: Res
   return { summary, fields: visible.filter((field) => !summary.includes(field)) }
 }
 
+// Means of numeric activity fields, labelled as the source declares them.
+const activityOf = (inputs: DetailsInputs, key: string): EntityDetails['activity'] => {
+  const { fieldMeans, ...activity } = inputs.log.entity(key)
+  const fields = Object.keys(fieldMeans).length ? inputs.semantics.fields('activity', fieldMeans).filter((field) => field.value !== undefined && field.role !== 'hidden') : []
+  return { ...activity, fields, recent: inputs.log.recent(key, 10) }
+}
+
 const sumCounts = (counts: Record<string, number>): number => Object.values(counts).reduce((a, b) => a + b, 0)
 
 const removed = (ref: EntityRef, previous: EntityDetails | undefined): EntityDetails => ({
   ref,
   header: previous?.header ?? { title: isNodeRef(ref) ? ref.node : `${ref.link.source} → ${ref.link.target}`, id: isNodeRef(ref) ? ref.node : linkKey(ref.link.source, ref.link.target) },
   summary: [], fields: [], connections: [], record: previous?.record ?? {}, actions: [],
-  activity: { counts: {}, errors60s: 0, means: {}, recent: [] },
+  activity: { counts: {}, errors60s: 0, means: {}, fields: [], recent: [] },
   removed: true,
 })
 
@@ -108,8 +116,6 @@ export const buildNodeDetails = (id: string, inputs: DetailsInputs, previous?: E
     }
   }).sort((a, b) => b.requests60s - a.requests60s || a.title.localeCompare(b.title))
 
-  const activity = log.entity(refKey(ref))
-
   return {
     ref,
     header: {
@@ -118,14 +124,15 @@ export const buildNodeDetails = (id: string, inputs: DetailsInputs, previous?: E
       kindLabel: node.kind ? semantics.kindLabel(node.kind) : undefined,
       id,
       swatch: inputs.swatch?.(node),
-      updated: updatedAt !== undefined ? { at: updatedAt, basis: 'received' } : undefined,
+      health: semantics.healthOf(node),
+      updated: updatedAt,
       source: inputs.source,
     },
     ...split(semantics.fields('node', node.attrs)),
     withheld: inputs.withheld?.('node'),
     description: node.desc && node.desc !== node.label ? node.desc : undefined,
     connections,
-    activity: { ...activity, recent: log.recent(refKey(ref), 10) },
+    activity: activityOf(inputs, refKey(ref)),
     record: { ...node },
     actions: nodeActions(node),
   }
@@ -137,8 +144,7 @@ export const buildLinkDetails = (link: { source: string, target: string }, input
   const record: Readonly<Link> | undefined = inputs.reader.linkRecord(link.source, link.target)
   if (!record) { return removed(ref, previous) }
 
-  const { semantics, log } = inputs
-  const activity = log.entity(refKey(ref))
+  const { semantics } = inputs
   const title = semantics.linkTitle(record, (id) => nodeTitle(inputs, id))
 
   return {
@@ -156,7 +162,7 @@ export const buildLinkDetails = (link: { source: string, target: string }, input
       { ref: { node: record.source }, title: nodeTitle(inputs, record.source), phrase: 'from', direction: 'in', requests60s: 0 },
       { ref: { node: record.target }, title: nodeTitle(inputs, record.target), phrase: 'to', direction: 'out', requests60s: 0 },
     ],
-    activity: { ...activity, recent: log.recent(refKey(ref), 10) },
+    activity: activityOf(inputs, refKey(ref)),
     record: { ...record },
     actions: [],
   }
@@ -173,28 +179,34 @@ export const buildHoverSummary = (ref: EntityRef, inputs: DetailsInputs): HoverS
 
 export interface Overview {
   kinds: Array<{ kind: string, label: string, count: number, swatch?: Rgb }>
-  // Entities with the most errors in the last 60 seconds, worst first.
-  worst: Array<{ ref: EntityRef, title: string, errors60s: number }>
+  // Nodes by health; empty when the source declares no health field.
+  health: Partial<Record<Health, number>>
+  // Unhealthy nodes and nodes with errors in the last 60 seconds: worst health first, then most errors.
+  worst: Array<{ ref: EntityRef, title: string, errors60s: number, health?: Health }>
   nodes: number
 }
 
 export const buildOverview = (inputs: DetailsInputs, limit: number = 5): Overview => {
   const kinds = new Map<string, { count: number, swatch?: Rgb }>()
   const worst: Overview['worst'] = []
+  const health: Overview['health'] = {}
   for (const handle of inputs.reader.nodes()) {
     const kind = handle.kind ?? ''
+    const record = inputs.reader.record(handle.id)
     const entry = kinds.get(kind)
-    if (entry) { entry.count++ } else {
-      const record = inputs.reader.record(handle.id)
-      kinds.set(kind, { count: 1, swatch: record ? inputs.swatch?.(record) : undefined })
-    }
+    if (entry) { entry.count++ } else { kinds.set(kind, { count: 1, swatch: record ? inputs.swatch?.(record) : undefined }) }
+    const state = record ? inputs.semantics.healthOf(record) : undefined
+    if (state) { health[state] = (health[state] ?? 0) + 1 }
     const errors60s = inputs.log.entity('node:' + handle.id).errors60s
-    if (errors60s > 0) { worst.push({ ref: { node: handle.id }, title: handle.label || handle.id, errors60s }) }
+    const unhealthy = state !== undefined && HEALTH_SEVERITY[state] > HEALTH_SEVERITY.ok
+    if (errors60s > 0 || unhealthy) { worst.push({ ref: { node: handle.id }, title: handle.label || handle.id, errors60s, ...(state ? { health: state } : {}) }) }
   }
+  const severity = (h: Health | undefined): number => h ? HEALTH_SEVERITY[h] : 0
   return {
     kinds: [...kinds].map(([kind, { count, swatch }]) => ({ kind, label: inputs.semantics.kindLabel(kind || undefined, count !== 1), count, swatch }))
       .sort((a, b) => b.count - a.count || Number(a.kind === '') - Number(b.kind === '') || a.label.localeCompare(b.label)),
-    worst: worst.sort((a, b) => b.errors60s - a.errors60s || a.title.localeCompare(b.title)).slice(0, limit),
+    health,
+    worst: worst.sort((a, b) => severity(b.health) - severity(a.health) || b.errors60s - a.errors60s || a.title.localeCompare(b.title)).slice(0, limit),
     nodes: inputs.reader.size,
   }
 }

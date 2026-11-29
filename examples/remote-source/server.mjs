@@ -1,4 +1,4 @@
-// A remote Events Graph source in one file with no dependencies. It speaks contract v2 over HTTP:
+// A remote Events Graph source in one file with no dependencies. It speaks contract v3 over HTTP:
 //   GET  /eventsgraph/v2/manifest
 //   POST /eventsgraph/v2/contexts/{contextId}/query          (body: params JSON)   -> a snapshot message
 //   GET  /eventsgraph/v2/contexts/{contextId}/feed?params=..   -> text/event-stream of messages
@@ -15,8 +15,10 @@ const TOKEN = process.env.EXAMPLE_REMOTE_TOKEN
 const HEARTBEAT_MS = 15000
 const STATUSES = ['ok', 'ok', 'ok', 'degraded', 'down']
 
+const VERSION = '3'
+
 const manifest = {
-  contractVersion: '2',
+  contractVersion: VERSION,
   oracle: { id: 'example-remote', label: 'Example remote source', description: 'A mock service mesh that changes while you watch' },
   contexts: [
     {
@@ -30,7 +32,19 @@ const manifest = {
           rate: { type: 'number', title: 'Messages per second', minimum: 0.2, maximum: 20, default: 2 },
         },
       },
-      fields: { node: ['status', 'weight', 'owner'], activity: ['latencyMs'] },
+      fields: {
+        node: [
+          { key: 'status', label: 'Status', role: 'health', health: { ok: 'ok', degraded: 'warning', down: 'critical' } },
+          { key: 'weight', label: 'Weight', type: 'number', role: 'primary' },
+          { key: 'owner', label: 'Owner', role: 'identifier' },
+        ],
+        activity: [{ key: 'latencyMs', label: 'Latency', type: 'number', unit: 'ms', role: 'primary' }],
+      },
+      kinds: {
+        node: [{ kind: 'gateway', label: 'Gateway' }, { kind: 'database', label: 'Database' }, { kind: 'service', label: 'Service', plural: 'Services' }],
+        link: [{ kind: 'calls', label: 'calls', inverseLabel: 'called by' }, { kind: 'reads', label: 'reads from', inverseLabel: 'read by' }],
+        activity: [{ kind: 'request', label: 'Request' }, { kind: 'error', label: 'Error', outcome: 'error' }],
+      },
       encoding: {
         nodes: [
           { match: { kind: 'gateway' }, color: '#58a6ff', size: 9 },
@@ -66,7 +80,7 @@ const pick = (items) => items[Math.floor(Math.random() * items.length)]
 const clamp = (value, min, max, fallback) => (typeof value === 'number' && Number.isFinite(value)) ? Math.min(max, Math.max(min, value)) : fallback
 
 const topology = (count) => {
-  const nodes = [{ id: 'gateway', label: 'Gateway', kind: 'gateway' }, { id: 'db', label: 'Database', kind: 'database' }]
+  const nodes = [{ id: 'gateway', label: 'Gateway', kind: 'gateway', attrs: { status: 'ok' } }, { id: 'db', label: 'Database', kind: 'database', attrs: { status: 'ok' } }]
   const links = []
   for (let i = 1; i <= count; i++) {
     const id = `svc-${i}`
@@ -115,18 +129,25 @@ const openFeed = (req, res, params) => {
 
   const send = (type, body) => {
     seq += 1
-    const message = { contractVersion: '2', feed, seq, type, ...body }
+    const message = { contractVersion: VERSION, feed, seq, type, ...body }
     res.write(`event: ${type}\nid: ${seq}\ndata: ${JSON.stringify(message)}\n\n`)
   }
 
-  send('snapshot', { graph: { nodes: [...nodes.values()], links } })
+  // A few recent requests ride on the snapshot so a new viewer's event log does not start empty.
+  const now = Date.now()
+  const backlog = links.filter((link) => link.kind === 'calls').slice(0, 10).map((link, i) => ({
+    id: `${feed}:backlog-${i}`, at: new Date(now - (10 - i) * 1000).toISOString(), kind: 'request', source: link.source, target: link.target, attrs: { latencyMs: Math.round(Math.random() * 300) },
+  }))
+  send('snapshot', { graph: { nodes: [...nodes.values()], links }, at: new Date(now).toISOString(), activities: backlog })
 
   const step = () => {
     const services = [...nodes.values()].filter((n) => n.kind === 'service')
     const roll = Math.random()
     if (roll < 0.55 && links.length) {
       const link = pick(links)
-      send('activity', { activity: { id: `${feed}:${seq + 1}`, at: new Date().toISOString(), kind: 'request', source: link.source, target: link.target, magnitude: Math.round(Math.random() * 100) / 100, attrs: { latencyMs: Math.round(Math.random() * 300) } } })
+      const latencyMs = Math.round(Math.random() * 300)
+      // A slow request is still a request, but one that went wrong.
+      send('activity', { activity: { id: `${feed}:${seq + 1}`, at: new Date().toISOString(), kind: 'request', source: link.source, target: link.target, magnitude: Math.round(Math.random() * 100) / 100, attrs: { latencyMs }, ...(latencyMs > 280 ? { outcome: 'warning' } : {}) } })
     } else if (roll < 0.65 && services.length) {
       send('activity', { activity: { id: `${feed}:${seq + 1}`, at: new Date().toISOString(), kind: 'error', node: pick(services).id } })
     } else if (roll < 0.8 && added.length < 10) {
@@ -136,17 +157,17 @@ const openFeed = (req, res, params) => {
       nodes.set(id, node)
       links.push(link)
       added.push(id)
-      send('delta', { delta: { upsertNodes: [node], upsertLinks: [link] } })
+      send('delta', { delta: { upsertNodes: [node], upsertLinks: [link] }, at: new Date().toISOString() })
     } else if (roll < 0.9 && added.length) {
       const id = added.shift()
       nodes.delete(id)
       links = links.filter((l) => l.source !== id && l.target !== id)
-      send('delta', { delta: { removeNodes: [id] } })
+      send('delta', { delta: { removeNodes: [id] }, at: new Date().toISOString() })
     } else if (services.length) {
       const node = pick(services)
       const updated = { ...node, attrs: { ...node.attrs, status: pick(STATUSES), weight: 1 + Math.floor(Math.random() * 10) } }
       nodes.set(node.id, updated)
-      send('delta', { delta: { upsertNodes: [updated] } })
+      send('delta', { delta: { upsertNodes: [updated] }, at: new Date().toISOString() })
     }
   }
 
@@ -181,7 +202,7 @@ const server = http.createServer(async (req, res) => {
       const graph = contextId === 'inventory' ? inventory(params.region === 'south' ? 'south' : 'north')
         : contextId === 'topology' ? topology(Math.round(clamp(params.services, 3, 40, 8))) : undefined
       if (!graph) { return json(res, 404, { error: 'unknown context' }) }
-      return json(res, 200, { contractVersion: '2', feed: randomUUID(), seq: 1, type: 'snapshot', graph })
+      return json(res, 200, { contractVersion: VERSION, feed: randomUUID(), seq: 1, type: 'snapshot', graph, at: new Date().toISOString() })
     }
 
     if (action === 'feed' && req.method === 'GET') {

@@ -44,12 +44,21 @@ export type DeltaResult = { ok: true, changes: ChangeSet } | { ok: false, reason
 
 export type Rgb = [number, number, number]
 
+// A ring drawn inside the node's edge; the style is a second cue, so colour is never the only one.
+export interface Outline {
+  color: Rgb
+  style: 'single' | 'double' | 'dashed'
+}
+
 export interface NodeInstruction {
   size: number
   color: Rgb
   icon?: string
   // Many-body strength for this node; the layout's default when absent.
   charge?: number
+  outline?: Outline
+  // Above zero, the node keeps its label at distances where others lose theirs; higher wins.
+  emphasis?: number
 }
 
 export interface LinkInstruction {
@@ -70,6 +79,7 @@ export interface ActivityInstruction {
   color: Rgb
   radius: number
   durationMs: number
+  shape?: 'dot' | 'diamond'
   sound?: { url: string, volume?: number }
 }
 

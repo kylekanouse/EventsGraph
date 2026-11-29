@@ -27,7 +27,7 @@ const Legend = ({ sections, filter }: { sections: LegendSection[], filter: ViewF
                 sx={{ p: 0.25 }}
               />
             )}
-            <SwatchDot swatch={row.swatch} shape={row.shape} />
+            <SwatchDot swatch={row.swatch} shape={row.shape} ring={row.ring} />
             <Typography variant="body2" sx={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {row.label}{row.detail && <Box component="span" sx={{ color: 'text.secondary' }}> · {row.detail}</Box>}
             </Typography>

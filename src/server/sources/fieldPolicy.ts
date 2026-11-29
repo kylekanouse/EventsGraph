@@ -1,9 +1,16 @@
-import { Activity, Link, Node, Payload } from '../../contract'
+import { Activity, Link, ManifestContext, Node, Payload, fieldKeys } from '../../contract'
 
 export interface FieldPolicy {
   node?: string[]
   link?: string[]
   activity?: string[]
+}
+
+// A context's declared fields as a policy: the keys of each list, whether named or described.
+export const declaredPolicy = (fields: ManifestContext['fields']): FieldPolicy | undefined => fields && {
+  node: fieldKeys(fields.node),
+  link: fieldKeys(fields.link),
+  activity: fieldKeys(fields.activity),
 }
 
 type Attrs = Node['attrs']
@@ -31,6 +38,7 @@ export const applyFieldPolicy = <T extends Payload>(message: T, policy: FieldPol
           nodes: payload.graph.nodes.map((node) => withAttrs<Node>(node, policy.node)),
           links: payload.graph.links.map((link) => withAttrs<Link>(link, policy.link)),
         },
+        ...(payload.activities ? { activities: payload.activities.map((activity) => withAttrs<Activity>(activity, policy.activity)) } : {}),
       } as T
     case 'delta':
       return {

@@ -12,7 +12,9 @@
           "weight"
         ],
         "link": [],
-        "activity": []
+        "activity": [
+          "latencyMs"
+        ]
       }
     },
     {
@@ -34,6 +36,17 @@
         {
           "id": "hosts",
           "tool": "list_hosts",
+          "fields": {
+            "node": [
+              { "key": "load", "label": "Load", "type": "number", "unit": "%", "role": "primary" }
+            ]
+          },
+          "kinds": {
+            "node": [
+              { "kind": "switch", "label": "Switch" },
+              { "kind": "server", "label": "Server" }
+            ]
+          },
           "mapping": {
             "nodes": "hosts[].{id: name, label: name, kind: role, attrs: {load: load}}",
             "links": "cables[].{source: from, target: to}"
@@ -44,6 +57,17 @@
           "label": "Racks (live)",
           "resource": "inventory://racks",
           "subscribe": true,
+          "fields": {
+            "node": [
+              { "key": "status", "label": "Status", "role": "health", "health": { "up": "ok", "degraded": "warning", "down": "critical" } }
+            ]
+          },
+          "kinds": {
+            "node": [
+              { "kind": "rack", "label": "Rack" },
+              { "kind": "machine", "label": "Machine" }
+            ]
+          },
           "mapping": {
             "nodes": "[racks[].{id: id, label: label, kind: `rack`}, machines[].{id: name, label: name, kind: `machine`, attrs: {status: status}}][]",
             "links": "machines[].{source: rack, target: name}"

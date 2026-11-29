@@ -81,7 +81,10 @@ through nodes by kind, and filter by kind.
 
 ## 4. The graph contract
 
-Schemas: `src/contract/schemas.ts`, `manifest.ts`, `params.ts`, `encoding.ts`, `graphRules.ts`, `requests.ts`.
+Schemas: `src/contract/schemas.ts`, `manifest.ts`, `semantics.ts`, `params.ts`, `encoding.ts`, `graphRules.ts`,
+`requests.ts`. This is contract version 3. A version 2 source keeps working unchanged: every key version 3 added is
+optional, and a manifest may say `'2'` or `'3'`. A source must not send version 3 keys to a server on version 2,
+because every object is strict.
 Every object is strict: an unknown key makes it invalid. Open-ended data belongs in `attrs`.
 
 ### 4.1 Node
@@ -123,6 +126,7 @@ Text fields are at most 2,000 characters.
 | `durationMs` | positive number, at most 60,000 | Overrides how long the particle or pulse lasts |
 | `label` | string | |
 | `attrs` | as for nodes | |
+| `outcome` | `'ok'`, `'warning'` or `'error'` | Overrides the outcome the activity's kind declares (§4.6), for this one activity: a `request` that failed |
 
 ### 4.4 Payloads and messages
 
@@ -130,9 +134,12 @@ A source sends **payloads**:
 
 ```ts
 type Payload =
-  | { type: 'snapshot', graph: { nodes: Node[], links: Link[] }, rootNodeId?: string }
+  | { type: 'snapshot', graph: { nodes: Node[], links: Link[] }, rootNodeId?: string,
+      at?: string,                 // source time the graph was true
+      activities?: Activity[] }    // recent activities for the viewer's event log, at most 500
   | { type: 'delta',    delta: { upsertNodes?: Node[], removeNodes?: string[],
-                                 upsertLinks?: Link[], removeLinks?: { source: string, target: string }[] } }
+                                 upsertLinks?: Link[], removeLinks?: { source: string, target: string }[] },
+      at?: string }                // source time of the change
   | { type: 'activity', activity: Activity }
   | { type: 'progress', progress: number }          // 0 to 1
   | { type: 'complete' }
@@ -142,8 +149,14 @@ type Payload =
 A viewer receives **messages**: the same payload with an envelope that Events Graph assigns per viewer.
 
 ```ts
-type Message = { contractVersion: '2', feed: string, seq: number } & Payload
+type Message = { contractVersion: '3', feed: string, seq: number } & Payload
 ```
+
+- **Source time.** `at` lets the viewer say when something was true at the source ("updated 4 s ago") rather than
+  when it arrived ("received").
+- **Backlog.** A snapshot's `activities` seed the viewer's event log, so a new viewer does not start with an empty
+  one. They are listed, never animated. Each must name a node or link in the same snapshot; one that does not is
+  dropped on its own and counted as invalid in the feed's health, and the snapshot still applies.
 
 `seq` starts at 1 for each feed and increases by one per message the viewer receives. A source never chooses a
 viewer's feed id or seq. The remote protocol carries whole messages on its own wire (§5.1), but their `feed` and
@@ -171,7 +184,7 @@ with `feedRejected` (§7).
 
 ```ts
 type Manifest = {
-  contractVersion: '2'
+  contractVersion: '2' | '3'
   oracle: { id: string, label: string, description?: string }
   contexts: Array<{
     id: string
@@ -179,12 +192,42 @@ type Manifest = {
     streamable: boolean          // false: one snapshot, then complete
     params: ParamsSchema         // §4.7
     encoding?: EncodingProfile   // §6.3
-    fields?: { node?: string[], link?: string[], activity?: string[] }   // attrs keys the context sends
+    fields?: { node?: FieldRef[], link?: FieldRef[], activity?: FieldRef[] }   // attrs keys the context sends
+    kinds?: { node?: NodeKind[], link?: LinkKind[], activity?: ActivityKind[] }
   }>
 }
+
+type FieldRef = string | FieldDescriptor     // a key alone, or the key described
+
+type FieldDescriptor = {
+  key: string
+  label?: string                 // "Latency"
+  type?: 'string' | 'number' | 'boolean' | 'time'
+  unit?: string                  // "ms", at most 20 characters
+  format?: 'number' | 'percent' | 'duration' | 'bytes' | 'time'
+  role?: 'health' | 'primary' | 'secondary' | 'detail' | 'identifier' | 'hidden'
+  health?: Record<string, Health>   // value → health; only with role 'health'
+}
+
+type Health = 'ok' | 'warning' | 'critical' | 'unknown' | 'inactive'
+type NodeKind = { kind: string, label?: string, plural?: string, icon?: string }        // icon: a path on Events Graph
+type LinkKind = { kind: string, label?: string, inverseLabel?: string }                // "calls" / "called by"
+type ActivityKind = { kind: string, label?: string, outcome?: 'ok' | 'warning' | 'error' }
 ```
 
 A context does not name a contract version; the manifest's `contractVersion` covers it.
+
+**What the fields and kinds mean.** Everything here is optional; without it the viewer infers what it can from keys
+and the encoding profile, and says so.
+
+- **Roles** order a node's fields in the viewer: `health`, then `primary` (shown in the summary), `secondary`,
+  `detail`, `identifier`; `hidden` fields are left out of the panels. A field the encoding reads counts as `primary`
+  unless it says otherwise.
+- **Health.** At most one field per list has role `health`. A node's health is the value's entry in `health`, the
+  value itself if it is already on the scale, or `unknown` if it is missing or unmapped. With no health field the
+  viewer claims no health at all. The same function (`healthOf` in `semantics.ts`) runs on the server and the viewer.
+- **Kinds** give labels, plurals, relation phrases in both directions, and an activity kind's default outcome.
+- **Rules.** A field key appears at most once per list, and a kind at most once per kind list.
 
 ### 4.7 Parameters
 
@@ -217,6 +260,9 @@ There are three ways to provide data. All three go through the same feed boundar
 ### 5.1 Remote source (HTTP + server-sent events)
 
 **Endpoints the source implements:**
+
+The paths keep `/eventsgraph/v2/` under contract version 3: the protocol did not change, only optional keys were
+added.
 
 | Method and path | Answers |
 | :-- | :-- |
@@ -312,6 +358,9 @@ ids, no dangling links) or the feed ends with an `error`. A context whose tool i
 be subscribed to, is left out of the manifest. There is one connection per MCP source and one subscription per
 resource, shared by every viewer. If the server exits, open feeds end with `source-unavailable` and the source is
 retried when the oracles are next listed.
+
+A context in the configuration may also carry `fields` and `kinds` (§4.6), which become its manifest's: an MCP
+server cannot say what its fields mean, so the operator does.
 
 Contexts come only from configuration; tools and resources are not discovered. A tool is never polled to make a
 feed, and resource templates are not supported.
@@ -422,6 +471,13 @@ type EncodingProfile = {
   elsewhere.
 - **`width`** is accepted but not drawn: the engine draws links as 1-pixel lines.
 
+**Meaning on top of the profile.** When a context declares a health field (§4.6), Events Graph adds two cues to
+whatever the profile draws, with one fixed palette for every source: a ring inside the node's edge (warning: amber,
+single; critical: red, double; unknown: grey, dashed; ok: none) and label emphasis, so unhealthy nodes keep their
+labels at distances where healthy ones lose theirs. Inactive nodes are dimmed. An activity whose outcome is `error`
+(§4.3, §4.6) is drawn as a diamond rather than a dot, so errors differ by shape and not only by colour. The legend
+explains both.
+
 ### 6.4 Interaction
 
 - **Hover** brightens a node or link and, after a short delay, shows a card with its title, kind and up to three
@@ -527,14 +583,24 @@ given: a room carries presence, never graph data. Join from the HUD's Room panel
 
 ```json
 {
-  "contractVersion": "2",
+  "contractVersion": "3",
   "oracle": { "id": "mesh", "label": "Service mesh" },
   "contexts": [{
     "id": "topology",
     "label": "Topology (live)",
     "streamable": true,
     "params": { "type": "object", "properties": { "services": { "type": "integer", "minimum": 3, "maximum": 40, "default": 8 } } },
-    "fields": { "node": ["status", "weight"] },
+    "fields": {
+      "node": [
+        { "key": "status", "label": "Status", "role": "health", "health": { "ok": "ok", "degraded": "warning", "down": "critical" } },
+        { "key": "weight", "label": "Weight", "type": "number", "role": "primary" }
+      ],
+      "activity": [{ "key": "latencyMs", "label": "Latency", "type": "number", "unit": "ms" }]
+    },
+    "kinds": {
+      "link": [{ "kind": "calls", "label": "calls", "inverseLabel": "called by" }],
+      "activity": [{ "kind": "error", "outcome": "error" }]
+    },
     "encoding": {
       "nodes": [
         { "match": { "kind": "service" }, "size": { "from": "attrs.weight", "scale": "sqrt", "domain": [1, 10], "range": [3, 9] },
@@ -560,16 +626,18 @@ given: a room carries presence, never graph data. Join from the HUD's Room panel
     "links": [
       { "source": "gateway", "target": "svc-1", "kind": "calls" },
       { "source": "svc-1", "target": "db", "kind": "reads" }
-    ] } }
+    ] },
+  "at": "2026-11-28T11:59:59Z",
+  "activities": [{ "id": "a-0", "at": "2026-11-28T11:59:58Z", "kind": "request", "source": "gateway", "target": "svc-1" }] }
 
-{ "type": "delta", "delta": {
+{ "type": "delta", "at": "2026-11-28T12:00:01Z", "delta": {
     "upsertNodes": [{ "id": "svc-2", "label": "Billing", "kind": "service", "attrs": { "status": "degraded", "weight": 2 } }],
     "upsertLinks": [{ "source": "gateway", "target": "svc-2", "kind": "calls" }] } }
 
-{ "type": "activity", "activity": { "id": "a-1", "at": "2026-11-28T12:00:00Z", "kind": "request", "source": "gateway", "target": "svc-1", "magnitude": 0.4 } }
+{ "type": "activity", "activity": { "id": "a-1", "at": "2026-11-28T12:00:00Z", "kind": "request", "source": "gateway", "target": "svc-1", "magnitude": 0.4, "attrs": { "latencyMs": 312 }, "outcome": "warning" } }
 ```
 
-A viewer receives each with `"contractVersion": "2"`, its feed id and the next `seq` added.
+A viewer receives each with `"contractVersion": "3"`, its feed id and the next `seq` added.
 
 ### 10.3 Shapes for common data
 
@@ -586,6 +654,10 @@ A viewer receives each with `"contractVersion": "2"`, its feed id and the next `
 - [ ] Give each context an id, label, `streamable` and a params schema the form can show (§4.7).
 - [ ] Use `kind` on nodes, links and activities; encoding rules, navigation and filters key on it.
 - [ ] Put extra fields in `attrs`, declare them (`fields`, or the operator's `fieldPolicy`), and keep within 32 keys.
+- [ ] Describe what the fields mean: labels, units, roles, and a health field with its value map (§4.6).
+- [ ] Label kinds, give link kinds an `inverseLabel`, and give error-like activity kinds `outcome: 'error'`.
+- [ ] Send `at` on snapshots and deltas when the source knows when something was true, and a short `activities`
+      backlog on the snapshot if it has recent history.
 - [ ] Send a snapshot first; send deltas for changes, not new snapshots.
 - [ ] Give every activity a unique `id`, an `at`, a `kind`, and either a link or a node the graph holds.
 - [ ] End a non-streaming feed with `complete`; end a failing one with `error`.

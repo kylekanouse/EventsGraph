@@ -19,6 +19,9 @@ export const ActivitySummary = ({ details }: { details: EntityDetails }) => {
           {plural(count, kind, kind)}{details.activity.means[kind] !== undefined ? ` · mean magnitude ${formatValue(details.activity.means[kind])}` : ''}
         </Typography>
       ))}
+      {details.activity.fields.map((field) => (
+        <Typography key={field.key} variant="body2"><Box component="span" sx={{ color: 'text.secondary' }}>Mean {field.label}{field.unit ? `, ${field.unit}` : ''}:</Box> {field.display}</Typography>
+      ))}
       {details.activity.errors60s > errorKinds && <Typography variant="body2" sx={{ color: 'error.main' }}>{plural(details.activity.errors60s, 'error')} in all</Typography>}
     </Box>
   )
@@ -53,7 +56,7 @@ const SelectionView = ({ viewer, details, now }: { viewer: Viewer, details: Enti
           {details.fields.map((field) => <FieldRow key={field.key} field={field} />)}
         </>
       )}
-      {details.withheld ? <Typography variant="body2" sx={{ color: 'text.secondary' }}>{plural(details.withheld, 'field')} withheld by this server</Typography> : null}
+      {details.withheld ? <Typography variant="body2" sx={{ color: 'text.secondary' }}>{plural(details.withheld, 'declared field')} withheld by this server's field policy</Typography> : null}
       {details.connections.length > 0 && (
         <>
           <SectionTitle>Connections ({details.connections.length})</SectionTitle>
@@ -71,7 +74,7 @@ const SelectionView = ({ viewer, details, now }: { viewer: Viewer, details: Enti
       <ActivitySummary details={details} />
       {details.header.updated && (
         <Typography variant="caption" component="p" sx={{ color: 'text.secondary', mt: 1.5 }}>
-          {details.header.updated.basis === 'source' ? 'Updated' : 'Received'} {relativeTime(details.header.updated.at, now)}
+          {details.header.updated.basis === 'source' ? 'Updated at the source' : 'Received'} {relativeTime(details.header.updated.at, now)}
         </Typography>
       )}
     </Box>

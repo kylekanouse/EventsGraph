@@ -17,7 +17,8 @@ import CommandPrev from './commands/CommandPrev'
 import KeysController from './KeysController'
 import Entity from './Entity'
 import Stats from 'stats.js'
-import { Id, NodeState, SceneRenderer } from '../engine/scene/SceneRenderer'
+import { Id, NodeState, SceneEncoding, SceneRenderer } from '../engine/scene/SceneRenderer'
+import Semantics from '../viewmodel/Semantics'
 import SceneFeed, { FeedObserver } from '../feed/SceneFeed'
 import SceneEntityBridge from './SceneEntityBridge'
 import AFramePointerSource from '../engine/host/AFramePointerSource'
@@ -489,7 +490,8 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
   applyMessage(message: Message): EventsGraph { this._feed.apply(message); return this }
 
-  setEncodingProfile(profile?: EncodingProfile): EventsGraph { this._feed.setEncodingProfile(profile); return this }
+  // Returns the encoding the scene now draws with, so swatches elsewhere match it.
+  setEncoding(profile?: EncodingProfile, semantics?: Semantics): SceneEncoding { return this._feed.setEncoding(profile, semantics) }
 
   observeFeed(observer: FeedObserver): () => void { return this._feed.observe(observer) }
 

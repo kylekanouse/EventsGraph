@@ -14,7 +14,8 @@ const LABEL_COLOR: string = 'lavender',
 /**
  * LabelLayer
  *
- * @description At most LABEL_BUDGET node labels: the hovered node, active nodes, then the nodes nearest the camera.
+ * @description At most LABEL_BUDGET node labels: the hovered node, active nodes, emphasised nodes (most first), then
+ *              the nodes nearest the camera.
  *              Sprites are pooled and only re-rendered when their text changes.
  */
 
@@ -59,6 +60,12 @@ export default class LabelLayer {
     for (let slot = 0; slot < store.nodeHighWater; slot++) {
       if (store.nodeState[slot] === STATE_ACTIVE) { take(slot) }
     }
+
+    const emphasised: Slot[] = []
+    for (let slot = 0; slot < store.nodeHighWater; slot++) {
+      if (store.nodeEmphasis[slot] > 0 && labelled(slot)) { emphasised.push(slot) }
+    }
+    emphasised.sort((a, b) => store.nodeEmphasis[b] - store.nodeEmphasis[a]).forEach(take)
 
     if (chosen.length >= this._budget) { return chosen }
 

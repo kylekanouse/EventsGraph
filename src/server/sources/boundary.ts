@@ -1,6 +1,6 @@
 import { ContractLimits, DEFAULT_LIMITS, ManifestContext, Payload, createSchemas } from '../../contract'
 import { logger } from '../platform/logger'
-import { FieldPolicy, applyFieldPolicy } from './fieldPolicy'
+import { FieldPolicy, applyFieldPolicy, declaredPolicy } from './fieldPolicy'
 import { Close, OracleAdapter, PayloadSink } from './OracleAdapter'
 import { applyUrlPolicy } from './urlPolicy'
 
@@ -52,7 +52,7 @@ export const openThroughBoundary = async (
 ): Promise<Close> => {
 
   const schema = payloadSchema(policy.limits)
-  const fields: FieldPolicy = policy.fieldPolicy ?? context.fields ?? {}
+  const fields: FieldPolicy = policy.fieldPolicy ?? declaredPolicy(context.fields) ?? {}
 
   let close: Close | undefined,
       ended = false,

@@ -1,4 +1,4 @@
-import { Color, DynamicDrawUsage, InstancedMesh, Object3D, PlaneGeometry, ShaderMaterial } from 'three'
+import { Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Object3D, PlaneGeometry, ShaderMaterial } from 'three'
 import { Slot } from '../scene/SceneStore'
 
 export const ACTIVITY_POOL: number = 2048
@@ -13,9 +13,12 @@ const KIND_NONE: number = 0,
       KIND_PULSE: number = 2
 
 const vertexShader = /* glsl */`
+  attribute float shape;
   varying vec2 vDisc;
   varying vec3 vTint;
+  varying float vShape;
   void main() {
+    vShape = shape;
     vDisc = position.xy;
     #ifdef USE_INSTANCING_COLOR
       vTint = instanceColor;
@@ -33,9 +36,13 @@ const vertexShader = /* glsl */`
 const fragmentShader = /* glsl */`
   varying vec2 vDisc;
   varying vec3 vTint;
+  varying float vShape;
   void main() {
-    float r = dot(vDisc, vDisc);
-    if (r > 1.0) discard;
+    if (vShape > 0.5) {
+      if (abs(vDisc.x) + abs(vDisc.y) > 1.0) discard;
+    } else if (dot(vDisc, vDisc) > 1.0) {
+      discard;
+    }
     gl_FragColor = vec4(vTint, 0.9);
     #include <colorspace_fragment>
   }
@@ -47,6 +54,7 @@ export interface ActivitySpec {
   color: [number, number, number]
   radius?: number
   durationMs?: number
+  shape?: 'dot' | 'diamond'
 }
 
 export interface ActivityCounts {
@@ -80,6 +88,8 @@ export default class ActivityLayer {
 
   private _duration       : Float32Array
 
+  private _shape          : InstancedBufferAttribute
+
   private _next           : number                      = 0
 
   private _inFlight       : number                      = 0
@@ -105,7 +115,12 @@ export default class ActivityLayer {
 
     const material = new ShaderMaterial({ vertexShader, fragmentShader, transparent: true, depthWrite: false })
 
-    this.mesh = new InstancedMesh(new PlaneGeometry(2, 2), material, capacity)
+    const geometry = new PlaneGeometry(2, 2)
+    this._shape = new InstancedBufferAttribute(new Float32Array(capacity), 1)
+    this._shape.setUsage(DynamicDrawUsage)
+    geometry.setAttribute('shape', this._shape)
+
+    this.mesh = new InstancedMesh(geometry, material, capacity)
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage)
     this.mesh.setColorAt(0, this._color.set(0xffffff))
     this.mesh.instanceColor?.setUsage(DynamicDrawUsage)
@@ -113,6 +128,8 @@ export default class ActivityLayer {
     this.mesh.count = 0
     this.mesh.name = 'eg-activity-layer'
   }
+
+  shapeAt(i: number): number { return (this._shape.array as Float32Array)[i] }
 
   get counts(): ActivityCounts { return { inFlight: this._inFlight, retired: this._retired, dropped: this._dropped } }
 
@@ -134,6 +151,9 @@ export default class ActivityLayer {
     this._start[i]  = nowMs
     this._radius[i] = spec.radius ?? PARTICLE_RADIUS
     this._duration[i] = Math.max(1, spec.durationMs ?? this._defaultDurationMs)
+
+    ;(this._shape.array as Float32Array)[i] = spec.shape === 'diamond' ? 1 : 0
+    this._shape.needsUpdate = true
 
     this.mesh.setColorAt(i, this._color.setRGB(spec.color[0], spec.color[1], spec.color[2]))
     if (this.mesh.instanceColor) { this.mesh.instanceColor.needsUpdate = true }

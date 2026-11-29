@@ -1,3 +1,4 @@
+import fs from 'fs'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { spawn, ChildProcess } from 'child_process'
 import path from 'path'
@@ -109,6 +110,16 @@ describe('MCP source config', () => {
     expect(bad({ id: 'c', tool: 't', resource: 'r://x' })).toBe(false)
     expect(bad({ id: 'c', tool: 't', subscribe: true })).toBe(false)
     expect(bad({ id: 'c', tool: 't', mapping: { nodes: 'items[' } })).toBe(false)
+  })
+
+  it('accepts the shipped example, whose MCP contexts declare what their fields and kinds mean', () => {
+    const example = SourcesConfigSchema.parse(JSON.parse(fs.readFileSync(path.join(__dirname, '../../sources.example.json'), 'utf8')))
+    const mcp = example.oracles.find((o) => o.adapter === 'mcp')
+    expect(mcp?.adapter === 'mcp' && mcp.contexts.find((c) => c.id === 'racks')?.fields?.node).toEqual([
+      { key: 'status', label: 'Status', role: 'health', health: { up: 'ok', degraded: 'warning', down: 'critical' } },
+    ])
+    const bad = McpSourceConfigSchema.safeParse({ id: 'm', adapter: 'mcp', transport: { type: 'stdio', command: 'node' }, contexts: [{ id: 'c', tool: 't', fields: { node: ['a', 'a'] } }] })
+    expect(bad.success).toBe(false)
   })
 })
 

@@ -7,8 +7,9 @@ export interface ContextDefinition {
   streamable: boolean
   params?: ParamsSchema
   encoding?: EncodingProfile
-  // Attrs keys this context sends; the feed boundary drops any other.
+  // Attrs keys this context sends, named or described; the feed boundary drops any other.
   fields?: ManifestContext['fields']
+  kinds?: ManifestContext['kinds']
   open(params: Record<string, unknown>, sink: PayloadSink): Close
 }
 

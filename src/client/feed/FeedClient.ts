@@ -1,6 +1,6 @@
 import { Socket } from 'socket.io-client'
 import { FeedEnded, FeedHealth, FeedRejected, Manifest, Message, OpenFeedAnswer, OpenFeedRequest } from '../../contract'
-import { fetchManifests } from '../lib/manifests'
+import { Withheld, fetchManifests, fetchOracles } from '../lib/manifests'
 
 const OPEN_TIMEOUT_MS: number = 10000
 
@@ -76,6 +76,8 @@ export default class FeedClient {
   }
 
   fetchManifests(): Promise<Manifest[]> { return fetchManifests() }
+
+  fetchOracles(): Promise<{ manifests: Manifest[], withheld: Withheld }> { return fetchOracles() }
 
   dispose(): void {
     this.close()

@@ -1,12 +1,14 @@
 import { EncodingProfile, Node, NodeRule, ValueMapping } from '../../contract'
 import type { Rgb } from '../engine/scene/SceneRenderer'
+import { HEALTH_LOOK, HEALTH_ORDER, Health } from './Semantics'
 
 export type Swatch = Rgb | string
 
 export interface LegendRow {
   label: string
   swatch?: Swatch
-  shape: 'dot' | 'line' | 'particle' | 'pulse' | 'size' | 'ring'
+  shape: 'dot' | 'line' | 'particle' | 'pulse' | 'size' | 'ring' | 'diamond'
+  ring?: 'single' | 'double' | 'dashed'
   detail?: string
   // Set on kind rows, which double as the kind filter.
   kind?: string
@@ -62,6 +64,10 @@ export const legendFromEncoding = (
   profile: EncodingProfile | undefined,
   nodes: Iterable<Readonly<Node>>,
   swatch: (node: Readonly<Node>) => Rgb | undefined = () => undefined,
+  // Nodes by health, when the source declares a health field.
+  health?: Partial<Record<Health, number>>,
+  // Whether any activity kind can be an error, so the error glyph needs a row.
+  errorsDeclared: boolean = false,
 ): LegendSection[] => {
 
   const nodeRules = profile?.nodes || []
@@ -87,6 +93,16 @@ export const legendFromEncoding = (
       .map(([kind, { count, swatch: s }]) => ({ label: kind || 'no kind', kind, count, swatch: s, shape: 'dot' })),
   })
 
+  if (health) {
+    sections.push({
+      title: 'Health',
+      rows: HEALTH_ORDER.map((state): LegendRow => {
+        const look = HEALTH_LOOK[state]
+        return { label: look.label, swatch: look.color, shape: look.ring ? 'ring' : 'dot', ring: look.ring, count: health[state] ?? 0, detail: look.ring ? `${look.ring} ring` : state === 'inactive' ? 'dimmed' : 'no ring' }
+      }).filter((row) => row.count || row.shape === 'ring'),
+    })
+  }
+
   const nodeColours = [
     ...colourRows(nodeRules, 'dot', 'All nodes'),
     ...[...fallback.values()].map((row): LegendRow => ({ label: row.label, swatch: row.swatch, shape: 'dot', detail: 'default colour', count: row.count })),
@@ -109,7 +125,10 @@ export const legendFromEncoding = (
   })
   sections.push({
     title: 'Activity',
-    rows: activities.length ? activities : [{ label: 'Any activity', shape: 'particle', detail: 'a particle along a link or a pulse on a node, in the link or node colour' }],
+    rows: [
+      ...(activities.length ? activities : [{ label: 'Any activity', shape: 'particle' as const, detail: 'a particle along a link or a pulse on a node, in the link or node colour' }]),
+      ...(errorsDeclared ? [{ label: 'Error', shape: 'diamond' as const, detail: 'an activity whose outcome is an error is drawn as a diamond' }] : []),
+    ],
   })
 
   return sections

@@ -8,6 +8,19 @@ conventions.
 
 ### Added
 
+- **Contract version 3: what data means.** All of it optional, so version 2 sources keep working and a manifest may
+  say `'2'` or `'3'`. Manifests can describe fields (label, type, unit, format, role, and a health field with a value
+  map) and kinds (labels, plurals, link phrases both ways, an activity kind's outcome). Activities take an `outcome`;
+  snapshots and deltas take a source time `at`; a snapshot may carry up to 500 recent `activities` for the event log.
+  Messages to viewers now say `contractVersion: '3'`. Remote paths stay `/eventsgraph/v2/`.
+- **Health and errors in the scene.** With a declared health field, nodes get a health ring (amber single, red double,
+  grey dashed) and unhealthy nodes keep their labels at a distance; errors are drawn as diamonds. The status bar,
+  Overview and legend count and explain health, and the Overview lists unhealthy nodes first.
+- **Declared meaning in the panels**: labels with units ("Latency, ms"), relation phrases ("called by Gateway"),
+  means of numeric activity fields, "updated at the source" times, and how many declared fields the server withholds
+  (`withheld` in `GET /api/oracles`).
+- **MCP contexts can declare `fields` and `kinds`** in `sources.json`.
+
 - **A status bar** across the top of the HUD: feed state (opening, loading with progress, live, loaded, failed,
   closed), source and context, node and link counts, activities per second, a warning count, Find, room and agent
   control. It replaces the "Active Node count" display and the agent badge.

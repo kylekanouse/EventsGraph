@@ -1,9 +1,38 @@
 import { z } from 'zod'
 import { EncodingProfileSchema } from './encoding'
 import { EMPTY_PARAMS_SCHEMA, ParamsSchemaSchema } from './params'
-import { CONTRACT_VERSION } from './schemas'
+import { ActivityKindSchema, FieldRef, FieldRefSchema, LinkKindSchema, NodeKindSchema, describeField } from './semantics'
 
 const Id = z.string().min(1).max(100)
+
+const Fields = z.array(FieldRefSchema).max(100)
+
+const ENTITIES = ['node', 'link', 'activity'] as const
+
+// Every key at most once per list, and at most one health field per list.
+const checkFields = (fields: Partial<Record<typeof ENTITIES[number], FieldRef[]>> | undefined, ctx: z.RefinementCtx): void => {
+  ENTITIES.forEach((entity) => {
+    const list = (fields?.[entity] || []).map(describeField)
+    const seen = new Set<string>()
+    list.forEach((field, i) => {
+      if (seen.has(field.key)) { ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['fields', entity, i], message: `field ${field.key} appears twice` }) }
+      seen.add(field.key)
+    })
+    if (list.filter((field) => field.role === 'health').length > 1) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['fields', entity], message: 'at most one health field' })
+    }
+  })
+}
+
+const checkKinds = (kinds: Partial<Record<typeof ENTITIES[number], Array<{ kind: string }>>> | undefined, ctx: z.RefinementCtx): void => {
+  ENTITIES.forEach((entity) => {
+    const seen = new Set<string>()
+    ;(kinds?.[entity] || []).forEach(({ kind }, i) => {
+      if (seen.has(kind)) { ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['kinds', entity, i], message: `kind ${kind} appears twice` }) }
+      seen.add(kind)
+    })
+  })
+}
 
 export const ManifestContextSchema = z.object({
   id: Id,
@@ -12,14 +41,23 @@ export const ManifestContextSchema = z.object({
   params: ParamsSchemaSchema.default(EMPTY_PARAMS_SCHEMA),
   encoding: EncodingProfileSchema.optional(),
   fields: z.object({
-    node: z.array(Id).optional(),
-    link: z.array(Id).optional(),
-    activity: z.array(Id).optional(),
+    node: Fields.optional(),
+    link: Fields.optional(),
+    activity: Fields.optional(),
   }).strict().optional(),
-}).strict()
+  kinds: z.object({
+    node: z.array(NodeKindSchema).max(200).optional(),
+    link: z.array(LinkKindSchema).max(200).optional(),
+    activity: z.array(ActivityKindSchema).max(200).optional(),
+  }).strict().optional(),
+}).strict().superRefine((context, ctx) => {
+  checkFields(context.fields, ctx)
+  checkKinds(context.kinds, ctx)
+})
 
+// A v2 manifest is a valid v3 manifest: every v3 key is optional.
 export const ManifestSchema = z.object({
-  contractVersion: z.literal(CONTRACT_VERSION),
+  contractVersion: z.enum(['2', '3']),
   oracle: z.object({ id: Id, label: z.string().max(200), description: z.string().max(2000).optional() }).strict(),
   contexts: z.array(ManifestContextSchema),
 }).strict()

@@ -282,7 +282,7 @@ export default class EngineRenderer implements SceneRenderer {
 
     const instruction = this._encoding.activity(activity, context)
 
-    this._activities.emit({ source, target, color: instruction.color, radius: instruction.radius, durationMs: instruction.durationMs }, now)
+    this._activities.emit({ source, target, color: instruction.color, radius: instruction.radius, durationMs: instruction.durationMs, shape: instruction.shape }, now)
 
     if (instruction.sound) {
       this._voices.play(instruction.sound.url, p[source * 3], p[source * 3 + 1], p[source * 3 + 2], now, instruction.sound.volume)

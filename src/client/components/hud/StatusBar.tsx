@@ -7,6 +7,8 @@ import { Viewer } from '../../app/Viewer'
 import { useStore } from '../hooks/useStore'
 import { FeedStatusState } from '../../viewmodel/FeedStatus'
 import FindBox from './FindBox'
+import { HEALTH_LOOK } from '../../viewmodel/Semantics'
+import { SwatchDot } from './parts'
 
 const PHASES: Record<FeedStatusState['phase'], { text: string, color: string }> = {
   idle: { text: 'No feed', color: '#8b949e' },
@@ -33,11 +35,13 @@ const StatusBar = ({ viewer, onShowErrors }: { viewer: Viewer, onShowErrors?: ()
 
   const status = useStore(viewer.status.store)
   const filter = useStore(viewer.filter.store)
+  useStore(viewer.semantics)
+  const health = status.phase === 'idle' ? {} : viewer.inspector.overview().health
   const log = useStore(viewer.log.store)
   const counts = useStore(viewer.counts)
   const presence = useStore(viewer.presence)
   const phase = PHASES[status.phase]
-  const health = status.health
+  const feedHealth = status.health
 
   const phaseText = status.phase === 'loading' && status.progress !== undefined ? `${phase.text} ${Math.round(status.progress * 100)}%` : phase.text
 
@@ -62,9 +66,17 @@ const StatusBar = ({ viewer, onShowErrors }: { viewer: Viewer, onShowErrors?: ()
           <Typography variant="body2" title="Activities per second over the last 5 seconds">{log.rate < 10 ? log.rate.toFixed(1) : Math.round(log.rate)} ev/s</Typography>
         </>
       )}
+      {(['critical', 'warning', 'unknown'] as const).filter((state) => health[state]).map((state) => (
+        <Tooltip key={state} title={`${health[state]} ${HEALTH_LOOK[state].label.toLowerCase()} ${health[state] === 1 ? 'node' : 'nodes'}`}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }} aria-label={`${health[state]} ${state}`}>
+            <SwatchDot swatch={HEALTH_LOOK[state].color} shape="ring" ring={HEALTH_LOOK[state].ring} size={10} />
+            <Typography variant="body2">{health[state]}</Typography>
+          </Box>
+        </Tooltip>
+      ))}
       {status.warnings > 0 && (
-        <Tooltip title={health
-          ? `${health.invalid} invalid, ${health.rateLimited} over the rate limit, ${health.rejected} refused by the server; ${status.local} refused here`
+        <Tooltip title={feedHealth
+          ? `${feedHealth.invalid} invalid, ${feedHealth.rateLimited} over the rate limit, ${feedHealth.rejected} refused by the server; ${status.local} refused here`
           : `${status.local} refused here`}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, color: 'warning.main' }} aria-label={`${status.warnings} warnings`}>
             <WarningAmberIcon sx={{ fontSize: 16 }} />

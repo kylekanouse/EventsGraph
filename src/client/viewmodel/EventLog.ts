@@ -45,6 +45,13 @@ export interface EntityActivity {
   errors60s: number
   // Mean magnitude by kind over the last 60 seconds.
   means: Record<string, number>
+  // Mean of each numeric activity attr over the last 60 seconds.
+  fieldMeans: Record<string, number>
+}
+
+export interface Updated {
+  at: number
+  basis: 'source' | 'received'
 }
 
 export const LOG_SIZE: number = 500
@@ -82,6 +89,7 @@ class Buckets {
 
 interface EntityStats {
   kinds: Map<string, { count: Buckets, magnitude: Buckets }>
+  fields: Map<string, { count: Buckets, sum: Buckets }>
   errors: Buckets
 }
 
@@ -122,7 +130,7 @@ export default class EventLog {
 
   private _version: number = 0
 
-  private _updated: Map<string, number> = new Map()
+  private _updated: Map<string, Updated> = new Map()
 
   constructor(options: { scheduler?: Scheduler, isError?: (activity: Activity) => boolean } = {}) {
     this._scheduler = options.scheduler || realScheduler
@@ -153,30 +161,45 @@ export default class EventLog {
     this._throttle.mark()
   }
 
-  // When the viewer last received each node, for "received … ago".
-  touch(ids: Iterable<string>): void {
-    const now = this._scheduler.now()
-    for (const id of ids) { this._updated.set(id, now) }
+  // When each node last changed: the source's time when the payload carried one, else when the viewer received it.
+  touch(ids: Iterable<string>, sourceAt?: string): void {
+    const parsed = sourceAt ? Date.parse(sourceAt) : NaN
+    const updated: Updated = Number.isNaN(parsed) ? { at: this._scheduler.now(), basis: 'received' } : { at: parsed, basis: 'source' }
+    for (const id of ids) { this._updated.set(id, updated) }
   }
 
-  updatedAt(id: string): number | undefined { return this._updated.get(id) }
+  updatedAt(id: string): Updated | undefined { return this._updated.get(id) }
 
   setErrorTest(isError: (activity: Activity) => boolean): void { this._isError = isError }
 
-  activity(activity: Activity): void {
-    const second = this._second(), error = this._isError(activity)
+  // `atMs` places an activity from a snapshot's backlog at its own time rather than now.
+  activity(activity: Activity, atMs?: number): void {
+    const now = this._scheduler.now()
+    const at = atMs !== undefined && Number.isFinite(atMs) ? Math.min(atMs, now) : now
+    const second = Math.floor(at / 1000), error = this._isError(activity)
+    if (this._second() - second >= WINDOW_S) {
+      this._push({ n: ++this._n, at, type: 'activity', activity, error })
+      return
+    }
     this._all.add(second)
     if (error) { this._errors.add(second) }
     entityKeys(activity).forEach((key) => {
       let stats = this._entities.get(key)
-      if (!stats) { stats = { kinds: new Map(), errors: new Buckets() }; this._entities.set(key, stats) }
+      if (!stats) { stats = { kinds: new Map(), fields: new Map(), errors: new Buckets() }; this._entities.set(key, stats) }
       let kind = stats.kinds.get(activity.kind)
       if (!kind) { kind = { count: new Buckets(), magnitude: new Buckets() }; stats.kinds.set(activity.kind, kind) }
       kind.count.add(second)
       if (activity.magnitude !== undefined) { kind.magnitude.add(second, activity.magnitude) }
       if (error) { stats.errors.add(second) }
+      Object.entries(activity.attrs || {}).forEach(([field, value]) => {
+        if (typeof value !== 'number' || !Number.isFinite(value)) { return }
+        let sums = stats?.fields.get(field)
+        if (!sums) { sums = { count: new Buckets(), sum: new Buckets() }; stats?.fields.set(field, sums) }
+        sums.count.add(second)
+        sums.sum.add(second, value)
+      })
     })
-    this._push({ n: ++this._n, at: this._scheduler.now(), type: 'activity', activity, error })
+    this._push({ n: ++this._n, at, type: 'activity', activity, error })
   }
 
   added(node: string, label?: string): void { this._push({ n: ++this._n, at: this._scheduler.now(), type: 'added', node, label }) }
@@ -201,7 +224,12 @@ export default class EventLog {
       const n = count.sum(second)
       if (n > 0) { counts[kind] = n; const total = magnitude.sum(second); if (total) { means[kind] = total / n } }
     })
-    return { counts, errors60s: stats ? stats.errors.sum(second) : 0, means }
+    const fieldMeans: Record<string, number> = {}
+    stats?.fields.forEach(({ count, sum }, field) => {
+      const n = count.sum(second)
+      if (n > 0) { fieldMeans[field] = sum.sum(second) / n }
+    })
+    return { counts, errors60s: stats ? stats.errors.sum(second) : 0, means, fieldMeans }
   }
 
   // The most recent entries that touch an entity, newest first.

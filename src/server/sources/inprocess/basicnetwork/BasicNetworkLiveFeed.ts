@@ -49,7 +49,7 @@ export default class BasicNetworkLiveFeed {
 
   private _emit(payload: Payload): void { this._sent++; this._send(payload) }
 
-  private _delta(delta: Delta): void { this._emit({ type: 'delta', delta }) }
+  private _delta(delta: Delta): void { this._emit({ type: 'delta', delta, at: new Date(this._now()).toISOString() }) }
 
   private _activity(activity: Omit<Activity, 'id' | 'at'>): void {
     this._emit({ type: 'activity', activity: { id: `${this.feed}:${this._sent + 1}`, at: new Date(this._now()).toISOString(), ...activity } as Activity })
@@ -67,7 +67,7 @@ export default class BasicNetworkLiveFeed {
     graph.nodes.forEach((node) => this._nodes.set(node.id, this._withAttrs(node)))
     graph.links.forEach((link) => this._links.set(link.source + '→' + link.target, { ...link, kind: 'calls' }))
 
-    this._emit({ type: 'snapshot', graph: { nodes: [...this._nodes.values()], links: [...this._links.values()] } })
+    this._emit({ type: 'snapshot', graph: { nodes: [...this._nodes.values()], links: [...this._links.values()] }, at: new Date(this._now()).toISOString() })
 
     if (intervalMs > 0) { this._timer = setInterval(() => this.step(), intervalMs) }
 

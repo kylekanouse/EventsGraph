@@ -11,6 +11,7 @@ import OverviewView from './OverviewView'
 import SelectionView from './SelectionView'
 import DetailsView from './DetailsView'
 import { SwatchDot } from './parts'
+import { HEALTH_LOOK } from '../../viewmodel/Semantics'
 
 const WIDTH = 340, WIDE = 600
 
@@ -53,7 +54,15 @@ const ContextPanel = ({ viewer }: { viewer: Viewer }) => {
               {details.header.swatch && <SwatchDot swatch={details.header.swatch} size={14} />}
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={details.header.title}>{details.header.title}</Typography>
-                <Typography variant="caption" sx={{ color: 'text.secondary' }}>{[details.header.kindLabel, details.header.id !== details.header.title ? details.header.id : undefined].filter(Boolean).join(' · ')}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                  {details.header.health && HEALTH_LOOK[details.header.health].ring && (
+                    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, mr: 1, color: 'text.primary' }}>
+                      <SwatchDot swatch={HEALTH_LOOK[details.header.health].color} shape="ring" ring={HEALTH_LOOK[details.header.health].ring} size={9} />
+                      {HEALTH_LOOK[details.header.health].label}
+                    </Box>
+                  )}
+                  {[details.header.kindLabel, details.header.id !== details.header.title ? details.header.id : undefined].filter(Boolean).join(' · ')}
+                </Typography>
               </Box>
               <Tooltip title="Previous (by title)"><IconButton size="small" aria-label="Previous" onClick={() => viewer.inspector.step(-1)}><ChevronLeftIcon fontSize="small" /></IconButton></Tooltip>
               <Tooltip title="Next (by title)"><IconButton size="small" aria-label="Next" onClick={() => viewer.inspector.step(1)}><ChevronRightIcon fontSize="small" /></IconButton></Tooltip>

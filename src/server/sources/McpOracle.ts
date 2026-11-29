@@ -152,7 +152,12 @@ export default class McpOracle implements OracleAdapter {
       return undefined
     }
 
-    const base = { id: context.id, encoding: context.encoding }
+    const base = {
+      id: context.id,
+      encoding: context.encoding,
+      ...(context.fields ? { fields: context.fields } : {}),
+      ...(context.kinds ? { kinds: context.kinds } : {}),
+    }
 
     if (context.tool !== undefined) {
       const tool = tools.get(context.tool)

@@ -179,6 +179,30 @@ describe('OracleRegistry', () => {
     expect(contexts('policed')).toEqual([{ node: ['status', 'weight'], link: [], activity: [] }, { node: ['status', 'weight'], link: [], activity: [] }])
     expect(contexts('empty')).toEqual([{ node: [], activity: [] }, {}])
     expect(contexts('trusted')).toEqual([{ node: ['status', 'weight', 'owner'], activity: ['latencyMs'] }, undefined])
+    expect(registry.withheld()).toEqual({
+      policed: { declared: { node: 1, link: 0, activity: 1 } },
+      empty: { declared: { node: 3, link: 0, activity: 1 } },
+    })
+  })
+
+  it('keeps descriptors for the fields that pass, and filters backlog attrs on a snapshot', async () => {
+    const manifest: Manifest = {
+      contractVersion: CONTRACT_VERSION,
+      oracle: { id: 'described', label: 'Described' },
+      contexts: [{ id: 'feed', label: 'Feed', streamable: true, params: PARAMS, fields: { node: [{ key: 'status', role: 'health' }, 'owner'], activity: ['latencyMs'] } }],
+    }
+    const payloads: Payload[] = []
+    registry.register({
+      id: 'described',
+      manifest: () => manifest,
+      open: (_c, _p, sink) => {
+        sink({ type: 'snapshot', graph: { nodes: [{ id: 'a' }], links: [] }, activities: [{ id: '1', at: '2026-11-28T00:00:00Z', kind: 'k', node: 'a', attrs: { latencyMs: 3, secret: 1 } }] })
+        return () => {}
+      },
+    }, { ...DEFAULT_POLICY, fieldPolicy: { node: ['status'], activity: ['latencyMs'] } })
+    expect(registry.listManifests()[0].contexts[0].fields).toEqual({ node: [{ key: 'status', role: 'health' }], activity: ['latencyMs'] })
+    await registry.open({ oracle: 'described', context: 'feed', params: {} }, (p) => payloads.push(p))
+    expect(payloads[0].type === 'snapshot' && payloads[0].activities?.[0].attrs).toEqual({ latencyMs: 3 })
   })
 
   it('lists only reachable oracles, and retries an unreachable one at most once per interval', async () => {

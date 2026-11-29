@@ -79,7 +79,7 @@ const EventDock = ({ viewer, open, onOpen, errorsOnly, onErrorsOnly }: { viewer:
               return (
                 <Box key={entry.n} onClick={() => viewer.selection.select(refOf(entry))} sx={{ position: 'absolute', top: (first + i) * ROW, left: 0, right: 0, height: ROW, display: 'flex', alignItems: 'center', gap: 1.5, px: 1.5, cursor: 'pointer', fontSize: 12, fontFamily: 'monospace', color: error ? 'error.main' : 'text.primary', '&:hover': { bgcolor: 'action.hover' }, whiteSpace: 'nowrap', overflow: 'hidden' }}>
                   <span style={{ opacity: 0.7 }}>{clockTime(entry.at)}</span>
-                  <span>{error ? '✖ ' : ''}{describeEntry(entry, title)}</span>
+                  <span>{error ? '◆ ' : ''}{describeEntry(entry, title, viewer.semantics.get())}</span>
                 </Box>
               )
             })}

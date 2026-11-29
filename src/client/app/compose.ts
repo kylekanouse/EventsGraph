@@ -2,6 +2,7 @@ import { Socket } from 'socket.io-client'
 import { Manifest, ManifestContext, Message, OpenFeedAnswer, OpenFeedRequest } from '../../contract'
 import EventsGraphRenderer from '../lib/EventsGraph'
 import FeedClient from '../feed/FeedClient'
+import { Withheld } from '../lib/manifests'
 import AgentControl, { agentControlFromQuery } from '../lib/AgentControl'
 import RoomClient from '../room/RoomClient'
 import SelectionBridge from '../lib/SelectionBridge'
@@ -17,7 +18,6 @@ import { DetailsInputs, buildDetails, buildHoverSummary, buildOverview, nodeOrde
 import { legendFromEncoding } from '../viewmodel/legend'
 import { EntityRef, isNodeRef, sameRef } from '../viewmodel/refs'
 import { Rgb, SceneEncoding } from '../engine/scene/SceneRenderer'
-import { createProfileEncoding } from '../encoding/encode'
 import { createDefaultEncoding } from '../engine/render/defaultEncoding'
 import InteractionModeManager from '../lib/InteractionModeManager'
 import FocusManager from '../lib/FocusManager'
@@ -66,6 +66,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const presence = createStore<Presence>({ people: 0 })
   const agentAllowed = agentControlFromQuery(search)
   let manifests: Manifest[] = []
+  let withheld: Withheld = {}
   let lastRequest: OpenFeedRequest | undefined
 
   const feeds = new FeedClient(socket)
@@ -82,7 +83,10 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     onMessage: (message, outcome): void => {
       status.message(message, outcome)
       if (message.type === 'activity') { log.activity(message.activity) }
-      if (message.type === 'snapshot') { log.touch(message.graph.nodes.map((node) => node.id)) }
+      if (message.type === 'snapshot') {
+        log.touch(message.graph.nodes.map((node) => node.id), message.at)
+        message.activities?.forEach((activity) => log.activity(activity, Date.parse(activity.at)))
+      }
       if (message.type === 'delta' && outcome.changes) {
         const { changes, previous } = outcome
         changes.removedNodes.forEach((id) => log.removed(id, previous?.get(id)?.label))
@@ -91,7 +95,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
           const before = previous?.get(id), after = renderer.record(id)
           if (before && after) { log.changed(id, fieldChanges(before, after), after.label) }
         })
-        log.touch([...changes.addedNodes, ...changes.updatedNodes])
+        log.touch([...changes.addedNodes, ...changes.updatedNodes], message.at)
       }
     },
     onInvalid: (): void => { status.invalid() },
@@ -124,6 +128,10 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     semantics: semantics.get(),
     source: status.state.title,
     swatch,
+    withheld: (entity) => {
+      const request = status.state.request
+      return request ? withheld[request.oracle]?.[request.context]?.[entity] : undefined
+    },
   })
   const titleOf = (ref: EntityRef): string => {
     const title = (id: string): string => renderer.record(id)?.label || id
@@ -133,10 +141,19 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     details: (ref, previous) => buildDetails(ref, inputs(), previous),
     hover: (ref) => buildHoverSummary(ref, inputs()),
     overview: () => buildOverview(inputs()),
-    legend: () => legendFromEncoding(semantics.get().profile, [...renderer.nodes()].flatMap((handle) => {
-      const record = renderer.record(handle.id)
-      return record ? [record] : []
-    }), swatch),
+    legend: () => {
+      const meaning = semantics.get()
+      const records = [...renderer.nodes()].flatMap((handle) => {
+        const record = renderer.record(handle.id)
+        return record ? [record] : []
+      })
+      const health = meaning.declaresHealth ? buildOverview(inputs()).health : undefined
+      const errorsDeclared = (meaning.context?.kinds?.activity || []).some((kind) => kind.outcome === 'error')
+      return legendFromEncoding(meaning.profile, records, swatch, health, errorsDeclared).map((section) => section.title !== 'Kinds' ? section : {
+        ...section,
+        rows: section.rows.map((row) => ({ ...row, label: meaning.kindLabel(row.kind || undefined, row.count !== 1) })),
+      })
+    },
     step: (by) => selection.step(nodeOrder(inputs(), (kind) => !filter.isHidden(kind)), by),
     title: titleOf,
   }
@@ -147,16 +164,17 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const contextFor = async (request: OpenFeedRequest): Promise<ManifestContext | undefined> => {
     let context = findContext(manifests, request)
     if (!context) {
-      manifests = await feeds.fetchManifests()
+      ;({ manifests, withheld } = await feeds.fetchOracles())
       context = findContext(manifests, request)
     }
     return context
   }
 
   const useContext = (context: ManifestContext | undefined): void => {
-    scene.setEncodingProfile(context?.encoding)
-    encoding = context?.encoding ? createProfileEncoding(context.encoding) : createDefaultEncoding()
-    semantics.set(new Semantics(context))
+    const meaning = new Semantics(context)
+    encoding = scene.setEncoding(context?.encoding, meaning)
+    semantics.set(meaning)
+    log.setErrorTest((activity) => meaning.outcomeOf(activity) === 'error')
     countThrottle.mark()
   }
 

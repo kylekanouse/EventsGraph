@@ -56,4 +56,11 @@ describe('ActivityLayer', () => {
     expect(layer.counts.inFlight).toBe(1)
     expect(layer.counts.retired).toBe(1)
   })
+
+  it('draws each activity in its own shape, in the one instanced draw', () => {
+    const layer = new ActivityLayer(8, 1000)
+    layer.emit({ source: 0, target: 1, color: [1, 0, 0], shape: 'diamond' }, 0)
+    layer.emit({ source: 0, target: 1, color: [1, 0, 0] }, 0)
+    expect([layer.shapeAt(0), layer.shapeAt(1)]).toEqual([1, 0])
+  })
 })

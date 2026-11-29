@@ -103,8 +103,8 @@ describe('SceneFeed', () => {
   it("switches between a profile's encoding and the default", () => {
     const { renderer, calls } = createRenderer()
     const feed = new SceneFeed(renderer, progress)
-    feed.setEncodingProfile({ nodes: [{ color: '#ff0000' }] })
-    feed.setEncodingProfile(undefined)
+    feed.setEncoding({ nodes: [{ color: '#ff0000' }] })
+    feed.setEncoding(undefined)
     expect(calls.map(([kind]) => kind)).toEqual(['encoding', 'encoding'])
     expect(calls[0][1]).not.toBe(calls[1][1])
   })

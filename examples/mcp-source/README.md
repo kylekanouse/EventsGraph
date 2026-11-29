@@ -1,7 +1,7 @@
 # Example MCP source
 
 An MCP server that Events Graph can use as a source. It shows the three ways an MCP server can feed a graph:
-a tool that answers in contract v2, a tool that answers in its own shape, and a resource that changes and tells
+a tool that answers in the contract, a tool that answers in its own shape, and a resource that changes and tells
 its subscribers. It uses the MCP TypeScript SDK and no code from Events Graph.
 
 ## Run
@@ -21,7 +21,7 @@ From this repository it uses the SDK installed at the root. On its own, run `npm
 
 | Name | Kind | Answers |
 | :-- | :-- | :-- |
-| `get_topology` | Tool, `services` (integer 3 to 40, default 8) | A contract v2 `snapshot`: a gateway, a database and the services, in `structuredContent` and as text |
+| `get_topology` | Tool, `services` (integer 3 to 40, default 8) | A contract `snapshot`: a gateway, a database and the services, in `structuredContent` and as text |
 | `list_hosts` | Tool, `region` (`north` or `south`, required) | `{ region, hosts: [{ name, role, load }], cables: [{ from, to }] }` as text |
 | `inventory://racks` | Resource, subscribable | `{ racks: [{ id, label }], machines: [{ name, rack, status }] }`. Every tick it adds, removes or changes a machine and sends `notifications/resources/updated` to subscribers |
 
@@ -46,6 +46,6 @@ From this repository it uses the SDK installed at the root. On its own, run `npm
 }
 ```
 
-`topology` needs no mapping because the tool already answers in contract v2. `hosts` and `racks` use
+`topology` needs no mapping because the tool already answers in the contract. `hosts` and `racks` use
 [JMESPath](https://jmespath.org/) expressions to pick nodes and links out of the server's own JSON. Events Graph
 turns each update of `racks` into a delta, so the scene changes in place.

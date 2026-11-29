@@ -48,4 +48,23 @@ describe('feed health', () => {
     vi.advanceTimersByTime(5000)
     expect(health()).toHaveLength(1)
   })
+
+  it('drops backlog activities that name nothing in the snapshot one by one, keeps the snapshot, and records source time', async () => {
+    vi.useFakeTimers()
+    const session = new Session('s', { healthIntervalMs: 1000 })
+    const events: SessionEvent[] = []
+    session.on((event) => events.push(event))
+    const source = scripted()
+    await session.open({ oracle: 'o', context: 'c', params: {} }, source.opener)
+    const at = '2026-11-28T00:00:00Z'
+    source.send({
+      type: 'snapshot', graph: { nodes: [{ id: 'a' }, { id: 'b' }], links: [{ source: 'a', target: 'b' }] }, at,
+      activities: [{ id: '1', at, kind: 'request', source: 'a', target: 'b' }, { id: '2', at, kind: 'request', node: 'ghost' }],
+    })
+    const applied = events.find((e): e is Extract<SessionEvent, { type: 'PayloadApplied' }> => e.type === 'PayloadApplied')
+    expect(applied?.message.type === 'snapshot' && applied.message.activities?.map((a) => a.id)).toEqual(['1'])
+    vi.advanceTimersByTime(1000)
+    const health = events.find((e): e is Extract<SessionEvent, { type: 'FeedHealthChanged' }> => e.type === 'FeedHealthChanged')?.health
+    expect(health).toMatchObject({ applied: 1, invalid: 1, sourceAt: at })
+  })
 })

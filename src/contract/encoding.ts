@@ -2,7 +2,9 @@ import { z } from 'zod'
 
 // A profile comes from a source, so the URLs it names are kept to this app's own paths: a source cannot make
 // the browser fetch from elsewhere.
-const LocalUrl = z.string().max(500).regex(/^(?!\/\/)\.{0,2}\/[^:\\]*$/, 'a relative or root-relative path')
+export const LocalUrlSchema = z.string().max(500).regex(/^(?!\/\/)\.{0,2}\/[^:\\]*$/, 'a relative or root-relative path')
+
+const LocalUrl = LocalUrlSchema
 
 const Color = z.string().min(1).max(64)
 

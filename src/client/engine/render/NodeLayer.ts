@@ -19,11 +19,14 @@ const ACTIVE_COLOR: Color = new Color(0xff6600),
 // disc looks like a sphere at two triangles instead of hundreds.
 const vertexShader = /* glsl */`
   attribute vec4 iconUv;
+  attribute vec4 outline;
   varying vec2 vUv;
   varying vec2 vDisc;
   varying float vIcon;
   varying vec3 vTint;
+  varying vec4 vOutline;
   void main() {
+    vOutline = outline;
     vIcon = step(0.0001, iconUv.z);
     vUv = iconUv.xy + uv * iconUv.zw;
     vDisc = position.xy;
@@ -46,8 +49,19 @@ const fragmentShader = /* glsl */`
   varying vec2 vDisc;
   varying float vIcon;
   varying vec3 vTint;
+  varying vec4 vOutline;
   void main() {
     vec3 color = vTint;
+    // The ring sits inside the node's edge, so the node stays one quad: style 1 single, 2 double, 3 dashed.
+    float r = length(vDisc);
+    bool ring = vOutline.w > 0.5 && r > 0.78 && r <= 1.0;
+    if (vOutline.w > 1.5 && vOutline.w < 2.5) { ring = ring || (r > 0.52 && r < 0.66); }
+    if (vOutline.w > 2.5) { ring = ring && fract(atan(vDisc.y, vDisc.x) * 1.909859) < 0.5; }
+    if (ring) {
+      gl_FragColor = vec4(vOutline.rgb, 1.0);
+      #include <colorspace_fragment>
+      return;
+    }
     if (vIcon > 0.5) {
       vec4 texel = texture2D(map, vUv);
       if (texel.a < 0.5) discard;
@@ -72,7 +86,7 @@ const writeMatrix = (array: Float32Array, slot: Slot, x: number, y: number, z: n
  * NodeLayer
  *
  * @description Every node in one instanced draw, indexed by slot. State and hover are per-instance colour and
- *              scale; the shared material is never changed per node.
+ *              scale, and the outline a per-instance attribute; the shared material is never changed per node.
  */
 
 export default class NodeLayer {
@@ -84,6 +98,8 @@ export default class NodeLayer {
   private _mesh             : InstancedMesh | undefined
 
   private _iconUv           : InstancedBufferAttribute | undefined
+
+  private _outline          : InstancedBufferAttribute | undefined
 
   private _geometry         : PlaneGeometry               = new PlaneGeometry(2, 2)
 
@@ -117,6 +133,9 @@ export default class NodeLayer {
 
     this._iconUv = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
     this._geometry.setAttribute('iconUv', this._iconUv)
+    this._outline = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
+    this._outline.setUsage(DynamicDrawUsage)
+    this._geometry.setAttribute('outline', this._outline)
 
     this._mesh = new InstancedMesh(this._geometry, this._material, capacity)
     this._mesh.instanceMatrix.setUsage(DynamicDrawUsage)
@@ -188,7 +207,13 @@ export default class NodeLayer {
     }
 
     if (mesh.instanceColor) { mesh.instanceColor.needsUpdate = true }
+
+    const outline = this._outline as InstancedBufferAttribute
+    ;(outline.array as Float32Array).set(store.nodeOutline.subarray(0, store.nodeHighWater * 4))
+    outline.needsUpdate = true
   }
+
+  outlineAt(slot: Slot): number[] { return Array.from((this._outline?.array as Float32Array | undefined)?.subarray(slot * 4, slot * 4 + 4) ?? []) }
 
   sync(store: SceneStore, positions: Float32Array, hovered: Slot | undefined, colorsChanged: boolean): void {
 

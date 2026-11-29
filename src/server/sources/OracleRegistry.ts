@@ -1,7 +1,7 @@
 import { Manifest, ManifestSchema, OpenFeedRequest, Payload, checkParams } from '../../contract'
 import { logger } from '../platform/logger'
 import { BoundaryReport, DEFAULT_POLICY, SourcePolicy, openThroughBoundary } from './boundary'
-import { effectiveManifest } from './effectiveManifest'
+import { Withheld, effectiveManifest, withheldFields } from './effectiveManifest'
 import { Close, OracleAdapter } from './OracleAdapter'
 
 export interface PreparedFeed {
@@ -73,6 +73,21 @@ export default class OracleRegistry {
   async manifests(): Promise<Manifest[]> {
     await this.refreshUnavailable()
     return this.listManifests()
+  }
+
+  // Declared fields the field policy keeps from viewers, per oracle and context. Only contexts that withhold any.
+  withheld(): Record<string, Record<string, Withheld>> {
+    const out: Record<string, Record<string, Withheld>> = {}
+    this._entries.forEach(({ adapter, policy }) => {
+      const checked = ManifestSchema.safeParse(adapter.manifest())
+      if (!checked.success) { return }
+      checked.data.contexts.forEach((context) => {
+        const withheld = withheldFields(context.fields, policy.fieldPolicy)
+        if (withheld.node + withheld.link + withheld.activity === 0) { return }
+        out[checked.data.oracle.id] = { ...out[checked.data.oracle.id], [context.id]: withheld }
+      })
+    })
+    return out
   }
 
   // Throws when the oracle or context is unknown or the params break the context's schema; nothing is opened then.

@@ -135,8 +135,14 @@ export default class Session {
 
     const sink = (payload: Payload): void => {
       if (!sub.isOpen) { return }
-      const message = { ...payload, contractVersion: CONTRACT_VERSION, feed: sub.feed, seq: sub.seq + 1 } as Message
+      let message = { ...payload, contractVersion: CONTRACT_VERSION, feed: sub.feed, seq: sub.seq + 1 } as Message
       const applied = Session._apply(sub.graph, message)
+      // Backlog activities naming nothing in the snapshot are dropped one by one; the snapshot still stands.
+      if (applied.ok && message.type === 'snapshot' && message.activities) {
+        const kept = message.activities.filter((activity) => sub.graph.checkActivity(activity).ok)
+        for (let i = kept.length; i < message.activities.length; i++) { sub.health.boundary({ type: 'invalid', at: Date.now() }) }
+        message = { ...message, activities: kept }
+      }
       sub.health.outcome(applied.ok, (message as { at?: string }).at)
       this._healthChanged(sub)
       if (!applied.ok) {

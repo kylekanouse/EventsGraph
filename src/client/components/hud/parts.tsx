@@ -3,8 +3,10 @@ import { Box, Chip, Tooltip, Typography } from '@mui/material'
 import { ResolvedField } from '../../viewmodel/Semantics'
 import { Swatch, cssColour } from '../../viewmodel/legend'
 
-export const SwatchDot = ({ swatch, shape = 'dot', size = 12 }: { swatch?: Swatch, shape?: string, size?: number }) => {
+export const SwatchDot = ({ swatch, shape = 'dot', size = 12, ring }: { swatch?: Swatch, shape?: string, size?: number, ring?: string }) => {
   const color = cssColour(swatch) ?? '#8b949e'
+  if (shape === 'ring') { return <Box component="span" sx={{ display: 'inline-block', width: size + 2, height: size + 2, borderRadius: '50%', border: `${ring === 'double' ? 4 : 2}px ${ring === 'double' ? 'double' : ring === 'dashed' ? 'dashed' : 'solid'} ${color}`, flex: 'none' }} /> }
+  if (shape === 'diamond') { return <Box component="span" sx={{ display: 'inline-block', width: size - 2, height: size - 2, transform: 'rotate(45deg)', bgcolor: color, mx: '1px', flex: 'none' }} /> }
   if (shape === 'line') { return <Box component="span" sx={{ display: 'inline-block', width: size + 6, height: 2, bgcolor: color, flex: 'none' }} /> }
   if (shape === 'pulse') { return <Box component="span" sx={{ display: 'inline-block', width: size, height: size, borderRadius: '50%', border: `2px solid ${color}`, flex: 'none' }} /> }
   if (shape === 'particle') { return <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: '2px', flex: 'none' }}>{[4, 6, 8].map((d) => <Box key={d} component="span" sx={{ width: d / 1.5, height: d / 1.5, borderRadius: '50%', bgcolor: color, opacity: d / 8 }} />)}</Box> }

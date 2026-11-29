@@ -62,4 +62,13 @@ describe('LabelLayer', () => {
 
     expect(shown(layer)).toEqual(['N2', 'N3'])
   })
+
+  it('keeps emphasised nodes labelled ahead of nearer ones, most emphasised first', () => {
+    const { store, positions } = setup(20)
+    store.nodeEmphasis[store.slotOf('n15') as number] = 1
+    store.nodeEmphasis[store.slotOf('n19') as number] = 2
+    const layer = new LabelLayer(4)
+    layer.sync(store, positions, undefined, new Vector3(0, 0, 0), 0)
+    expect(shown(layer)).toEqual(['N19', 'N15', 'N0', 'N1'])
+  })
 })
