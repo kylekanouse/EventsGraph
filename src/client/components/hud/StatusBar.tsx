@@ -1,0 +1,96 @@
+import React from 'react'
+import { Box, Tooltip, Typography } from '@mui/material'
+import WarningAmberIcon from '@mui/icons-material/WarningAmber'
+import SmartToyIcon from '@mui/icons-material/SmartToy'
+import GroupsIcon from '@mui/icons-material/Groups'
+import { Viewer } from '../../app/Viewer'
+import { useStore } from '../hooks/useStore'
+import { FeedStatusState } from '../../viewmodel/FeedStatus'
+import FindBox from './FindBox'
+
+const PHASES: Record<FeedStatusState['phase'], { text: string, color: string }> = {
+  idle: { text: 'No feed', color: '#8b949e' },
+  opening: { text: 'Opening', color: '#58a6ff' },
+  loading: { text: 'Loading', color: '#58a6ff' },
+  live: { text: 'Live', color: '#3fb950' },
+  loaded: { text: 'Loaded', color: '#58a6ff' },
+  failed: { text: 'Failed', color: '#f85149' },
+  closed: { text: 'Closed', color: '#8b949e' },
+}
+
+const plural = (n: number, one: string, many: string = one + 's'): string => `${n.toLocaleString()} ${n === 1 ? one : many}`
+
+const Sep = () => <Box component="span" sx={{ color: 'divider', mx: 0.5 }}>|</Box>
+
+/**
+ * StatusBar
+ *
+ * @description What is loaded and whether it is healthy, in one line: feed state, source and context, counts, event
+ *              rate, warnings, Find, room and agent control.
+ */
+
+const StatusBar = ({ viewer }: { viewer: Viewer }) => {
+
+  const status = useStore(viewer.status.store)
+  const log = useStore(viewer.log.store)
+  const counts = useStore(viewer.counts)
+  const presence = useStore(viewer.presence)
+  const phase = PHASES[status.phase]
+  const health = status.health
+
+  const phaseText = status.phase === 'loading' && status.progress !== undefined ? `${phase.text} ${Math.round(status.progress * 100)}%` : phase.text
+
+  return (
+    <Box className="eg-status-bar" role="status" aria-live="polite" sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, height: 40, bgcolor: 'background.paper', borderBottom: 1, borderColor: 'divider', color: 'text.primary', fontSize: 13, whiteSpace: 'nowrap' }}>
+      <Tooltip title={status.reason ?? ''} disableHoverListener={!status.reason}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+          <Box component="span" sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: phase.color, flex: 'none' }} />
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>{phaseText}</Typography>
+        </Box>
+      </Tooltip>
+      {status.title && (
+        <Typography variant="body2" sx={{ color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
+          {status.title.oracle} › <Box component="span" sx={{ color: 'text.primary' }}>{status.title.context}</Box>
+        </Typography>
+      )}
+      {status.phase !== 'idle' && (
+        <>
+          <Sep />
+          <Typography variant="body2">{plural(counts.nodes, 'node')} · {plural(counts.links, 'link')}</Typography>
+          <Sep />
+          <Typography variant="body2" title="Activities per second over the last 5 seconds">{log.rate < 10 ? log.rate.toFixed(1) : Math.round(log.rate)} ev/s</Typography>
+        </>
+      )}
+      {status.warnings > 0 && (
+        <Tooltip title={health
+          ? `${health.invalid} invalid, ${health.rateLimited} over the rate limit, ${health.rejected} refused by the server; ${status.local} refused here`
+          : `${status.local} refused here`}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, color: 'warning.main' }} aria-label={`${status.warnings} warnings`}>
+            <WarningAmberIcon sx={{ fontSize: 16 }} />
+            <Typography variant="body2">{status.warnings}</Typography>
+          </Box>
+        </Tooltip>
+      )}
+      <Box sx={{ flex: 1 }} />
+      <FindBox viewer={viewer} />
+      {presence.room && (
+        <Tooltip title={`Room ${presence.room}: ${plural(presence.people, 'person', 'people')}`}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <GroupsIcon sx={{ fontSize: 18 }} />
+            <Typography variant="body2">{presence.room} · {presence.people}</Typography>
+          </Box>
+        </Tooltip>
+      )}
+      {viewer.agentAllowed && (
+        <Tooltip title="An agent may act on this scene">
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'warning.main' }}>
+            <SmartToyIcon sx={{ fontSize: 18 }} />
+            <Typography variant="body2">Agent control on</Typography>
+          </Box>
+        </Tooltip>
+      )}
+    </Box>
+  )
+}
+
+export default StatusBar

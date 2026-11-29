@@ -1,0 +1,65 @@
+import { describe, it, expect } from 'vitest'
+import EventLog, { LOG_SIZE } from '../EventLog'
+import { Scheduler } from '../store'
+
+const clock = () => {
+  let now = 1_000_000
+  const scheduler: Scheduler = { now: () => now, setTimeout: () => 0, clearTimeout: () => {} }
+  return { scheduler, advance: (ms: number) => { now += ms } }
+}
+
+const request = (n: number, magnitude?: number) => ({ id: 'r' + n, at: '2026-11-28T00:00:00Z', kind: 'request', source: 'gw', target: 'svc', magnitude })
+
+describe('EventLog', () => {
+
+  it('keeps the last LOG_SIZE entries but counts every activity per entity', () => {
+    const { scheduler } = clock()
+    const log = new EventLog({ scheduler })
+    for (let i = 0; i < LOG_SIZE + 20; i++) { log.activity(request(i, 0.5)) }
+    log.activity({ id: 'e', at: '2026-11-28T00:00:00Z', kind: 'Error', node: 'svc' })
+    log.tick()
+    const state = (log as unknown as { _snapshot(): ReturnType<typeof log.store.get> })._snapshot()
+    expect(state.entries).toHaveLength(LOG_SIZE)
+    expect(state.total).toBe(LOG_SIZE + 21)
+    expect(state.errors60s).toBe(1)
+    expect(log.entity('node:svc')).toEqual({ counts: { request: LOG_SIZE + 20, Error: 1 }, errors60s: 1, means: { request: 0.5 } })
+    expect(log.entity('link:gw→svc').counts).toEqual({ request: LOG_SIZE + 20 })
+    expect(log.recent('node:svc', 2).map((e) => e.n)).toEqual([LOG_SIZE + 21, LOG_SIZE + 20])
+  })
+
+  it('forgets counts older than a minute and computes the rate over recent seconds', () => {
+    const { scheduler, advance } = clock()
+    const log = new EventLog({ scheduler })
+    for (let i = 0; i < 10; i++) { log.activity(request(i)) }
+    const snap = () => (log as unknown as { _snapshot(): ReturnType<typeof log.store.get> })._snapshot()
+    expect(snap().rate).toBe(2)
+    advance(61_000)
+    expect(snap().rate).toBe(0)
+    expect(log.entity('node:svc').counts).toEqual({})
+  })
+
+  it('holds the visible entries while paused and counts what arrived meanwhile', () => {
+    const { scheduler } = clock()
+    const log = new EventLog({ scheduler })
+    log.activity(request(1))
+    log.pause(true)
+    log.activity(request(2))
+    log.changed('svc', [{ key: 'status', from: 'ok', to: 'down' }], 'Service')
+    expect(log.store.get()).toMatchObject({ paused: true, unseen: 0 })
+    log.pause(false)
+    log.pause(true)
+    log.activity(request(3))
+    log.pause(false)
+    expect(log.store.get().entries.map((e) => e.type)).toEqual(['activity', 'activity', 'changed', 'activity'])
+  })
+
+  it("drops an entity's stats when its node is removed", () => {
+    const { scheduler } = clock()
+    const log = new EventLog({ scheduler })
+    log.activity(request(1))
+    log.removed('svc', 'Service')
+    expect(log.entity('node:svc').counts).toEqual({})
+    expect(log.entity('link:gw→svc').counts).toEqual({})
+    expect(log.entity('node:gw').counts).toEqual({ request: 1 })
+  })
+})

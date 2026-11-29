@@ -223,7 +223,10 @@ There are three ways to provide data. All three go through the same feed boundar
 | `GET /eventsgraph/v2/manifest` | A manifest (§4.6) |
 | `POST /eventsgraph/v2/contexts/{contextId}/query` | A snapshot message for the params in the JSON body. Used for contexts that do not stream |
 | `GET /eventsgraph/v2/contexts/{contextId}/feed?params=<url-encoded JSON>` | `text/event-stream`. Each event's `event:` is the message `type`, `id:` its `seq`, `data:` the message JSON. Starts with a snapshot |
-| `GET /eventsgraph/v2/health` | `{ "ok": true }` |
+| `GET /eventsgraph/v2/health` | `{ "ok": true }`. Events Graph does not call it; it is for the operator's monitoring |
+
+The source side uses server-sent events rather than WebSockets because the flow is one-way, SSE is plain HTTP with a
+server in every language, and `Last-Event-ID` gives resume without extra protocol.
 
 - **Closing a feed is closing the connection.** Stop work when the client disconnects.
 - **Resume.** After a dropped connection Events Graph reconnects with `Last-Event-ID` set to the last `seq` it
@@ -310,6 +313,9 @@ be subscribed to, is left out of the manifest. There is one connection per MCP s
 resource, shared by every viewer. If the server exits, open feeds end with `source-unavailable` and the source is
 retried when the oracles are next listed.
 
+Contexts come only from configuration; tools and resources are not discovered. A tool is never polled to make a
+feed, and resource templates are not supported.
+
 **Reference:** `examples/mcp-source/` offers a tool that answers in the contract, a tool that needs a mapping, and a
 subscribable resource.
 
@@ -353,10 +359,17 @@ Every feed, from every kind of source, goes through the same checks (`src/server
    `invalid-payloads`. An invalid **snapshot** ends the feed at once with `invalid-snapshot`.
 3. **`attrs` are filtered.** Only allowed keys reach a browser: the context's declared `fields` for an in-process
    oracle, the configured `fieldPolicy` for a remote or MCP source. With neither, every `attrs` key is dropped.
-4. **Rate.** Payloads over the source's rate are dropped. `complete` and `error` are never dropped, so a feed can
+4. **Links.** A node `url` that does not start with `http://` or `https://` is removed; the node is kept and the feed
+   goes on. Each removal counts as invalid in the feed's health and is logged once per feed.
+5. **Rate.** Payloads over the source's rate are dropped. `complete` and `error` are never dropped, so a feed can
    always end.
 
-The session then applies the graph rules (§4.5) before anything reaches the viewer.
+The session then applies the graph rules (§4.5) before anything reaches the viewer, and counts what the boundary let
+through, dropped or refused as the feed's health (§7).
+
+**Served manifests.** `GET /api/oracles` serves each context with its `fields` narrowed to the field policy, so a
+viewer expects only the attrs that can reach it. A context that declares no list is served the policy's list. A
+source with a policy that allows nothing is served empty lists.
 
 ## 6. How data becomes the scene
 
@@ -438,6 +451,7 @@ Socket.IO on the Events Graph server. Requests are objects, answered through Soc
 | server → viewer | `feedMessage` | a message (§4.4) | — |
 | server → viewer | `feedRejected` | `{ feed, type, reason }` | — |
 | server → viewer | `feedEnded` | `{ feed, status: 'completed' \| 'failed' \| 'closed', reason? }` | — |
+| server → viewer | `feedHealth` | `{ feed, received, applied, invalid, rateLimited, rejected, lastPayloadAt?, sourceAt? }` | — |
 | server → viewer | `agentCommand` | a command (§8) | the page's answer |
 
 - **The answer comes first.** The server answers `openFeed` before the feed's first message, so the viewer always
@@ -446,10 +460,17 @@ Socket.IO on the Events Graph server. Requests are objects, answered through Soc
   reason }` answers; nothing is opened.
 - **Switching feeds.** Send `closeFeed` for the current feed, then `openFeed`, without waiting; drop messages from any
   feed but the current one.
+- **Health.** `feedHealth` counts a feed's payloads since it opened: `received` (let through by the boundary),
+  `applied` (accepted by the session), `invalid` (outside the contract, or a link removed), `rateLimited` and
+  `rejected` (refused by the graph rules). It is sent at most once a second per feed, only after a count changed.
+  Shapes: `src/contract/viewer.ts`.
 - **Isolation.** Each connection is its own session. One viewer's feeds and messages never reach another.
+- **No inbound rate limit.** Requests are validated, and a viewer may hold at most 4 feeds, but how often a connection
+  sends requests is not limited. Put Events Graph behind something that limits it before exposing it beyond trusted
+  viewers.
 
 **HTTP.** `GET /api/oracles` answers `{ oracles: Manifest[] }`: every oracle that can be reached, with a valid
-manifest.
+manifest, its fields narrowed to the field policy (§5.4).
 
 ## 8. Agent control over MCP
 

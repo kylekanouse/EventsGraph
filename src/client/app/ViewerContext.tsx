@@ -1,5 +1,5 @@
 import React, { createContext, useContext } from 'react'
-import { Viewer } from './compose'
+import { Viewer } from './Viewer'
 
 const ViewerContext = createContext<Viewer | null>(null)
 

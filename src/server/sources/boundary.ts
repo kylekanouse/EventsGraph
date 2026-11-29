@@ -2,6 +2,16 @@ import { ContractLimits, DEFAULT_LIMITS, ManifestContext, Payload, createSchemas
 import { logger } from '../platform/logger'
 import { FieldPolicy, applyFieldPolicy } from './fieldPolicy'
 import { Close, OracleAdapter, PayloadSink } from './OracleAdapter'
+import { applyUrlPolicy } from './urlPolicy'
+
+// What the boundary saw, for the feed's health: a payload let through, one outside the contract or with a link it
+// removed, or one dropped over the rate limit.
+export interface BoundaryEvent {
+  type: 'received' | 'invalid' | 'rateLimited'
+  at: number
+}
+
+export type BoundaryReport = (event: BoundaryEvent) => void
 
 export interface SourcePolicy {
   // Attrs keys allowed through. Without one, the context's declared manifest fields are the policy.
@@ -26,8 +36,9 @@ const payloadSchema = (limits: ContractLimits) => {
  * openThroughBoundary
  *
  * @description Opens one feed of an adapter with every payload checked the same way, whatever the source: the
- *              contract schema within the policy's limits, the field policy, and a rate limit. Completion and
- *              errors are never rate limited, so a feed can always end. The returned close is safe to call twice.
+ *              contract schema within the policy's limits, the field policy, the URL policy, and a rate limit.
+ *              Completion and errors are never rate limited, so a feed can always end. The returned close is safe
+ *              to call twice.
  */
 
 export const openThroughBoundary = async (
@@ -37,6 +48,7 @@ export const openThroughBoundary = async (
   params: Record<string, unknown>,
   policy: SourcePolicy,
   sink: (payload: Payload) => void,
+  report: BoundaryReport = () => {},
 ): Promise<Close> => {
 
   const schema = payloadSchema(policy.limits)
@@ -46,6 +58,7 @@ export const openThroughBoundary = async (
       ended = false,
       invalid = 0,
       dropped = 0,
+      strippedLogged = false,
       tokens = policy.maxPayloadsPerSecond,
       refilledAt = Date.now()
 
@@ -70,6 +83,7 @@ export const openThroughBoundary = async (
 
     const checked = schema.safeParse(raw)
     if (!checked.success) {
+      report({ type: 'invalid', at: Date.now() })
       logger.warn({ oracle: oracleId, context: context.id, issues: checked.error.issues.slice(0, 5) }, 'source: payload outside the contract dropped')
       // Without its snapshot a feed has nothing to build on, so an invalid one ends the feed at once.
       if ((raw as { type?: unknown } | undefined)?.type === 'snapshot') {
@@ -87,11 +101,20 @@ export const openThroughBoundary = async (
 
     const terminal = checked.data.type === 'complete' || checked.data.type === 'error'
     if (!terminal && !admit()) {
+      report({ type: 'rateLimited', at: Date.now() })
       if (dropped++ % 100 === 0) { logger.warn({ oracle: oracleId, context: context.id, dropped }, 'source: over its payload rate, dropping') }
       return
     }
 
-    sink(applyFieldPolicy(checked.data, fields))
+    const { payload, stripped } = applyUrlPolicy(applyFieldPolicy(checked.data, fields))
+    if (stripped) {
+      report({ type: 'invalid', at: Date.now() })
+      if (!strippedLogged) { logger.warn({ oracle: oracleId, context: context.id, stripped }, 'source: node url that is not http(s) removed') }
+      strippedLogged = true
+    }
+
+    report({ type: 'received', at: Date.now() })
+    sink(payload)
   }
 
   const opened = await adapter.open(context, params, guarded)

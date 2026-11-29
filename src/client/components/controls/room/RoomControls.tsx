@@ -39,7 +39,7 @@ const RoomControls = ({ room }: RoomControlsProps) => {
   }
 
   return (
-    <Box className="eg-room-controls" sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 2, minWidth: 220 }}>
+    <Box className="eg-room-controls" sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 2 }}>
       <Typography variant="subtitle2">Room</Typography>
       {state.room ? (
         <>

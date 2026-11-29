@@ -18,7 +18,7 @@ import KeysController from './KeysController'
 import Entity from './Entity'
 import Stats from 'stats.js'
 import { Id, SceneRenderer } from '../engine/scene/SceneRenderer'
-import SceneFeed from '../feed/SceneFeed'
+import SceneFeed, { FeedObserver } from '../feed/SceneFeed'
 import SceneEntityBridge from './SceneEntityBridge'
 import AFramePointerSource from '../engine/host/AFramePointerSource'
 import AFrameSceneHost from '../engine/host/AFrameSceneHost'
@@ -487,6 +487,8 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   applyMessage(message: Message): EventsGraph { this._feed.apply(message); return this }
 
   setEncodingProfile(profile?: EncodingProfile): EventsGraph { this._feed.setEncodingProfile(profile); return this }
+
+  observeFeed(observer: FeedObserver): () => void { return this._feed.observe(observer) }
 
   onLayoutStopped(cb: () => void): EventsGraph { this._renderer.on('settled', () => cb()); return this }
 

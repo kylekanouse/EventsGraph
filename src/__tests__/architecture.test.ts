@@ -42,6 +42,8 @@ const RETIRED: Array<{ name: string, pattern: RegExp, reason: string, allowedIn?
   { name: 'ContextRequest', pattern: /ContextRequest/, reason: 'requests are OpenFeedRequest' },
   { name: 'old viewer events', pattern: /getGraphFeed|graphMessage|closeStream|streamsClosed|'feedOpened'|feedClosed|feedFailed/, reason: 'the viewer protocol is openFeed, feedMessage, feedRejected and feedEnded' },
   { name: 'GraphDataService', pattern: /GraphDataService/, reason: 'FeedClient holds the viewer\'s feed' },
+  { name: 'ActiveNodesDisplay', pattern: /ActiveNodesDisplay/, reason: 'the status bar shows what is loaded' },
+  { name: 'Active Node count', pattern: /Active Node count/, reason: 'the HUD shows feed and selection, not open 3D panels' },
   { name: 'ContractAdapter', pattern: /ContractAdapter|FromContract\b/, reason: 'the scene\'s types are the contract\'s' },
 ]
 

@@ -8,6 +8,17 @@ conventions.
 
 ### Added
 
+- **A status bar** across the top of the HUD: feed state (opening, loading with progress, live, loaded, failed,
+  closed), source and context, node and link counts, activities per second, a warning count, Find, room and agent
+  control. It replaces the "Active Node count" display and the agent badge.
+- **Failure toasts** with *Retry* when a feed cannot be opened or fails.
+- **Find** (<kbd>/</kbd>): search nodes by label or id; Enter selects the node and moves the camera to it.
+- **Feed health.** The server counts each feed's payloads (received, applied, invalid, over the rate limit,
+  refused) and sends `feedHealth` to the viewer at most once a second.
+- **URL policy.** A node `url` that is not http(s) is removed at the feed boundary; the node and the feed carry on.
+- **View models** (`src/client/viewmodel/`): selection, feed status, event log and Find, in plain TypeScript, read by
+  the HUD.
+
 - **Architecture tests** (`src/__tests__/architecture.test.ts`). They
   fail when the contract imports anything but `zod`, when the server
   imports client code, when rooms and sessions import each other, when
@@ -97,6 +108,10 @@ conventions.
 
 ### Changed
 
+- **Served manifests list effective fields.** `GET /api/oracles` narrows each context's `fields` to the operator's
+  field policy, so a viewer no longer expects attrs that never arrive.
+- **The HUD sidebar** has an opaque background, a fixed width and no horizontal overflow; its toggle no longer covers
+  the title, and HUD text meets WCAG AA contrast through one MUI dark theme instead of per-rule CSS overrides.
 - **The connector spec is rewritten** around the current model: the
   graph contract, the three ways to provide data, the feed boundary,
   encoding profiles, the viewer protocol, agent control and rooms.

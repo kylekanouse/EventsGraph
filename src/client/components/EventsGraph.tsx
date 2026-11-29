@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from "react"
 import { Socket } from 'socket.io-client'
 import { OpenFeedAnswer, OpenFeedRequest } from '../../contract'
+import { ThemeProvider } from '@mui/material'
 import HUD from './controls/HUD'
-import { compose, Viewer } from '../app/compose'
+import { compose, ComposedViewer } from '../app/compose'
 import { ViewerProvider } from '../app/ViewerContext'
+import { theme } from './hud/theme'
 
 const notReady: OpenFeedAnswer = { ok: false, reason: 'the scene is not ready' }
 
@@ -16,7 +18,7 @@ const notReady: OpenFeedAnswer = { ok: false, reason: 'the scene is not ready' }
 const EventsGraph = ({ socket }: { socket: Socket }) => {
 
   const graphRef = useRef<HTMLDivElement | null>(null)
-  const [viewer, setViewer] = useState<Viewer | null>(null)
+  const [viewer, setViewer] = useState<ComposedViewer | null>(null)
   const [agentRequest, setAgentRequest] = useState<OpenFeedRequest | undefined>()
 
   useEffect(() => {
@@ -27,15 +29,16 @@ const EventsGraph = ({ socket }: { socket: Socket }) => {
   const open = (request: OpenFeedRequest): Promise<OpenFeedAnswer> => viewer?.open(request) ?? Promise.resolve(notReady)
 
   return (
-    <ViewerProvider viewer={viewer}>
-      <div className='events-graph-app' data-mode='scene-focus'>
-        <div className="eventsgraph-graph-wrapper" >
-          <HUD onRequestControlsUpdate={open} room={viewer?.room} selectedRequest={agentRequest}></HUD>
-          {viewer?.agentAllowed && <div className="eg-agent-badge" role="status">Agent control on</div>}
-          <div className="graph" ref={graphRef}></div>
+    <ThemeProvider theme={theme}>
+      <ViewerProvider viewer={viewer}>
+        <div className='events-graph-app' data-mode='scene-focus'>
+          <div className="eventsgraph-graph-wrapper" >
+            <HUD onRequestControlsUpdate={open} room={viewer?.room} selectedRequest={agentRequest} viewer={viewer ?? undefined}></HUD>
+            <div className="graph" ref={graphRef}></div>
+          </div>
         </div>
-      </div>
-    </ViewerProvider>
+      </ViewerProvider>
+    </ThemeProvider>
   )
 }
 

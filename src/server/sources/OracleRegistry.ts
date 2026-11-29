@@ -1,10 +1,11 @@
 import { Manifest, ManifestSchema, OpenFeedRequest, Payload, checkParams } from '../../contract'
 import { logger } from '../platform/logger'
-import { DEFAULT_POLICY, SourcePolicy, openThroughBoundary } from './boundary'
+import { BoundaryReport, DEFAULT_POLICY, SourcePolicy, openThroughBoundary } from './boundary'
+import { effectiveManifest } from './effectiveManifest'
 import { Close, OracleAdapter } from './OracleAdapter'
 
 export interface PreparedFeed {
-  start(sink: (payload: Payload) => void): Promise<Close>
+  start(sink: (payload: Payload) => void, report?: BoundaryReport): Promise<Close>
 }
 
 interface Entry {
@@ -54,9 +55,10 @@ export default class OracleRegistry {
       .map((entry) => this._refresh(entry)))
   }
 
-  // Sources that cannot be reached, and manifests outside the contract, are left out.
+  // Sources that cannot be reached, and manifests outside the contract, are left out. Each lists only the fields
+  // its field policy lets through.
   listManifests(): Manifest[] {
-    return [...this._entries.values()].flatMap(({ adapter }) => {
+    return [...this._entries.values()].flatMap(({ adapter, policy }) => {
       const manifest = adapter.manifest()
       if (!manifest) { return [] }
       const checked = ManifestSchema.safeParse(manifest)
@@ -64,7 +66,7 @@ export default class OracleRegistry {
         logger.error({ oracle: adapter.id, issues: checked.error.issues }, 'sources: invalid manifest left out')
         return []
       }
-      return [checked.data]
+      return [effectiveManifest(checked.data, policy.fieldPolicy)]
     })
   }
 
@@ -87,7 +89,7 @@ export default class OracleRegistry {
     const params = checkParams(context.params, request.params || {})
     if (!params.ok) { throw new Error(params.reason) }
 
-    return { start: (sink) => openThroughBoundary(id, entry.adapter, context, params.params, entry.policy, sink) }
+    return { start: (sink, report) => openThroughBoundary(id, entry.adapter, context, params.params, entry.policy, sink, report) }
   }
 
   async open(request: OpenFeedRequest, sink: (payload: Payload) => void): Promise<Close> {

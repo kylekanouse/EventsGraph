@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { CONTRACT_VERSION, DEFAULT_LIMITS, Manifest, ParamsSchema, Payload } from '../../../contract'
-import { DEFAULT_POLICY, SourcePolicy } from '../boundary'
+import { BoundaryEvent, DEFAULT_POLICY, SourcePolicy } from '../boundary'
 import { defineOracle } from '../inprocess/defineOracle'
 import { OracleAdapter, PayloadSink } from '../OracleAdapter'
 import OracleRegistry from '../OracleRegistry'
@@ -49,10 +49,11 @@ const remote = (policy: Partial<SourcePolicy> = {}): Harness => {
   return { registry, script: state.script, opened: () => state.opened, closed: () => state.closed }
 }
 
-const run = async (harness: Harness, params: Record<string, unknown> = {}): Promise<{ payloads: Payload[], close: () => void }> => {
-  const payloads: Payload[] = []
-  const close = await harness.registry.open({ oracle: 'scripted', context: 'feed', params }, (p) => payloads.push(p))
-  return { payloads, close }
+const run = async (harness: Harness, params: Record<string, unknown> = {}): Promise<{ payloads: Payload[], reports: BoundaryEvent['type'][], close: () => void }> => {
+  const payloads: Payload[] = [], reports: BoundaryEvent['type'][] = []
+  const prepared = await harness.registry.prepare({ oracle: 'scripted', context: 'feed', params })
+  const close = await prepared.start((p) => payloads.push(p), (event) => reports.push(event.type))
+  return { payloads, reports, close }
 }
 
 describe.each([['an in-process oracle', inProcess], ['a remote adapter', remote]] as const)('the feed boundary, for %s', (_name, make) => {
@@ -81,8 +82,24 @@ describe.each([['an in-process oracle', inProcess], ['a remote adapter', remote]
   it('drops payloads over the rate, but never the completion', async () => {
     const harness = make({ maxPayloadsPerSecond: 2 })
     harness.script.push(delta('a'), delta('b'), delta('c'), delta('d'), { type: 'complete' })
-    const { payloads } = await run(harness)
+    const { payloads, reports } = await run(harness)
     expect(payloads.map((p) => p.type)).toEqual(['delta', 'delta', 'complete'])
+    expect(reports).toEqual(['received', 'received', 'rateLimited', 'rateLimited', 'received'])
+  })
+
+  it('removes a node url that is not http(s), keeps the node and the feed, and reports it', async () => {
+    const harness = make()
+    harness.script.push(
+      { type: 'snapshot', graph: { nodes: [{ id: 'a', url: 'javascript:alert(1)' }, { id: 'b', url: 'https://example.com/b' }], links: [] } },
+      { type: 'delta', delta: { upsertNodes: [{ id: 'c', url: 'data:text/html,x' }] } },
+      'junk',
+    )
+    const { payloads, reports } = await run(harness)
+    expect(payloads).toEqual([
+      { type: 'snapshot', graph: { nodes: [{ id: 'a' }, { id: 'b', url: 'https://example.com/b' }], links: [] } },
+      { type: 'delta', delta: { upsertNodes: [{ id: 'c' }] } },
+    ])
+    expect(reports).toEqual(['invalid', 'received', 'invalid', 'received', 'invalid'])
   })
 
   it('ends the feed on a snapshot outside the contract', async () => {
@@ -142,6 +159,26 @@ describe('OracleRegistry', () => {
     available = true
     await expect(registry.open({ oracle: 'nowhere', context: 'c', params: {} }, () => {})).rejects.toThrow('Unable to find oracle nowhere')
     await expect(registry.open({ oracle: 'flaky', context: 'c', params: {} }, () => {})).rejects.toThrow('flaky has no context c')
+  })
+
+  it('serves each context\'s fields narrowed to the field policy', () => {
+    const manifest: Manifest = {
+      contractVersion: CONTRACT_VERSION,
+      oracle: { id: 'fields', label: 'Fields' },
+      contexts: [
+        { id: 'declared', label: 'Declared', streamable: true, params: PARAMS, fields: { node: ['status', 'weight', 'owner'], activity: ['latencyMs'] } },
+        { id: 'silent', label: 'Silent', streamable: true, params: PARAMS },
+      ],
+    }
+    const adapter = (id: string): OracleAdapter => ({ id, manifest: () => ({ ...manifest, oracle: { id, label: id } }), open: () => () => {} })
+    registry.register(adapter('policed'), { ...DEFAULT_POLICY, fieldPolicy: { node: ['status', 'weight'], link: [], activity: [] } })
+    registry.register(adapter('empty'), { ...DEFAULT_POLICY, fieldPolicy: {} })
+    registry.register(adapter('trusted'))
+
+    const contexts = (id: string) => registry.listManifests().find((m) => m.oracle.id === id)?.contexts.map((c) => c.fields)
+    expect(contexts('policed')).toEqual([{ node: ['status', 'weight'], link: [], activity: [] }, { node: ['status', 'weight'], link: [], activity: [] }])
+    expect(contexts('empty')).toEqual([{ node: [], activity: [] }, {}])
+    expect(contexts('trusted')).toEqual([{ node: ['status', 'weight', 'owner'], activity: ['latencyMs'] }, undefined])
   })
 
   it('lists only reachable oracles, and retries an unreachable one at most once per interval', async () => {

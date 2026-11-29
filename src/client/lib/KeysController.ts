@@ -51,6 +51,9 @@ export default class KeysController {
   public static onKeyDown(e: KeyboardEvent): void {
     if (e.code === 'Escape') { return } // Handled by InteractionModeManager
 
+    const active = document.activeElement as HTMLElement | null
+    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) { return }
+
     const command = commandMap.get(e.code)
 
     if (command) {

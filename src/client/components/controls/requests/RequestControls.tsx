@@ -1,5 +1,5 @@
 import React from "react"
-import { Grid, Typography, FormLabel, FormControl, Select, MenuItem, SelectChangeEvent } from "@mui/material"
+import { Box, Grid, Typography, FormControl, Select, MenuItem, SelectChangeEvent } from "@mui/material"
 import { OpenFeedRequest, ManifestContext } from "../../../../contract"
 import IControlProps from "../../../domain/IControlsProps"
 import GeneratedRequestControls from './GeneratedRequestControls'
@@ -88,10 +88,10 @@ export default class RequestControls extends React.Component<IRequestControlsPro
   render() {
     return (
       <div className='control-btn-container'>
-        <FormLabel>
-          <Grid container className="segment padded centered" direction="column" alignItems="center">
-            <Typography variant="h6">Request Graph</Typography>
-            <FormControl size="small" sx={{ minWidth: 200 }}>
+        <Box>
+          <Grid container direction="column">
+            <Typography variant="h6" sx={{ mb: 1 }}>Request graph</Typography>
+            <FormControl size="small" fullWidth>
               <Select displayEmpty value={this.state.selected} onChange={this.handleSelectChange} MenuProps={{ disableRestoreFocus: true }}>
                 <MenuItem value="" disabled>Select Context ----</MenuItem>
                 {this.state.options.map(opt => (
@@ -100,9 +100,9 @@ export default class RequestControls extends React.Component<IRequestControlsPro
               </Select>
             </FormControl>
           </Grid>
-        </FormLabel>
+        </Box>
         {this.state.selected !== '' &&
-        <Grid container className="segment padded centered" direction="column" alignItems="center">
+        <Grid container direction="column">
           <Grid item>
           {this.state.options.filter((opt) => opt.value === this.state.selected).map((opt) => (
             <GeneratedRequestControls key={`${opt.value}:${this.state.formKey}`} oracleId={opt.oracleId} context={opt.context} params={this.state.prefill} onControlsUpdate={this.handleControlsUpdate}></GeneratedRequestControls>

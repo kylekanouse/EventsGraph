@@ -91,7 +91,7 @@ const GeneratedRequestControls = ({ oracleId, context, params, onControlsUpdate 
   }
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 220 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, width: '100%' }}>
       {Object.entries(context.params.properties).map(([name, property]) => (
         <Field key={name} name={name} property={property} value={values[name]} onChange={(value) => setValues({ ...values, [name]: value })} />
       ))}

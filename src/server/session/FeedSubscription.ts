@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid'
 import GraphState, { GraphLimits } from './GraphState'
+import FeedHealthCounter from './FeedHealth'
 
 export type FeedStatus = 'opening' | 'live' | 'completed' | 'failed' | 'closed'
 
@@ -12,7 +13,7 @@ export interface ContextRef {
  * FeedSubscription
  *
  * @description One feed a session has open: its context, status, the close handle its source gave it, the seq
- *              of the last message sent to the viewer, and the graph sent so far.
+ *              of the last message sent to the viewer, the graph sent so far, and its payload health.
  */
 
 export default class FeedSubscription {
@@ -24,6 +25,8 @@ export default class FeedSubscription {
   readonly params         : Record<string, unknown>
 
   readonly graph          : GraphState
+
+  readonly health         : FeedHealthCounter       = new FeedHealthCounter()
 
   status                 : FeedStatus              = 'opening'
 

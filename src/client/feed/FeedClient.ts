@@ -1,5 +1,5 @@
 import { Socket } from 'socket.io-client'
-import { FeedEnded, FeedRejected, Manifest, Message, OpenFeedAnswer, OpenFeedRequest } from '../../contract'
+import { FeedEnded, FeedHealth, FeedRejected, Manifest, Message, OpenFeedAnswer, OpenFeedRequest } from '../../contract'
 import { fetchManifests } from '../lib/manifests'
 
 const OPEN_TIMEOUT_MS: number = 10000
@@ -32,6 +32,11 @@ export default class FeedClient {
 
   onRejected(callback: (rejected: FeedRejected) => void): FeedClient {
     this._socket.on('feedRejected', (rejected: FeedRejected): void => { if (rejected.feed === this._current) { callback(rejected) } })
+    return this
+  }
+
+  onHealth(callback: (health: FeedHealth) => void): FeedClient {
+    this._socket.on('feedHealth', (health: FeedHealth): void => { if (health.feed === this._current) { callback(health) } })
     return this
   }
 
@@ -77,5 +82,6 @@ export default class FeedClient {
     this._socket.off('feedMessage')
     this._socket.off('feedRejected')
     this._socket.off('feedEnded')
+    this._socket.off('feedHealth')
   }
 }

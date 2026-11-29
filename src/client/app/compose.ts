@@ -6,16 +6,19 @@ import AgentControl, { agentControlFromQuery } from '../lib/AgentControl'
 import RoomClient from '../room/RoomClient'
 import SelectionBridge from '../lib/SelectionBridge'
 import Selection from '../viewmodel/Selection'
+import FeedStatus from '../viewmodel/FeedStatus'
+import EventLog from '../viewmodel/EventLog'
+import { find } from '../viewmodel/find'
+import { createStore } from '../viewmodel/store'
+import InteractionModeManager from '../lib/InteractionModeManager'
+import FocusManager from '../lib/FocusManager'
 import { parseBenchParams } from '../bench/fixtures'
 import { startBenchmark } from '../bench/BenchmarkRunner'
+import { Presence, SceneCounts, Viewer } from './Viewer'
 
-export interface Viewer {
+export interface ComposedViewer extends Viewer {
   scene: EventsGraphRenderer
   feeds: FeedClient
-  room: RoomClient
-  selection: Selection
-  agentAllowed: boolean
-  open(request: OpenFeedRequest): Promise<OpenFeedAnswer>
   dispose(): void
 }
 
@@ -37,22 +40,44 @@ const findContext = (manifests: Manifest[], request: OpenFeedRequest): ManifestC
  *              and opens feeds through one path for the HUD and the agent alike.
  */
 
-export const compose = ({ element, socket, search = window.location.search, onAgentRequest }: ComposeOptions): Viewer => {
+const LOG_TICK_MS: number = 1000
+
+export const compose = ({ element, socket, search = window.location.search, onAgentRequest }: ComposeOptions): ComposedViewer => {
 
   const scene = new EventsGraphRenderer('events-graph', element)
+  const renderer = scene.renderer
   const selection = new Selection()
   const bridge = new SelectionBridge(selection, scene.legacyFocus())
   const room = new RoomClient(socket)
+  const status = new FeedStatus()
+  const log = new EventLog()
+  const counts = createStore<SceneCounts>({ nodes: 0, links: 0 })
+  const presence = createStore<Presence>({ people: 0 })
   const agentAllowed = agentControlFromQuery(search)
   let manifests: Manifest[] = []
+  let lastRequest: OpenFeedRequest | undefined
 
   const feeds = new FeedClient(socket)
     .onMessage((message: Message): void => { scene.applyMessage(message) })
-    .onRejected(({ type, reason }): void => { console.warn(`EventsGraph | the server rejected a ${type}: ${reason}`) })
-    .onEnded(({ status, reason }): void => {
-      if (status === 'failed') { console.warn(`EventsGraph | the feed failed: ${reason}`) }
+    .onRejected((rejected): void => { status.rejected(rejected) })
+    .onHealth((health): void => { status.health(health) })
+    .onEnded((ended): void => {
+      status.ended(ended)
       scene.hideLoader()
     })
+
+  const unobserve = scene.observeFeed({
+    onMessage: (message, outcome): void => {
+      status.message(message, outcome)
+      if (message.type === 'activity') { log.activity(message.activity) }
+    },
+    onInvalid: (): void => { status.invalid() },
+  })
+
+  const countScene = (): void => { counts.set({ nodes: renderer.size, links: renderer.stats().links }) }
+  const offScene = [renderer.on('loaded', countScene), renderer.on('changed', countScene)]
+  const offRoom = room.onChange((state) => presence.set({ room: state.room, people: state.room ? state.participants.length + 1 : 0 }))
+  const logTimer = setInterval(() => log.tick(), LOG_TICK_MS)
 
   // A context missing from the manifests read so far may belong to a source that came up since, so they are read again.
   const contextFor = async (request: OpenFeedRequest): Promise<ManifestContext | undefined> => {
@@ -73,15 +98,27 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     }
   }
 
+  const titleFor = (request: OpenFeedRequest) => {
+    const manifest = manifests.find((m) => m.oracle.id === request.oracle)
+    const context = findContext(manifests, request)
+    return { title: { oracle: manifest?.oracle.label ?? request.oracle, context: context?.label ?? request.context }, streamable: context?.streamable }
+  }
+
   const open = async (request: OpenFeedRequest): Promise<OpenFeedAnswer> => {
-    void applyEncodingFor(request)
+    lastRequest = request
+    const known = titleFor(request)
+    status.opening(request, known.title, known.streamable)
+    void applyEncodingFor(request).then(() => {
+      if (lastRequest !== request) { return }
+      const found = titleFor(request)
+      status.describe(found.title, found.streamable)
+    })
     selection.reset()
+    log.reset()
     scene.clear().showLoader()
     const answer = await feeds.open(request)
-    if (!answer.ok) {
-      console.warn(`EventsGraph | could not open ${request.oracle}/${request.context}: ${answer.reason}`)
-      scene.hideLoader()
-    }
+    if (lastRequest === request) { status.opened(answer) }
+    if (!answer.ok) { scene.hideLoader() }
     return answer
   }
 
@@ -101,8 +138,21 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   if (benchParams) { startBenchmark(scene, benchParams) }
 
   return {
-    scene, feeds, room, selection, agentAllowed, open,
+    scene, feeds, room, selection, status, log, counts, presence, agentAllowed, open,
+    retry: (): void => { if (lastRequest) { void open(lastRequest) } },
+    find: (query) => find(renderer, query),
+    useHud: (): void => { InteractionModeManager.enterHudMode() },
+    useScene: (): void => {
+      InteractionModeManager.enterSceneFocus()
+      FocusManager.restoreSceneFocus()
+    },
     dispose: (): void => {
+      clearInterval(logTimer)
+      offScene.forEach((off) => off())
+      offRoom()
+      unobserve()
+      status.dispose()
+      log.dispose()
       agent?.dispose()
       bridge.dispose()
       feeds.dispose()

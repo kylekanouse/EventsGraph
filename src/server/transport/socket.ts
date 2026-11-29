@@ -15,6 +15,7 @@ const forward = (socket: Socket) => (event: SessionEvent): void => {
   switch (event.type) {
     case 'PayloadApplied': socket.emit('feedMessage', event.message); break
     case 'PayloadRejected': socket.emit('feedRejected', { feed: event.feed, type: event.messageType, reason: event.reason } satisfies FeedRejected); break
+    case 'FeedHealthChanged': socket.emit('feedHealth', event.health); break
     case 'FeedEnded': socket.emit('feedEnded', { feed: event.feed, status: event.status, ...(event.reason !== undefined ? { reason: event.reason } : {}) } satisfies FeedEnded); break
   }
 }

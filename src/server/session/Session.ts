@@ -1,14 +1,18 @@
-import { CONTRACT_VERSION, Message, OpenFeedAnswer, OpenFeedRequest, Payload } from '../../contract'
+import { CONTRACT_VERSION, FeedHealth, Message, OpenFeedAnswer, OpenFeedRequest, Payload } from '../../contract'
 import { logger } from '../platform/logger'
 import FeedSubscription from './FeedSubscription'
 import GraphState, { GraphCheck, GraphLimits } from './GraphState'
+import { BoundaryEvent } from './FeedHealth'
 
 export const MAX_FEEDS_PER_SESSION: number = 4
 
+export const HEALTH_INTERVAL_MS: number = 1000
+
 // The port the session opens feeds through: preparing refuses a request it cannot serve, and nothing is opened
-// until the prepared feed is started. Payloads reaching the sink are already within the contract.
+// until the prepared feed is started. Payloads reaching the sink are already within the contract; the report
+// tells the session what the boundary let through, refused or dropped.
 export interface FeedOpener {
-  prepare(request: OpenFeedRequest): Promise<{ start(sink: (payload: Payload) => void): Promise<() => void> }>
+  prepare(request: OpenFeedRequest): Promise<{ start(sink: (payload: Payload) => void, report?: (event: BoundaryEvent) => void): Promise<() => void> }>
 }
 
 export type SessionEvent =
@@ -16,6 +20,7 @@ export type SessionEvent =
   | { type: 'PayloadApplied', feed: string, message: Message }
   | { type: 'PayloadRejected', feed: string, messageType: Message['type'], reason: string }
   | { type: 'FeedEnded', feed: string, status: 'completed' | 'failed' | 'closed', reason?: string }
+  | { type: 'FeedHealthChanged', feed: string, health: FeedHealth }
 
 export type SessionListener = (event: SessionEvent) => void
 
@@ -25,6 +30,7 @@ export type AskPage = (event: string, payload: unknown, timeoutMs: number) => Pr
 export interface SessionOptions {
   ask?: AskPage
   graphLimits?: GraphLimits
+  healthIntervalMs?: number
 }
 
 /**
@@ -46,6 +52,8 @@ export default class Session {
   private _options        : SessionOptions
 
   private _agentControl   : boolean                         = false
+
+  private _healthTimers   : Map<string, ReturnType<typeof setTimeout>> = new Map()
 
   constructor(id: string, options: SessionOptions = {}) {
     this.id       = id
@@ -73,8 +81,21 @@ export default class Session {
 
   get openFeeds(): FeedSubscription[] { return [...this._feeds.values()].filter((sub) => sub.isOpen) }
 
+  // Health is sent at most once per interval per feed, and only after something changed.
+  private _healthChanged(sub: FeedSubscription): void {
+    if (this._healthTimers.has(sub.feed) || !sub.isOpen) { return }
+    const timer = setTimeout(() => {
+      this._healthTimers.delete(sub.feed)
+      if (sub.isOpen && sub.health.dirty) { this._emit({ type: 'FeedHealthChanged', feed: sub.feed, health: sub.health.read(sub.feed) }) }
+    }, this._options.healthIntervalMs ?? HEALTH_INTERVAL_MS)
+    timer.unref?.()
+    this._healthTimers.set(sub.feed, timer)
+  }
+
   private _end(sub: FeedSubscription, status: 'completed' | 'failed' | 'closed', reason?: string): void {
     if (!sub.isOpen) { return }
+    clearTimeout(this._healthTimers.get(sub.feed))
+    this._healthTimers.delete(sub.feed)
     sub.end(status)
     this._feeds.delete(sub.feed)
     this._emit({ type: 'FeedEnded', feed: sub.feed, status, ...(reason !== undefined ? { reason } : {}) })
@@ -116,6 +137,8 @@ export default class Session {
       if (!sub.isOpen) { return }
       const message = { ...payload, contractVersion: CONTRACT_VERSION, feed: sub.feed, seq: sub.seq + 1 } as Message
       const applied = Session._apply(sub.graph, message)
+      sub.health.outcome(applied.ok, (message as { at?: string }).at)
+      this._healthChanged(sub)
       if (!applied.ok) {
         logger.warn({ feed: sub.feed, type: message.type, reason: applied.reason }, 'Session: a feed message was rejected')
         this._emit({ type: 'PayloadRejected', feed: sub.feed, messageType: message.type, reason: applied.reason })
@@ -129,7 +152,12 @@ export default class Session {
     }
 
     try {
-      sub.attachClose(await prepared.start(sink))
+      const report = (event: BoundaryEvent): void => {
+        if (!sub.isOpen) { return }
+        sub.health.boundary(event)
+        this._healthChanged(sub)
+      }
+      sub.attachClose(await prepared.start(sink, report))
     } catch (err) {
       this._end(sub, 'failed', (err as Error).message)
       return undefined

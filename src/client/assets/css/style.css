@@ -215,16 +215,3 @@ button {
   -webkit-box-shadow: 10px 2px 8px -8px rgba(179, 164, 139, .8);
   box-shadow: 10px 2px 8px -8px rgba(179, 164, 139, .8);
 }
-.eg-agent-badge {
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
-  padding: 4px 10px;
-  border-radius: 12px;
-  background: rgba(255, 196, 0, 0.9);
-  color: #111;
-  font: 600 12px/1.4 sans-serif;
-  pointer-events: none;
-}
