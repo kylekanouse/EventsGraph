@@ -57,6 +57,6 @@ export const FLOOR_CONTEXT: Omit<ManifestContext, 'params' | 'actions'> = {
     scale: { metres: 1.2, height: 1.0 },
     foundation: [{ id: 'plan', label: 'Floor plan', primitive: 'image', asset: 'sample-floor-plan', style: { opacity: 0.9 } }],
     layers: [{ id: 'rooms', label: 'Room hulls', band: 'derived', derive: 'hull', group: 'room', select: { type: 'device' }, style: { opacity: 0.5 } }],
-    navigation: { desktop: 'orbit', headset: 'grab' },
+    navigation: { desktop: 'fly', headset: 'grab' },
   }],
 }

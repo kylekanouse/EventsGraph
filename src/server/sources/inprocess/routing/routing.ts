@@ -183,7 +183,7 @@ const views = (focus: string): ManifestContext['views'] => [{
     ...NETWORK_LAYERS,
     { id: 'countries', label: 'Country hulls', hint: 'networks registered in the same country', band: 'derived', derive: 'hull', group: 'country', select: { type: 'Network' }, style: { opacity: 0.5 } },
   ],
-  navigation: { desktop: 'orbit', headset: 'grab' },
+  navigation: { desktop: 'fly', headset: 'grab' },
 }, {
   id: 'rings',
   label: 'Rings',
@@ -199,7 +199,7 @@ const views = (focus: string): ManifestContext['views'] => [{
     { id: 'tierHulls', label: 'Tier hulls', band: 'derived', derive: 'hull', group: 'tier', select: { type: 'Network' }, style: { opacity: 0.35 }, visible: false },
     { id: 'countries', label: 'Country hulls', band: 'derived', derive: 'hull', group: 'country', select: { type: 'Network' }, style: { opacity: 0.45 } },
   ],
-  navigation: { desktop: 'orbit', headset: 'grab' },
+  navigation: { desktop: 'fly', headset: 'grab' },
 }]
 
 const encoding: EncodingProfile = {
