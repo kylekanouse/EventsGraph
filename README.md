@@ -38,8 +38,14 @@ Others are configured, not compiled:
 - **Remote sources** speak HTTP and server-sent events from their own process, in any language.
 - **MCP sources** are MCP servers whose tools and resources become contexts.
 
+- **Translated sources** are configuration only: polled JSON, a websocket or a JSON-lines file, read by JMESPath
+  bindings and matched by registered resolvers.
+
 List them in `src/server/sources.json` (template: `src/server/sources.example.json`). Working examples are in
-`examples/remote-source/` and `examples/mcp-source/`.
+`examples/remote-source/`, `examples/mcp-source/` and `examples/translated/`. To run the earthquake world from
+configuration beside the built-in one, start the server with
+`EVENTSGRAPH_SOURCES_FILE=examples/translated/quakes.sources.json`, and append lines to
+`examples/translated/felt-reports.jsonl` to attach felt reports to quakes.
 
 Sources declare views (spaces, foundations, layers) in their manifests. The operator adds assets to the catalogue
 and patches, adds or reorders any context's views with `assets` and `views` in `sources.json` (spec, §6.1).
@@ -108,6 +114,9 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - The operator's view overlays, assets and ontology are read once at startup; changing them needs a restart.
 - Ontology intents are declared and served, but actions still do the running.
 - There is no entity cap per composite context yet; a feed's graph is bounded by the session's size limits.
+- The earthquake world from configuration has no Nearby, Details document, operator controls or per-viewer overlays,
+  and no agency feed nodes or region centroids; the built-in quakes oracle keeps them until the server World and
+  intents arrive.
 - The headset Layers page and its menu-button binding have not been tried on a headset.
 - An implicit ontology gives every type all of its context's node fields, since contract fields are per context,
   not per kind; a quake's panel can list a region's empty fields.

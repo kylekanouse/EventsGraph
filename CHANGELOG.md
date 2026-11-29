@@ -47,6 +47,13 @@ conventions.
 - **Scene engine.** The scene port gains `constrain` (hold any set of axes), `pull` (positioning forces towards an
   axis value or a radius), `setForces` (centring on or off) and a world transform that picking and node positions
   follow.
+- **Translated sources.** A `translated` source in `sources.json` is configuration only: inputs over `http-json`
+  polling, `ws-json` (snapshot plus push) or a `json-lines` file; bindings that translate each answer into entities,
+  relations and occurrences with JMESPath and a fixed set of registered helpers; `mapping`, `service` and `association`
+  resolvers; windowing of fast streams into counts and samples; and one World merging the inputs into a shared context.
+  The earthquake world from USGS and EMSC is in `examples/translated/quakes.sources.json` and matches the built-in
+  oracle's on the same answers; a felt-reports log attaches occurrences to the quakes the agencies define. The
+  translator core (with the graph mapping and diff MCP sources use) lives in `src/compose/translate/`.
 - **The full ontology.** Types gain layer defaults and a look (an encoding rule without a match), relations a
   display and a look, occurrences retention, and properties merge rules, tolerances and value labels; roles add
   `group` and `position`; intents are declared. The server serves each context with its types applied, so a type has

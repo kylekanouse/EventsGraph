@@ -71,7 +71,7 @@ through nodes by kind, and filter by kind.
 ```
 
 - **Source integration** holds every oracle in an `OracleRegistry`. Opening a feed resolves the context, checks the
-  params against the manifest, and passes every payload through one **feed boundary** (§5.4), whatever kind of
+  params against the manifest, and passes every payload through one **feed boundary** (§5.5), whatever kind of
   source it is.
 - **The session** wraps each accepted payload in its envelope, keeps the graph each feed has sent, and refuses
   payloads that break the graph rules (§4.5). It reports what happens as domain events.
@@ -112,7 +112,7 @@ Open-ended data belongs in `attrs`.
 | `icon` | string | Image path; the node is drawn as the icon |
 | `desc` | string | Shown in the node's panel |
 | `url` | string | Shown in the node's panel |
-| `attrs` | object of string, number or boolean values, at most 32 keys | Extra fields. Only keys allowed for the source reach a browser (§5.4) |
+| `attrs` | object of string, number or boolean values, at most 32 keys | Extra fields. Only keys allowed for the source reach a browser (§5.5) |
 
 Text fields are at most 2,000 characters.
 
@@ -356,13 +356,14 @@ type ParamsSchema = {
 
 ## 5. Providing data
 
-There are three ways to provide data. All three go through the same feed boundary (§5.4).
+There are four ways to provide data. All four go through the same feed boundary (§5.5).
 
 | Way | Use it when | Code in Events Graph |
 | :-- | :-- | :-- |
 | Remote source (HTTP + SSE) | Your data lives in another service, any language, any host | None; a `sources.json` entry |
 | MCP source | An MCP server already exposes the data as tools or resources | None; a `sources.json` entry |
 | In-process oracle | You are contributing a source to Events Graph itself | A definition under `src/server/sources/inprocess/` |
+| Translated source | A public API, websocket or log file speaks its own JSON, and you can say how to read it | None; a `sources.json` entry (§5.4) |
 
 ### 5.1 Remote source (HTTP + server-sent events)
 
@@ -414,7 +415,7 @@ browser supplies.
 | `timeoutMs` | Connect and request timeout | 10000 |
 | `idleTimeoutMs` | A feed silent this long is reconnected | 45000 |
 | `maxMessageBytes` | Largest message, manifest or query answer | 1 MiB |
-| `maxMessagesPerSecond` | Payload rate limit (§5.4) | 200 |
+| `maxMessagesPerSecond` | Payload rate limit (§5.5) | 200 |
 | `maxReconnects` | Reconnects before the feed fails with `source-unavailable` | 5 |
 | `fieldPolicy` | `attrs` keys allowed through, per node, link and activity | none |
 | `actions` | `{ allow: [ids], write: [ids] }`: reads that may run, and actions to treat as writes | none |
@@ -541,7 +542,60 @@ against `GET /api/operator/controls` and kept in that tab's session storage unti
 is forgotten. The *Operator* menu then lists each control, one entry per value of a control whose only parameter is an
 enumeration (*Disconnect an agency: usgs*). Controls with other parameters are left to the HTTP API.
 
-### 5.4 The feed boundary
+### 5.4 Translated source (configuration)
+
+A source made of configuration (`adapter: 'translated'`). Each **input** has a transport that delivers the native
+system's JSON, and bindings that translate it into entities, relations and occurrences. **Resolvers** say which
+inputs' entities are one, and one World merges them into a single context that every viewer shares. Transports run
+only while someone watches. A working example, the earthquake world from USGS, EMSC and a felt-reports log, is
+`examples/translated/quakes.sources.json`.
+
+```jsonc
+{
+  "id": "quakes-config", "adapter": "translated", "label": "…",
+  "endpoints": { "usgs-day": "https://…/2.5_day.geojson", "emsc-day": "https://…&start={since:86400}", "emsc-eventid": "https://…?source_id={value}…" },
+  "inputs": [
+    { "id": "usgs", "transport": { "kind": "http-json", "endpoint": "usgs-day", "intervalSec": 60 }, "translate": { "entities": [ … ], "relations": [ … ] } },
+    { "id": "felt", "transport": { "kind": "json-lines", "file": "…/felt-reports.jsonl", "from": "end" }, "translate": { "occurrences": [ … ] } }
+  ],
+  "resolvers": [ { "kind": "mapping", … }, { "kind": "service", … }, { "kind": "association", … } ],
+  "types": [ { "type": "Quake", "key": ["id"], "properties": [ { "key": "magnitude", "tolerance": 0.2 } ] } ],
+  "announce": [ { "added": "Quake", "occurrence": "QuakeDetected" } ],
+  "context": { "id": "live", "label": "…", "fields": …, "kinds": …, "encoding": …, "views": …, "labels": { "Quake": "…" }, "attrs": { "lens": "…" } }
+}
+```
+
+- **Endpoints** are the only URLs, named by the operator: http or https, with `{since:N}` (the time N seconds ago) and
+  `{value}` (what a resolver sends, percent-encoded) as the only placeholders.
+- **Transports.** `http-json` polls an endpoint, and each answer replaces that input's last. `ws-json` keeps a websocket
+  open, reconnecting with growing pauses, and reads a `snapshot` endpoint first and on every reconnect if one is named.
+  `json-lines` reads a file the operator names, one JSON value per line, from its end or start, as it grows. Pushed
+  and streamed entities are kept for `keepSec` after they were last reported.
+- **Bindings** (`src/contract/translation.ts`). Each reads a list with `from`, then from each item an entity's `type`,
+  `key` and `properties`; a relation's `source` and `target`; or an occurrence `on` one entity or between two, with its
+  `at`, `magnitude`, `label` and `attrs`. An item without a key is dropped and counted.
+- **Expressions** are JMESPath, or a call to a registered helper, `@name(arg, …)`, whose arguments are expressions in
+  turn (raw strings `'text'`, bare numbers). The helpers are `epochMs`, `iso`, `string`, `number`, `bool`, `lower`,
+  `upper`, `title`, `concat` (undefined when any part is missing, so keys are never half made), `join`, `round`,
+  `fixed` and `coalesce`. Configuration can call helpers, never define them; an unknown helper or a broken expression
+  fails at load.
+- **Resolvers.** `mapping`: a table rewriting one type's keys, such as one centre two inputs name differently.
+  `service`: asks an external matching service at an endpoint which entity of `to` is one of `from` (optionally only
+  above a property's value); its answer wins, and `none` statuses or an empty answer mean no counterpart; lookups
+  that fail are retried after a minute. `association`: pairs what the service was not asked about, by place, time and
+  magnitude, by the rule EMSC's EventID service documents (tolerances adjustable). The earlier input's key comes
+  first; the World keeps ids stable through matches and splits, and deltas carry the identity events (§4.4).
+- **Merge.** Inputs are in precedence order; `types` give properties' merge rules and tolerances (§4.6).
+- **Windowing.** An occurrence binding's `window` counts occurrences per entity over `seconds`, lets only `sample`
+  through, and sets the count as the property `countAs` on the entity.
+- **Projection.** Each entity is a node with its world id and type as `kind`, labelled by `context.labels[type]` and
+  with its merged properties plus `context.attrs` as attrs; these expressions also read `type`, `key`, `sources`
+  (inputs that contributed), `conflicts` and `stub`. Occurrences on entities the World holds become activities, and
+  `announce` adds one when an entity of a type first appears after every input has delivered once.
+- **Policy.** Without a `fieldPolicy`, the context's declared fields are the policy, so undeclared attrs never leave
+  the server.
+
+### 5.5 The feed boundary
 
 Every feed, from every kind of source, goes through the same checks (`src/server/sources/boundary.ts`):
 
@@ -771,7 +825,7 @@ Socket.IO on the Events Graph server. Requests are objects, answered through Soc
   viewers.
 
 **HTTP.** `GET /api/oracles` answers `{ contractVersion: '4', oracles: Manifest[], withheld, ontology }`: every oracle
-that can be reached, with a valid manifest, its fields narrowed to the field policy (§5.4), and the effective
+that can be reached, with a valid manifest, its fields narrowed to the field policy (§5.5), and the effective
 ontology over them (§4.6). The viewer checks `contractVersion` before anything else and refuses a server that speaks
 another version, or does not say.
 

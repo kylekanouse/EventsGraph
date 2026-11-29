@@ -10,7 +10,8 @@ import {
 } from '../../contract'
 import { logger } from '../platform/logger'
 import { McpContextConfig, McpSourceConfig } from './config'
-import { diffGraphs, graphFromJson, isEmptyDelta, paramsFromInputSchema } from './mcpMapping'
+import { paramsFromInputSchema } from './mcpMapping'
+import { diffGraphs, graphFromJson, isEmptyDelta } from '../../compose/translate/graph'
 import { Close, OracleAdapter, PayloadSink } from './OracleAdapter'
 
 const MAX_TOOL_PAGES: number = 20

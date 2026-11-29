@@ -9,7 +9,8 @@ import McpOracle, { createMcpTransport } from '../McpOracle'
 import OracleRegistry from '../OracleRegistry'
 import { policyFor } from '..'
 import { McpSourceConfigSchema, SourcesConfigSchema } from '../config'
-import { diffGraphs, graphFromJson, paramsFromInputSchema } from '../mcpMapping'
+import { paramsFromInputSchema } from '../mcpMapping'
+import { diffGraphs, graphFromJson } from '../../../compose/translate/graph'
 
 const EXAMPLE = path.resolve(__dirname, '../../../../examples/mcp-source/server.mjs')
 

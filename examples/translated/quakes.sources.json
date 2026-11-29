@@ -1,0 +1,872 @@
+{
+  "oracles": [
+    {
+      "id": "quakes-config",
+      "adapter": "translated",
+      "label": "Earthquakes (configured): USGS + EMSC",
+      "description": "The earthquake world made of configuration: the USGS and EMSC feeds translated and matched by registered resolvers, and felt reports from a local JSON-lines file attached to the quakes they name. Data: USGS (U.S. public domain) and EMSC-CSEM SeismicPortal (CC BY 4.0).",
+      "endpoints": {
+        "usgs-day": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson",
+        "emsc-day": "https://www.seismicportal.eu/fdsnws/event/1/query?format=json&minmag=2.5&limit=500&orderby=time&start={since:86400}",
+        "emsc-eventid": "https://www.seismicportal.eu/eventid/api/convert?source_id={value}&source_catalog=USGS&out_catalog=EMSC&format=json"
+      },
+      "inputs": [
+        {
+          "id": "usgs",
+          "label": "USGS",
+          "transport": {
+            "kind": "http-json",
+            "endpoint": "usgs-day",
+            "intervalSec": 60
+          },
+          "translate": {
+            "entities": [
+              {
+                "type": "Quake",
+                "from": "features[?!properties.type || properties.type=='earthquake']",
+                "key": "@concat('usgs:', id)",
+                "properties": {
+                  "id": "id",
+                  "time": "@iso(properties.time)",
+                  "timeMs": "properties.time",
+                  "updated": "@iso(properties.updated)",
+                  "lat": "@round(geometry.coordinates[1], 4)",
+                  "lon": "@round(geometry.coordinates[0], 4)",
+                  "depthKm": "@round(geometry.coordinates[2], 1)",
+                  "magnitude": "@round(properties.mag, 2)",
+                  "magnitudeType": "properties.magType",
+                  "place": "properties.place",
+                  "alert": "properties.alert",
+                  "tsunami": "@bool(properties.tsunami)",
+                  "significance": "properties.sig",
+                  "status": "properties.status",
+                  "url": "properties.url"
+                }
+              },
+              {
+                "type": "Agency",
+                "from": "features[?!properties.type || properties.type=='earthquake'] | [?properties.net]",
+                "key": "@concat('usgs/', properties.net)"
+              }
+            ],
+            "relations": [
+              {
+                "type": "locatedBy",
+                "from": "features[?!properties.type || properties.type=='earthquake'] | [?properties.net]",
+                "source": {
+                  "type": "Quake",
+                  "key": "@concat('usgs:', id)"
+                },
+                "target": {
+                  "type": "Agency",
+                  "key": "@concat('usgs/', properties.net)"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "emsc",
+          "label": "EMSC",
+          "transport": {
+            "kind": "http-json",
+            "endpoint": "emsc-day",
+            "intervalSec": 60
+          },
+          "translate": {
+            "entities": [
+              {
+                "type": "Quake",
+                "from": "features",
+                "key": "@concat('emsc:', properties.unid)",
+                "properties": {
+                  "id": "properties.unid",
+                  "sourceId": "@string(properties.source_id)",
+                  "time": "@iso(@epochMs(properties.time))",
+                  "timeMs": "@epochMs(properties.time)",
+                  "updated": "@iso(@epochMs(properties.lastupdate))",
+                  "lat": "@round(properties.lat, 4)",
+                  "lon": "@round(properties.lon, 4)",
+                  "depthKm": "@round(properties.depth, 1)",
+                  "magnitude": "@round(properties.mag, 2)",
+                  "magnitudeType": "properties.magtype",
+                  "region": "properties.flynn_region",
+                  "status": "properties.evtype"
+                }
+              },
+              {
+                "type": "Region",
+                "from": "features[?properties.flynn_region]",
+                "key": "properties.flynn_region"
+              },
+              {
+                "type": "Agency",
+                "from": "features[?properties.auth]",
+                "key": "@concat('emsc/', properties.auth)"
+              }
+            ],
+            "relations": [
+              {
+                "type": "inRegion",
+                "from": "features[?properties.flynn_region]",
+                "source": {
+                  "type": "Quake",
+                  "key": "@concat('emsc:', properties.unid)"
+                },
+                "target": {
+                  "type": "Region",
+                  "key": "properties.flynn_region"
+                }
+              },
+              {
+                "type": "locatedBy",
+                "from": "features[?properties.auth]",
+                "source": {
+                  "type": "Quake",
+                  "key": "@concat('emsc:', properties.unid)"
+                },
+                "target": {
+                  "type": "Agency",
+                  "key": "@concat('emsc/', properties.auth)"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "felt",
+          "label": "Felt reports",
+          "transport": {
+            "kind": "json-lines",
+            "file": "examples/translated/felt-reports.jsonl",
+            "from": "start"
+          },
+          "translate": {
+            "occurrences": [
+              {
+                "type": "FeltReport",
+                "from": "[@]",
+                "on": {
+                  "type": "Quake",
+                  "key": "@concat('usgs:', event)"
+                },
+                "at": "@epochMs(time)",
+                "label": "@concat('Felt in ', place)",
+                "attrs": {
+                  "intensity": "intensity"
+                },
+                "window": {
+                  "seconds": 60,
+                  "sample": 5,
+                  "countAs": "feltReports"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "resolvers": [
+        {
+          "kind": "mapping",
+          "type": "Agency",
+          "table": {
+            "usgs/us": "NEIC",
+            "usgs/gs": "NEIC",
+            "usgs/neic": "NEIC",
+            "usgs/admin": "NEIC",
+            "usgs/official": "NEIC",
+            "emsc/NEIC": "NEIC",
+            "emsc/neic": "NEIC"
+          }
+        },
+        {
+          "kind": "service",
+          "type": "Quake",
+          "from": "usgs",
+          "to": "emsc",
+          "endpoint": "emsc-eventid",
+          "send": "id",
+          "when": {
+            "property": "magnitude",
+            "atLeast": 4.5
+          },
+          "answer": {
+            "key": "[?catalog=='EMSC'] | [0].eventid",
+            "misfit": "[?catalog=='EMSC'] | [0].misfit"
+          },
+          "matchOn": "sourceId",
+          "none": [
+            404
+          ]
+        },
+        {
+          "kind": "association",
+          "type": "Quake",
+          "between": [
+            "usgs",
+            "emsc"
+          ],
+          "properties": {
+            "lat": "lat",
+            "lon": "lon",
+            "time": "timeMs",
+            "magnitude": "magnitude"
+          }
+        }
+      ],
+      "types": [
+        {
+          "type": "Quake",
+          "key": [
+            "id"
+          ],
+          "properties": [
+            {
+              "key": "magnitude",
+              "type": "number",
+              "tolerance": 0.2
+            },
+            {
+              "key": "depthKm",
+              "type": "number",
+              "unit": "km",
+              "tolerance": 15
+            }
+          ]
+        }
+      ],
+      "announce": [
+        {
+          "added": "Quake",
+          "occurrence": "QuakeDetected"
+        }
+      ],
+      "context": {
+        "id": "live",
+        "label": "Live, both agencies merged (from configuration)",
+        "fields": {
+          "node": [
+            {
+              "key": "magnitude",
+              "label": "Magnitude",
+              "type": "number",
+              "role": "primary"
+            },
+            {
+              "key": "depthKm",
+              "label": "Depth",
+              "type": "number",
+              "unit": "km",
+              "role": "secondary"
+            },
+            {
+              "key": "time",
+              "label": "Origin time",
+              "type": "time",
+              "format": "time",
+              "role": "secondary"
+            },
+            {
+              "key": "lens",
+              "label": "Reported by",
+              "role": "secondary"
+            },
+            {
+              "key": "feltReports",
+              "label": "Felt reports, last minute",
+              "type": "number",
+              "role": "secondary"
+            },
+            {
+              "key": "region",
+              "label": "Seismic region (EMSC)",
+              "role": "detail"
+            },
+            {
+              "key": "place",
+              "label": "Nearest place (USGS)",
+              "role": "detail"
+            },
+            {
+              "key": "alert",
+              "label": "PAGER alert (USGS)",
+              "role": "detail"
+            },
+            {
+              "key": "tsunami",
+              "label": "Tsunami flag (USGS)",
+              "type": "boolean",
+              "role": "detail"
+            },
+            {
+              "key": "significance",
+              "label": "Significance (USGS)",
+              "type": "number",
+              "role": "detail"
+            },
+            {
+              "key": "magnitudeType",
+              "label": "Magnitude type",
+              "role": "detail"
+            },
+            {
+              "key": "status",
+              "label": "Status",
+              "role": "detail"
+            },
+            {
+              "key": "updated",
+              "label": "Updated",
+              "type": "time",
+              "format": "time",
+              "role": "detail"
+            },
+            {
+              "key": "url",
+              "label": "Event page (USGS)",
+              "role": "detail"
+            },
+            {
+              "key": "id",
+              "label": "Agency event id",
+              "role": "identifier"
+            },
+            {
+              "key": "lat",
+              "type": "number",
+              "role": "hidden"
+            },
+            {
+              "key": "lon",
+              "type": "number",
+              "role": "hidden"
+            },
+            {
+              "key": "timeMs",
+              "type": "number",
+              "role": "hidden"
+            },
+            {
+              "key": "sourceId",
+              "role": "hidden"
+            }
+          ],
+          "activity": [
+            {
+              "key": "intensity",
+              "label": "Intensity",
+              "type": "number",
+              "role": "primary"
+            }
+          ]
+        },
+        "kinds": {
+          "node": [
+            {
+              "kind": "Quake",
+              "label": "Earthquake",
+              "plural": "Earthquakes"
+            },
+            {
+              "kind": "Region",
+              "label": "Seismic region",
+              "plural": "Seismic regions"
+            },
+            {
+              "kind": "Agency",
+              "label": "Locating centre",
+              "plural": "Locating centres",
+              "hidden": true
+            }
+          ],
+          "link": [
+            {
+              "kind": "inRegion",
+              "label": "in",
+              "inverseLabel": "contains"
+            },
+            {
+              "kind": "locatedBy",
+              "label": "located by",
+              "inverseLabel": "located"
+            }
+          ],
+          "activity": [
+            {
+              "kind": "QuakeDetected",
+              "label": "New quake"
+            },
+            {
+              "kind": "FeltReport",
+              "label": "Felt report"
+            }
+          ]
+        },
+        "encoding": {
+          "nodes": [
+            {
+              "match": {
+                "kind": "Quake"
+              },
+              "size": {
+                "from": "attrs.magnitude",
+                "domain": [
+                  2.5,
+                  8
+                ],
+                "range": [
+                  2.5,
+                  14
+                ]
+              },
+              "color": {
+                "from": "attrs.lens",
+                "map": {
+                  "both": "#e3b341",
+                  "usgs": "#58a6ff",
+                  "emsc": "#bc8cff"
+                },
+                "default": "#8b949e",
+                "labels": {
+                  "both": "Both agencies",
+                  "usgs": "USGS only",
+                  "emsc": "EMSC only"
+                }
+              },
+              "emphasis": {
+                "from": "attrs.magnitude",
+                "domain": [
+                  3,
+                  7
+                ],
+                "range": [
+                  0.25,
+                  4
+                ]
+              }
+            },
+            {
+              "match": {
+                "kind": "Region"
+              },
+              "color": "#6e7681",
+              "size": 3,
+              "charge": -15
+            },
+            {
+              "match": {
+                "kind": "Agency"
+              },
+              "color": "#3fb950",
+              "size": 4,
+              "charge": -40
+            }
+          ],
+          "links": [
+            {
+              "match": {
+                "kind": "inRegion"
+              },
+              "color": "#30363d",
+              "distance": 6
+            },
+            {
+              "match": {
+                "kind": "locatedBy"
+              },
+              "color": "#1f3a5f",
+              "distance": 40
+            }
+          ],
+          "activities": [
+            {
+              "match": {
+                "kind": "QuakeDetected"
+              },
+              "pulse": {
+                "color": "#ff7b72",
+                "scale": 3,
+                "decayMs": 3000
+              }
+            },
+            {
+              "match": {
+                "kind": "FeltReport"
+              },
+              "pulse": {
+                "color": "#a5d6ff",
+                "scale": 2,
+                "decayMs": 2000
+              }
+            }
+          ]
+        },
+        "views": [
+          {
+            "id": "table",
+            "label": "Map table",
+            "space": {
+              "system": "spherical",
+              "projection": "table",
+              "lat": {
+                "property": "lat"
+              },
+              "lon": {
+                "property": "lon"
+              },
+              "radius": {
+                "property": "depthKm",
+                "domain": [
+                  0,
+                  700
+                ],
+                "range": [
+                  1,
+                  0.6
+                ],
+                "label": "Depth",
+                "unit": "km"
+              },
+              "centreLon": 150
+            },
+            "scale": {
+              "metres": 1.5,
+              "height": 1.0
+            },
+            "foundation": [
+              {
+                "id": "plates",
+                "label": "Plate boundaries",
+                "primitive": "lines",
+                "asset": "pb2002-boundaries",
+                "style": {
+                  "color": "#b07d48",
+                  "opacity": 0.6
+                }
+              },
+              {
+                "id": "coastlines",
+                "label": "Coastlines",
+                "primitive": "lines",
+                "asset": "ne-110m-coastlines",
+                "style": {
+                  "color": "#8fb3d9",
+                  "opacity": 0.75
+                }
+              },
+              {
+                "id": "graticule",
+                "label": "Graticule 30°",
+                "primitive": "grid",
+                "generate": {
+                  "step": 30
+                },
+                "style": {
+                  "color": "#30363d",
+                  "opacity": 0.5
+                }
+              },
+              {
+                "id": "surface",
+                "label": "Surface",
+                "primitive": "surface",
+                "style": {
+                  "color": "#0d2033",
+                  "opacity": 0.55
+                }
+              },
+              {
+                "id": "depths",
+                "label": "Depth bands 70 · 300 km",
+                "primitive": "bands",
+                "generate": {
+                  "values": [
+                    70,
+                    300
+                  ],
+                  "labels": [
+                    "70 km",
+                    "300 km"
+                  ],
+                  "axis": "radius"
+                },
+                "style": {
+                  "color": "#6e7681",
+                  "opacity": 0.5
+                }
+              }
+            ],
+            "layers": [
+              {
+                "id": "type:Quake",
+                "filter": {
+                  "property": "magnitude",
+                  "label": "Magnitude at least",
+                  "domain": [
+                    2.5,
+                    8
+                  ],
+                  "step": 0.1
+                }
+              },
+              {
+                "id": "agencies:both",
+                "label": "both agencies",
+                "parent": "type:Quake",
+                "select": {
+                  "type": "Quake",
+                  "where": {
+                    "lens": "both"
+                  }
+                },
+                "attribution": [
+                  "Earthquakes: USGS (U.S. public domain)",
+                  "Earthquakes: EMSC-CSEM (CC BY 4.0)"
+                ]
+              },
+              {
+                "id": "agencies:emsc",
+                "label": "EMSC only",
+                "parent": "type:Quake",
+                "select": {
+                  "type": "Quake",
+                  "where": {
+                    "lens": "emsc"
+                  }
+                },
+                "attribution": [
+                  "Earthquakes: EMSC-CSEM (CC BY 4.0)"
+                ]
+              },
+              {
+                "id": "agencies:usgs",
+                "label": "USGS only",
+                "parent": "type:Quake",
+                "select": {
+                  "type": "Quake",
+                  "where": {
+                    "lens": "usgs"
+                  }
+                },
+                "attribution": [
+                  "Earthquakes: USGS (U.S. public domain)"
+                ]
+              },
+              {
+                "id": "drops",
+                "label": "Drop lines",
+                "hint": "surface to hypocentre",
+                "band": "derived",
+                "derive": "dropLine",
+                "select": {
+                  "type": "Quake"
+                },
+                "style": {
+                  "color": "#8b949e",
+                  "opacity": 0.45
+                }
+              },
+              {
+                "id": "relation:inRegion",
+                "label": "Quake to region"
+              },
+              {
+                "id": "relation:locatedBy",
+                "label": "Located by"
+              }
+            ],
+            "navigation": {
+              "desktop": "orbit",
+              "headset": "grab"
+            }
+          },
+          {
+            "id": "globe",
+            "label": "Globe",
+            "space": {
+              "system": "spherical",
+              "projection": "globe",
+              "lat": {
+                "property": "lat"
+              },
+              "lon": {
+                "property": "lon"
+              },
+              "radius": {
+                "property": "depthKm",
+                "domain": [
+                  0,
+                  700
+                ],
+                "range": [
+                  1,
+                  0.6
+                ],
+                "label": "Depth",
+                "unit": "km"
+              },
+              "centreLon": 150
+            },
+            "scale": {
+              "metres": 1.5,
+              "height": 1.2
+            },
+            "foundation": [
+              {
+                "id": "plates",
+                "label": "Plate boundaries",
+                "primitive": "lines",
+                "asset": "pb2002-boundaries",
+                "style": {
+                  "color": "#b07d48",
+                  "opacity": 0.6
+                }
+              },
+              {
+                "id": "coastlines",
+                "label": "Coastlines",
+                "primitive": "lines",
+                "asset": "ne-110m-coastlines",
+                "style": {
+                  "color": "#8fb3d9",
+                  "opacity": 0.75
+                }
+              },
+              {
+                "id": "graticule",
+                "label": "Graticule 30°",
+                "primitive": "grid",
+                "generate": {
+                  "step": 30
+                },
+                "style": {
+                  "color": "#30363d",
+                  "opacity": 0.5
+                }
+              },
+              {
+                "id": "surface",
+                "label": "Surface",
+                "primitive": "surface",
+                "style": {
+                  "color": "#0d2033",
+                  "opacity": 0.55
+                }
+              },
+              {
+                "id": "depths",
+                "label": "Depth shells 70 · 300 km",
+                "primitive": "shells",
+                "generate": {
+                  "values": [
+                    70,
+                    300
+                  ],
+                  "labels": [
+                    "70 km",
+                    "300 km"
+                  ]
+                },
+                "style": {
+                  "color": "#6e7681",
+                  "opacity": 0.35
+                }
+              }
+            ],
+            "layers": [
+              {
+                "id": "type:Quake",
+                "filter": {
+                  "property": "magnitude",
+                  "label": "Magnitude at least",
+                  "domain": [
+                    2.5,
+                    8
+                  ],
+                  "step": 0.1
+                }
+              },
+              {
+                "id": "agencies:both",
+                "label": "both agencies",
+                "parent": "type:Quake",
+                "select": {
+                  "type": "Quake",
+                  "where": {
+                    "lens": "both"
+                  }
+                },
+                "attribution": [
+                  "Earthquakes: USGS (U.S. public domain)",
+                  "Earthquakes: EMSC-CSEM (CC BY 4.0)"
+                ]
+              },
+              {
+                "id": "agencies:emsc",
+                "label": "EMSC only",
+                "parent": "type:Quake",
+                "select": {
+                  "type": "Quake",
+                  "where": {
+                    "lens": "emsc"
+                  }
+                },
+                "attribution": [
+                  "Earthquakes: EMSC-CSEM (CC BY 4.0)"
+                ]
+              },
+              {
+                "id": "agencies:usgs",
+                "label": "USGS only",
+                "parent": "type:Quake",
+                "select": {
+                  "type": "Quake",
+                  "where": {
+                    "lens": "usgs"
+                  }
+                },
+                "attribution": [
+                  "Earthquakes: USGS (U.S. public domain)"
+                ]
+              },
+              {
+                "id": "drops",
+                "label": "Drop lines",
+                "hint": "surface to hypocentre",
+                "band": "derived",
+                "derive": "dropLine",
+                "select": {
+                  "type": "Quake"
+                },
+                "style": {
+                  "color": "#8b949e",
+                  "opacity": 0.45
+                }
+              },
+              {
+                "id": "relation:inRegion",
+                "label": "Quake to region"
+              },
+              {
+                "id": "relation:locatedBy",
+                "label": "Located by"
+              }
+            ],
+            "navigation": {
+              "desktop": "orbit",
+              "headset": "grab"
+            }
+          }
+        ],
+        "labels": {
+          "Quake": "@concat('M', @fixed(magnitude, 1), ' ', @coalesce(@title(region), place, ''))",
+          "Region": "@title(key)",
+          "Agency": "key"
+        },
+        "attrs": {
+          "lens": "(length(sources) > `1` && 'both') || sources[0]"
+        }
+      }
+    }
+  ]
+}

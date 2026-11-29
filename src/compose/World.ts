@@ -238,4 +238,11 @@ export default class World {
   }
 
   relations(): MergedRelation[] { return [...this._merged.relations.values()] }
+
+  // The world id an entity named by a source's key has now, if any source asserts or references it.
+  idOf(ref: Ref): string | undefined {
+    const entities = this._merged.entities
+    const id = worldId({ type: ref.type, key: this._identity.aliasOf(ref.type, ref.key) ?? ref.key })
+    return entities.has(id) ? id : undefined
+  }
 }

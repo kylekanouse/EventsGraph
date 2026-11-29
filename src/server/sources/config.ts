@@ -1,7 +1,10 @@
 import fs from 'fs'
 import { search } from 'jmespath'
 import { z } from 'zod'
-import { ActionDescriptorSchema, AssetSchema, EncodingProfileSchema, ManifestContextSchema, ViewOverlaySchema } from '../../contract'
+import { ActionDescriptorSchema, AssetSchema, EncodingProfileSchema, EntityTypeSchema, ExpressionSchema, ManifestContextSchema, ResolverSchema, TranslationSchema, ViewOverlaySchema } from '../../contract'
+import { compile } from '../../compose/translate/expression'
+import { compileProjection } from '../../compose/translate/project'
+import { compileTranslation } from '../../compose/translate/translate'
 import { logger } from '../platform/logger'
 
 const Keys = z.array(z.string().min(1).max(100)).max(100)
@@ -10,7 +13,9 @@ const SourceId = z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9._-]*$/, 'low
 
 const EnvName = z.string().regex(/^[A-Z_][A-Z0-9_]*$/)
 
-const FieldPolicy = z.object({ node: Keys.optional(), link: Keys.optional(), activity: Keys.optional() }).strict().default({})
+const FieldPolicyObject = z.object({ node: Keys.optional(), link: Keys.optional(), activity: Keys.optional() }).strict()
+
+const FieldPolicy = FieldPolicyObject.default({})
 
 // Read actions this source may run, and actions to treat as writes. Nothing by default.
 const ActionPolicy = z.object({ allow: Keys.default([]), write: Keys.default([]) }).strict().default({})
@@ -93,11 +98,80 @@ export const McpSourceConfigSchema = z.object({
   actions: ActionPolicy,
 }).strict()
 
+// An operator-named URL. `{since:N}` becomes the ISO time N seconds ago, `{value}` the value a resolver sends.
+const EndpointUrl = z.string().max(2000).refine((url) => {
+  try { return /^https?:$/.test(new URL(url.replace(/\{since:\d+\}|\{value\}/g, 'x')).protocol) } catch { return false }
+}, 'an http or https URL; placeholders {since:N} and {value} only').refine((url) => !/\{(?!since:\d+\}|value\})/.test(url), 'unknown placeholder')
+
+const TransportSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('http-json'), endpoint: z.string().min(1).max(100), intervalSec: z.number().min(5).max(86400), timeoutMs: z.number().int().positive().max(120000).default(10000) }).strict(),
+  // A snapshot from `snapshot` first, if named, then each message pushed on the socket.
+  z.object({ kind: z.literal('ws-json'), endpoint: z.string().min(1).max(100), snapshot: z.string().min(1).max(100).optional() }).strict(),
+  // A file the operator names, one JSON value per line, read as it grows.
+  z.object({ kind: z.literal('json-lines'), file: z.string().min(1).max(500), from: z.enum(['start', 'end']).default('end'), intervalMs: z.number().int().min(100).max(60000).default(1000) }).strict(),
+])
+
+const InputSchema = z.object({
+  id: SourceId,
+  label: z.string().max(200).optional(),
+  transport: TransportSchema,
+  translate: TranslationSchema,
+  // Pushed and streamed entities are kept this long after they were last reported; polled ones until the next poll.
+  keepSec: z.number().positive().max(30 * 86400).default(86400),
+}).strict()
+
+export const TranslatedSourceConfigSchema = z.object({
+  id: SourceId,
+  adapter: z.literal('translated'),
+  label: z.string().max(200).optional(),
+  description: z.string().max(2000).optional(),
+  endpoints: z.record(z.string().min(1).max(100), EndpointUrl).default({}),
+  // In precedence order: the first input's values win where sources differ.
+  inputs: z.array(InputSchema).min(1).max(20),
+  resolvers: z.array(ResolverSchema).max(20).default([]),
+  // Types whose properties' merge rules and tolerances the world follows.
+  types: z.array(EntityTypeSchema).max(100).default([]),
+  // An occurrence announced when an entity of a type first appears.
+  announce: z.array(z.object({ added: z.string().min(1).max(100), occurrence: z.string().min(1).max(100) }).strict()).max(20).default([]),
+  context: z.object({
+    id: z.string().min(1).max(100),
+    label: z.string().max(200),
+    fields: ManifestContextSchema.innerType().shape.fields,
+    kinds: ManifestContextSchema.innerType().shape.kinds,
+    encoding: EncodingProfileSchema.optional(),
+    views: ManifestContextSchema.innerType().shape.views,
+    labels: z.record(z.string().min(1).max(100), ExpressionSchema).optional(),
+    attrs: z.record(z.string().min(1).max(100), ExpressionSchema).optional(),
+  }).strict(),
+  // Without one, the context's declared fields are the policy.
+  fieldPolicy: FieldPolicyObject.optional(),
+  actions: ActionPolicy,
+}).strict().superRefine((config, ctx) => {
+  const issue = (path: Array<string | number>, message: string): void => { ctx.addIssue({ code: z.ZodIssueCode.custom, path, message }) }
+  const inputs = new Set<string>()
+  config.inputs.forEach((input, i) => {
+    if (inputs.has(input.id)) { issue(['inputs', i, 'id'], `input ${input.id} appears twice`) }
+    inputs.add(input.id)
+    if (input.transport.kind !== 'json-lines' && !config.endpoints[input.transport.endpoint]) { issue(['inputs', i, 'transport'], `no endpoint ${input.transport.endpoint}`) }
+    if (input.transport.kind === 'ws-json' && input.transport.snapshot && !config.endpoints[input.transport.snapshot]) { issue(['inputs', i, 'transport'], `no endpoint ${input.transport.snapshot}`) }
+    try { compileTranslation(input.translate) } catch (err) { issue(['inputs', i, 'translate'], (err as Error).message) }
+  })
+  config.resolvers.forEach((resolver, i) => {
+    const named = resolver.kind === 'association' ? resolver.between : resolver.kind === 'service' ? [resolver.from, resolver.to] : []
+    named.forEach((input) => { if (!inputs.has(input)) { issue(['resolvers', i], `no input ${input}`) } })
+    if (resolver.kind === 'service') {
+      if (!config.endpoints[resolver.endpoint]) { issue(['resolvers', i, 'endpoint'], `no endpoint ${resolver.endpoint}`) }
+      try { compile(resolver.answer.key); if (resolver.answer.misfit) { compile(resolver.answer.misfit) } } catch (err) { issue(['resolvers', i, 'answer'], (err as Error).message) }
+    }
+  })
+  try { compileProjection({ labels: config.context.labels, attrs: config.context.attrs }) } catch (err) { issue(['context'], (err as Error).message) }
+})
+
 // `*` applies to every context; `<oracle>/<context>` to one, after `*`.
 const OverlayKey = z.string().regex(/^(\*|[^/\s]+\/[^/\s]+)$/, '* or <oracle>/<context>')
 
 export const SourcesConfigSchema = z.object({
-  oracles: z.array(z.discriminatedUnion('adapter', [RemoteSourceConfigSchema, McpSourceConfigSchema])).max(100).default([]),
+  oracles: z.array(z.union([RemoteSourceConfigSchema, McpSourceConfigSchema, TranslatedSourceConfigSchema])).max(100).default([]),
   // Local files foundations may name by id, each with its credit; they extend and override the built-in catalogue.
   assets: z.array(AssetSchema).max(200).default([]),
   views: z.record(OverlayKey, ViewOverlaySchema).default({}),
@@ -112,6 +186,7 @@ export const SourcesConfigSchema = z.object({
 export type RemoteSourceConfig = z.infer<typeof RemoteSourceConfigSchema>
 export type McpSourceConfig = z.infer<typeof McpSourceConfigSchema>
 export type McpContextConfig = McpSourceConfig['contexts'][number]
+export type TranslatedSourceConfig = z.infer<typeof TranslatedSourceConfigSchema>
 export type SourcesConfig = z.infer<typeof SourcesConfigSchema>
 
 export const DEFAULT_SOURCES_PATH: string = 'src/server/sources.json'

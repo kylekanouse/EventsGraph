@@ -74,12 +74,15 @@ describe('architecture: dependency rules', () => {
     expect(outside).toEqual([])
   })
 
-  it('the shared composition module imports only the contract and itself; no packages', () => {
+  // JMESPath is the translators' expression language, shared by server and browser composition.
+  const COMPOSE_PACKAGES = ['jmespath']
+
+  it('the shared composition module imports only the contract and itself, and JMESPath', () => {
     const files = graph.files.filter((file) => file.startsWith('src/compose/') && !isTestFile(file))
     expect(files.length).toBeGreaterThan(0)
     const outside = files.flatMap((file) => [
       ...[...graph.imports.get(file) || []].filter((target) => !target.startsWith('src/contract/') && !target.startsWith('src/compose/')).map((target) => `${file} -> ${target}`),
-      ...[...graph.packages.get(file) || []].map((pkg) => `${file} -> ${pkg}`),
+      ...[...graph.packages.get(file) || []].filter((pkg) => !COMPOSE_PACKAGES.includes(pkg)).map((pkg) => `${file} -> ${pkg}`),
     ])
     expect(outside).toEqual([])
   })
