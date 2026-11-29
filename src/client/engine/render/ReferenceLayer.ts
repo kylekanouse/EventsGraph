@@ -1,6 +1,6 @@
 import {
   BufferAttribute, BufferGeometry, Color, DoubleSide, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry,
-  SphereGeometry, Vector3,
+  SphereGeometry, SRGBColorSpace, TextureLoader, Vector3,
 } from 'three'
 import SpriteText from 'three-spritetext'
 import type { ReferenceItem } from '../scene/SceneRenderer'
@@ -40,6 +40,7 @@ const centreOf = (positions: Float32Array): Vector3 => {
 const sameGeometry = (a: ReferenceItem, b: ReferenceItem): boolean => {
   if (a.kind === 'lines' && b.kind === 'lines') { return a.segments === b.segments && String(a.facing) === String(b.facing) }
   if (a.kind === 'surface' && b.kind === 'surface') { return a.shape === b.shape && String(a.centre) === String(b.centre) && String(a.size) === String(b.size) }
+  if (a.kind === 'image' && b.kind === 'image') { return a.url === b.url && String(a.centre) === String(b.centre) && String(a.size) === String(b.size) }
   return a.kind === 'labels' && b.kind === 'labels' && a.labels === b.labels && a.color === b.color
 }
 
@@ -48,7 +49,7 @@ const restyle = (built: Built, item: ReferenceItem): void => {
   if (item.kind === 'labels') { return }
   const material = (built.object as Object3D & { material?: LineBasicMaterial | MeshBasicMaterial }).material
   if (!material) { return }
-  material.color.copy(colorOf(item.color))
+  if (item.kind !== 'image') { material.color.copy(colorOf(item.color)) }
   material.opacity = item.opacity
 }
 
@@ -117,6 +118,19 @@ export default class ReferenceLayer {
     if (item.kind === 'surface') {
       const geometry = item.shape === 'sphere' ? new SphereGeometry(item.size[0], 48, 24) : new PlaneGeometry(item.size[0], item.size[1]).rotateX(-Math.PI / 2)
       const mesh = new Mesh(geometry, new MeshBasicMaterial({ color: colorOf(item.color), transparent: true, opacity: item.opacity, depthWrite: false, side: DoubleSide }))
+      mesh.position.set(...item.centre)
+      mesh.renderOrder = -2
+      return { item, object: mesh, centre: new Vector3(...item.centre), labels: [] }
+    }
+
+    if (item.kind === 'image') {
+      const material = new MeshBasicMaterial({ transparent: true, opacity: item.opacity, depthWrite: false, side: DoubleSide })
+      new TextureLoader().load(item.url, (texture) => {
+        texture.colorSpace = SRGBColorSpace
+        material.map = texture
+        material.needsUpdate = true
+      }, undefined, () => console.warn('EventsGraph | reference image not loaded', item.url))
+      const mesh = new Mesh(new PlaneGeometry(item.size[0], item.size[1]).rotateX(-Math.PI / 2), material)
       mesh.position.set(...item.centre)
       mesh.renderOrder = -2
       return { item, object: mesh, centre: new Vector3(...item.centre), labels: [] }

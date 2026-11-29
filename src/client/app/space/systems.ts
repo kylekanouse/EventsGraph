@@ -21,6 +21,23 @@ export interface Extent {
 
 const wrapDegrees = (deg: number): number => ((deg + 180) % 360 + 360) % 360 - 180
 
+// Without an angle to pin, a ring is held only by a pull, which must outweigh the links that draw nodes inwards.
+const RING_PIN_STRENGTH: number = 1
+
+const RING_PULL_STRENGTH: number = 0.15
+
+const polar = (space: Extract<SpaceSpec, { system: 'polar' }>, a: Record<string, unknown>): Placement | undefined => {
+  const r = axisValue(space.radius, a[space.radius.property])
+  if (r === undefined) { return undefined }
+  const height = space.height ? axisValue(space.height, a[space.height.property]) ?? 0 : 0
+  const angle = space.angle ? axisValue(space.angle, a[space.angle.property]) : undefined
+  if (angle !== undefined || Math.abs(r) < 1e-6) {
+    const theta = (angle ?? 0) * DEG
+    return { constrain: { x: r * Math.sin(theta), y: height, z: -r * Math.cos(theta) } }
+  }
+  return { constrain: { y: height }, pull: { radius: Math.hypot(r, height), strength: space.radius.constraint === 'pull' ? RING_PULL_STRENGTH : RING_PIN_STRENGTH } }
+}
+
 const radiusFraction = (axis: AxisSpec | undefined, attrs: Record<string, unknown>): number => {
   const r = axis ? axisValue(axis, attrs[axis.property]) : undefined
   return r === undefined ? 1 : Math.max(0.05, r)
@@ -31,8 +48,10 @@ const radiusFraction = (axis: AxisSpec | undefined, attrs: Record<string, unknow
  *
  * @description Where a node goes in a space, from its attrs. A spherical space pins all three axes from latitude,
  *              longitude and a radius fraction: on a globe facing +z at centreLon, or on a table (x east, z south,
- *              y down into depth). A cartesian space pins or pulls each mapped axis and leaves the rest to the
- *              layout. Undefined when the space cannot place the node.
+ *              y down into depth). A polar space holds a node on its ring in the horizontal plane: pinned
+ *              outright when an angle is mapped, otherwise by a strong pull with the angle left to the layout. A
+ *              cartesian space pins or pulls each mapped axis and leaves the rest to the layout. Undefined when the
+ *              space cannot place the node.
  */
 
 export const place = (space: SpaceSpec, attrs: Record<string, unknown> | undefined): Placement | undefined => {
@@ -51,6 +70,8 @@ export const place = (space: SpaceSpec, attrs: Record<string, unknown> | undefin
     return { constrain: { x: R * Math.cos(phi) * Math.sin(lambda), y: R * Math.sin(phi), z: R * Math.cos(phi) * Math.cos(lambda) } }
   }
 
+  if (space.system === 'polar') { return polar(space, a) }
+
   const constrain: AxisConstraint = {}, pull: PullTarget = {}
   let placed = false
   ;(['x', 'y', 'z'] as const).forEach((axis) => {
@@ -66,7 +87,7 @@ export const place = (space: SpaceSpec, attrs: Record<string, unknown> | undefin
 
 // A space that pins axes must not be re-centred by the layout.
 export const pinsAxes = (space: SpaceSpec): boolean =>
-  space.system === 'spherical' || (['x', 'y', 'z'] as const).some((axis) => space[axis] && space[axis]?.constraint !== 'pull')
+  space.system !== 'cartesian' || (['x', 'y', 'z'] as const).some((axis) => space[axis] && space[axis]?.constraint !== 'pull')
 
 const axisHalf = (spec: AxisSpec | undefined): number => {
   if (!spec?.range) { return 0 }
@@ -84,9 +105,23 @@ export const extentOf = (space: SpaceSpec): Extent => {
     }
     return { half: [SPHERE_RADIUS, SPHERE_RADIUS, SPHERE_RADIUS], centre: [0, 0, 0], radius: SPHERE_RADIUS }
   }
+  if (space.system === 'polar') {
+    const outer = Math.max(...(space.radius.range ?? [0, SPHERE_RADIUS / 2]).map(Math.abs), 1)
+    const half: [number, number, number] = [outer, axisHalf(space.height), outer]
+    return { half, centre: [0, axisCentre(space.height), 0], radius: Math.hypot(...half) }
+  }
   const half: [number, number, number] = [axisHalf(space.x), axisHalf(space.y), axisHalf(space.z)]
   const radius = Math.max(Math.hypot(...half), SPHERE_RADIUS / 2)
   return { half, centre: [axisCentre(space.x), axisCentre(space.y), axisCentre(space.z)], radius }
+}
+
+// A table, a polar disc and a cartesian space much wider than it is tall are seen from above and set down like a
+// tabletop.
+const flat = (space: SpaceSpec): boolean => {
+  if (space.system === 'polar') { return true }
+  if (space.system === 'spherical') { return space.projection === 'table' }
+  const [hx, hy, hz] = extentOf(space).half
+  return hx > 0 && hz > 0 && hy < 0.25 * Math.max(hx, hz)
 }
 
 const fitDistance = (radius: number, fovDeg: number): number => 1.1 * radius / Math.sin(fovDeg * Math.PI / 360)
@@ -94,16 +129,16 @@ const fitDistance = (radius: number, fovDeg: number): number => 1.1 * radius / M
 /**
  * desktopHome
  *
- * @description The view's desktop home pose, or one that fits its extent: a globe or a cartesian space seen
- *              straight on, a table seen from above and in front.
+ * @description The view's desktop home pose, or one that fits its extent: a globe or a tall cartesian space seen
+ *              straight on, a table, a polar disc or a flat cartesian space seen from above and in front.
  */
 
 export const desktopHome = (view: ViewSpec, fovDeg: number = 80): Pose => {
   if (view.home?.desktop) { return view.home.desktop }
   const extent = extentOf(view.space)
   const [cx, cy, cz] = extent.centre
-  if (view.space.system === 'spherical' && view.space.projection === 'table') {
-    const d = fitDistance(extent.half[0] * 0.8, fovDeg), elevation = 55 * DEG
+  if (flat(view.space)) {
+    const d = fitDistance(extent.half[0] * (view.space.system === 'polar' ? 1 : 0.8), fovDeg), elevation = 55 * DEG
     return { position: [cx, cy + d * Math.sin(elevation), cz + d * Math.cos(elevation)], target: [cx, cy, cz] }
   }
   return { position: [cx, cy, cz + fitDistance(extent.radius, fovDeg)], target: [cx, cy, cz] }
@@ -123,9 +158,9 @@ export const headsetTransform = (view: ViewSpec): WorldTransform => {
   const extent = extentOf(view.space)
   const widest = 2 * Math.max(extent.half[0], extent.half[2], view.space.system === 'cartesian' ? extent.half[1] : 0, 1)
   const scale = (view.scale?.metres ?? DEFAULT_METRES) / widest
-  const table = view.space.system === 'spherical' && view.space.projection === 'table'
+  const table = flat(view.space)
   const height = view.scale?.height ?? (table ? 1.0 : 1.2)
   const forward = Math.max(0.6, extent.half[2] * scale + 0.3)
-  const [cx, cy, cz] = table ? [0, 0, 0] : extent.centre
+  const [cx, cy, cz] = table && view.space.system === 'spherical' ? [0, 0, 0] : extent.centre
   return { position: [-cx * scale, height - cy * scale, -forward - cz * scale], yaw: 0, scale }
 }

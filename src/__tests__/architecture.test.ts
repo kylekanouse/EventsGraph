@@ -168,6 +168,19 @@ describe('architecture: client layers', () => {
   it('the engine draws channels and never learns what they mean', () => {
     expect(imported('src/client/engine/', 'src/client/viewmodel/')).toEqual([])
   })
+
+  // Spaces, foundations, derived geometry, the engine and the view models must serve any domain; a domain's words
+  // there mean a domain leaked in.
+  it('generic client code names no data domain', () => {
+    const DOMAIN = /\b(quakes?|earthquakes?|seism[a-z]*|usgs|emsc|tsunami|hypocent[a-z]*|bgp|ripe(stat)?|caida|autonomous systems?|routing|plate boundar[a-z]*|coastlines?)\b/i
+    const generic = (file: string): boolean => !isTestFile(file) && (['src/client/app/space/', 'src/client/app/foundation/', 'src/client/engine/', 'src/client/viewmodel/'].some((dir) => file.startsWith(dir)) || file === 'src/client/app/derived.ts')
+    const found = graph.files.filter(generic).flatMap((file) => {
+      const match = fs.readFileSync(path.join(root, file), 'utf8').match(DOMAIN)
+      return match ? [`${file}: ${match[0]}`] : []
+    })
+    expect(graph.files.filter(generic).length).toBeGreaterThan(20)
+    expect(found).toEqual([])
+  })
 })
 
 describe('architecture: no dead code', () => {

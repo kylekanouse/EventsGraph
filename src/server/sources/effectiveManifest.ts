@@ -82,6 +82,8 @@ export const withViews = (manifest: Manifest, config: ViewConfig, report: ViewRe
   }
 }
 
+const canonical = (value: unknown): string => JSON.stringify(value, (_key, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => x.localeCompare(y))) : v)
+
 const defined = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T
 
 /**
@@ -112,8 +114,10 @@ export const withOntology = (manifest: Manifest, ontology: Ontology): Manifest =
       const declared = context.kinds?.activity?.find((k) => k.kind === type.type)
       return defined({ ...declared, kind: type.type, label: type.label ?? declared?.label, outcome: type.outcome ?? declared?.outcome })
     })
-    const nodeRules = nodeTypes.flatMap((type) => type.encoding ? [{ match: { kind: type.type }, ...type.encoding }] : [])
-    const linkRules = relationTypes.flatMap((type) => type.encoding ? [{ match: { kind: type.type }, ...type.encoding }] : [])
+    // A type's look is often this context's own rule, taken from it; appending it again would list it twice.
+    const own = new Set([...(context.encoding?.nodes ?? []), ...(context.encoding?.links ?? [])].map((rule) => canonical(rule)))
+    const nodeRules = nodeTypes.flatMap((type) => type.encoding ? [{ match: { kind: type.type }, ...type.encoding }] : []).filter((rule) => !own.has(canonical(rule)))
+    const linkRules = relationTypes.flatMap((type) => type.encoding ? [{ match: { kind: type.type }, ...type.encoding }] : []).filter((rule) => !own.has(canonical(rule)))
     const encoding = nodeRules.length || linkRules.length
       ? { ...context.encoding, nodes: [...(context.encoding?.nodes ?? []), ...nodeRules], links: [...(context.encoding?.links ?? []), ...linkRules] }
       : context.encoding

@@ -29,7 +29,7 @@ import InteractionModeManager from '../lib/InteractionModeManager'
 import FocusManager from '../lib/FocusManager'
 import { parseBenchParams } from '../bench/fixtures'
 import { Catalogue, foundationControl, foundationLayers } from './foundation/foundationControl'
-import { derivedGeometry } from './derived'
+import { derivedGeometry, followsLayout } from './derived'
 import { browserMemory } from './remember'
 import { operatorHttp, sessionTokens } from './operatorHttp'
 import { axisKeyOf, northBearing } from './space/keys'
@@ -69,6 +69,8 @@ const findContext = (manifests: Manifest[], request: OpenFeedRequest): ManifestC
 const LOG_TICK_MS: number = 1000
 
 const BEARING_MS: number = 100
+
+const LAYOUT_FOLLOW_MS: number = 400
 
 export const compose = ({ element, socket, search = window.location.search, onAgentRequest }: ComposeOptions): ComposedViewer => {
 
@@ -248,7 +250,11 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     if (next.join('\n') !== credits.get().join('\n')) { credits.set(next) }
   }
   const refreshDerived = (): void => {
-    renderer.setReference(derivedGeometry(currentView?.space, layers.derived(), records(), (node) => layers.visibleNode(node)), 'derived')
+    const position = (id: string): [number, number, number] | undefined => {
+      const at = renderer.node(id)?.position()
+      return at ? [at.x, at.y, at.z] : undefined
+    }
+    renderer.setReference(derivedGeometry(currentView?.space, layers.derived(), records(), (node) => layers.visibleNode(node), position), 'derived')
   }
   const look = { visible: (id: string) => layers.isVisible(id), opacity: (id: string) => layers.opacity(id) }
   const saveThrottle = createThrottle(() => { if (contextKey) { memory.save(contextKey, { view: currentView?.id, layers: layers.state.state }) } }, 300)
@@ -270,6 +276,8 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   }, BEARING_MS)
   const offRoom = room.onChange((state) => presence.set({ room: state.room, people: state.room ? state.participants.length + 1 : 0 }))
   const logTimer = setInterval(() => log.tick(), LOG_TICK_MS)
+  const layoutTimer = setInterval(() => { if (followsLayout(layers.derived())) { refreshDerived() } }, LAYOUT_FOLLOW_MS)
+  const offSettled = renderer.on('settled', () => { if (followsLayout(layers.derived())) { refreshDerived() } })
 
   // A context missing from the manifests read so far may belong to a source that came up since, so they are read again.
   const contextFor = async (request: OpenFeedRequest): Promise<ManifestContext | undefined> => {
@@ -436,6 +444,8 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     },
     dispose: (): void => {
       clearInterval(logTimer)
+      clearInterval(layoutTimer)
+      offSettled()
       clearInterval(bearingTimer)
       offLayers()
       offCounts()

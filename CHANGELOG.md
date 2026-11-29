@@ -47,6 +47,17 @@ conventions.
 - **Scene engine.** The scene port gains `constrain` (hold any set of axes), `pull` (positioning forces towards an
   axis value or a radius), `setForces` (centring on or off) and a world transform that picking and node positions
   follow.
+- **Internet routing, a second domain.** A built-in `routing` source shows the networks around one focus network
+  (`EVENTSGRAPH_ROUTING_FOCUS`, GÉANT by default): relationships and customer cones from CAIDA AS Rank, neighbours
+  from RIPEstat, and live route announcements from RIS Live, drawn as trails along the links on their path. A *Tiers*
+  view puts networks on floors by customer-cone size; a *Rings* view puts them on rings by hops from the focus. Both
+  have country hulls. Each source has a health node.
+- **Polar spaces, hulls and images.** Views gain a `polar` space (radius, angle and height on a horizontal disc), shells
+  drawn as rings in it, `hull` derived layers that outline each group of nodes by a property and follow the layout,
+  and an `image` foundation primitive and catalogue asset that lies flat across the space. A sample floor plan with
+  equipment pinned in metres shows it (*Dummy data: Equipment on a floor*). A flat cartesian space opens seen from
+  above. An architecture test fails if the spaces, foundations, derived geometry, engine or view models name a data
+  domain.
 - **Browser composition.** An *Add data* panel on the left rail lets a viewer add a URL their browser polls or
   listens to (JSON, server-sent events, websocket), a JSON or JSON-lines file, or another server context, read as a
   graph or through bindings. The browser merges them with the open context by the same World the server uses, in a
@@ -283,6 +294,8 @@ conventions.
 
 ### Fixed
 
+- **Served encodings listed a context's node and link rules twice** when a type's look had been taken from that
+  context, so the legend showed every row twice.
 - **Requests to unknown `/api` paths crashed the method check.** The
   route table and its middleware are replaced by one router built from
   the oracle registry; unknown paths get Express's 404.

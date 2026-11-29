@@ -114,3 +114,33 @@ describe('foundationLayers', () => {
     expect(layers.find((layer) => layer.id === 'graticule')?.credit).toBeUndefined()
   })
 })
+
+describe('foundations beyond geography', () => {
+
+  const rings: SpaceSpec = { system: 'polar', radius: { property: 'hops', scale: 'ordinal', order: ['0', '1', '2'], range: [0, 220] } }
+  const tiers: SpaceSpec = { system: 'cartesian', y: { property: 'tier', scale: 'ordinal', order: ['low', 'high'], range: [-100, 100], constraint: 'pull' } }
+
+  it('draw shells in a polar space as rings at the radius axis\'s values, labelled', () => {
+    const items = generate({ id: 'hops', primitive: 'shells', generate: { values: ['1', '2'], labels: ['direct', 'two hops'] } }, rings)
+    const ring = segments(items)
+    expect(ring.length).toBe(2 * 96 * 6)
+    expect(Math.hypot(ring[0], ring[2])).toBeCloseTo(110)
+    expect(items.find((item) => item.kind === 'labels')).toMatchObject({ labels: [{ text: 'direct', position: [0, 0, 110] }, { text: 'two hops', position: [0, 0, 220] }] })
+    expect(segments(generate({ id: 'b', primitive: 'bands', generate: { axis: 'radius', values: ['1'] } }, rings)).length).toBe(96 * 6)
+  })
+
+  it('give bands a floor when the horizontal axes are left to the layout', () => {
+    const outline = segments(generate({ id: 't', primitive: 'bands', generate: { axis: 'y', values: ['low', 'high'] } }, tiers))
+    expect(outline.length).toBe(2 * 4 * 6)
+    expect(Math.abs(outline[0])).toBeGreaterThan(0)
+    expect(outline[1]).toBe(-100)
+  })
+
+  it('lay an image flat across the extent, at the y axis\'s first value or on the floor, and never on a sphere', () => {
+    expect(generate({ id: 'plan', primitive: 'image', generate: { values: ['high'] } }, tiers, './assets/plan.svg')[0]).toMatchObject({ kind: 'image', url: './assets/plan.svg', centre: [0, 100, 0] })
+    const flat = generate({ id: 'plan', primitive: 'image' }, { system: 'cartesian', x: { property: 'x', domain: [0, 20], range: [-100, 100] }, z: { property: 'z', domain: [0, 10], range: [-50, 50] } }, './a.png')[0]
+    expect(flat).toMatchObject({ kind: 'image', centre: [0, 0, 0], size: [200, 100] })
+    expect(generate({ id: 'plan', primitive: 'image' }, globe, './a.png')).toEqual([])
+    expect(generate({ id: 'plan', primitive: 'image' }, tiers, undefined)).toEqual([])
+  })
+})

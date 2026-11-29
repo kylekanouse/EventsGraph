@@ -60,6 +60,7 @@ export const foundationControl = (renderer: Pick<SceneRenderer, 'setReference'>,
     const entry = catalogue().get(id)
     if (!entry) { return Promise.reject(new Error(`no catalogue asset ${id}`)) }
     let loading = cache.get(id)
+    if (!loading && entry.primitive === 'image') { loading = Promise.resolve(`./${entry.file}`) }
     if (!loading) {
       loading = load(`./${entry.file}`)
       loading.catch(() => cache.delete(id))

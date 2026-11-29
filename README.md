@@ -22,10 +22,14 @@ the spec, §8), and `?bench=` runs the renderer benchmark (`src/client/bench/REA
 
 ## Sources
 
-Three sources are built in:
+Four sources are built in:
 
-- `dummydata`: fixed graphs.
+- `dummydata`: fixed graphs, and equipment on a sample floor plan.
 - `basicnetwork`: a mock network that changes while it streams.
+- `routing`: the Internet's routing around one network (`EVENTSGRAPH_ROUTING_FOCUS`, an AS number; GÉANT, AS20965,
+  by default), from CAIDA AS Rank, RIPEstat and RIS Live, which it calls while a viewer has it open. Networks sit on
+  tier floors by customer-cone size, or on rings by hops from the focus, with country hulls and live route trails
+  (spec, §5.3).
 - `quakes`: live earthquakes from the USGS and the EMSC, matched into one quake per event and placed at their depth
   on a map table, or on a globe with `?view=globe`. It is configuration, not code
   (`src/server/sources/builtin/quakes.json`), and calls both agencies' public APIs while a viewer has it open. A quake
@@ -104,7 +108,9 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - an adapter does its own parameter or field checks;
 - a file is unreachable or a dependency unused;
 - an import's case differs from the file on disk;
-- the name of a removed concept comes back.
+- the name of a removed concept comes back;
+- the spaces, foundations, derived geometry, engine or view models name a data domain (quakes, routing and the
+  like).
 
 ## Known gaps
 
@@ -130,6 +136,14 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
   cannot be asked of the server. Browser composition has been checked headless in Chromium, not in a headset or
   other browsers, and its cost at large entity counts is not measured.
 - The headset Layers page and its menu-button binding have not been tried on a headset.
+- The routing context's terms: RIPEstat asks that research use be notified to the RIPE NCC, and which CAIDA agreement
+  covers AS Rank has not been confirmed; both must be settled before a public demonstration. CAIDA's `relationship`
+  is read as the far network's role towards the near one, because its counts match CAIDA's own degree figures; the
+  API's documentation was not checked for this. RIPEstat's neighbour `position` is not interpreted.
+- Route trails travel each link's own direction (provider to customer), not the direction the announcement spread,
+  because an activity must name a link as the graph holds it.
+- In the polar *Rings* view, a ring is held by a pull rather than pinned, so dense rings settle a little inside or
+  outside their radius.
 - An implicit ontology gives every type all of its context's node fields, since contract fields are per context,
   not per kind; a quake's panel can list a region's empty fields.
 - A viewer's selection following a merge is covered by tests of each part (the World's identity events, the
@@ -143,4 +157,5 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 
 MIT. Foundation assets in `public/assets/foundation/` keep their own terms and are credited in the context panel's
 footer while shown: coastlines from Natural Earth (public domain), and plate boundaries from Peter Bird (2003), PB2002, converted by
-Hugo Ahlenius, Nordpil (ODC-By 1.0). `npm run build:foundation` rebuilds them from their sources.
+Hugo Ahlenius, Nordpil (ODC-By 1.0). The sample floor plan is Events Graph's own (MIT). Routing data is credited to
+CAIDA AS Rank and to the RIPE NCC (RIPEstat, RIS Live) while shown. `npm run build:foundation` rebuilds them from their sources.

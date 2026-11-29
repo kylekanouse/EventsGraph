@@ -1,6 +1,6 @@
 import type { ReferenceItem, Rgb } from '../../engine/scene/SceneRenderer'
 import { axisValue } from '../space/scales'
-import { SPHERE_RADIUS, extentOf, place } from '../space/systems'
+import { Extent, SPHERE_RADIUS, extentOf, place } from '../space/systems'
 import { FoundationSpec, SpaceSpec } from '../../../contract'
 import { LabelAsset, LineAsset } from './catalogue'
 
@@ -17,6 +17,14 @@ const range = (from: number, to: number, step: number): number[] => {
   const out: number[] = []
   for (let v = from; v <= to + 1e-9; v += step) { out.push(Number(v.toFixed(6))) }
   return out
+}
+
+// A cartesian axis left to the layout has no range, so floors and bands take their width from the extent instead.
+const extentFor = (space: SpaceSpec): Extent => {
+  const extent = extentOf(space)
+  if (space.system !== 'cartesian') { return extent }
+  const floor = Math.max(extent.half[0], extent.half[2]) || extent.radius * 1.5
+  return { ...extent, half: [extent.half[0] || floor, extent.half[1], extent.half[2] || floor] }
 }
 
 // A point of a spherical space, at the surface or at a value of its radius axis.
@@ -72,14 +80,15 @@ const surface = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
   if (space.system === 'spherical' && space.projection !== 'table') {
     return [{ id: spec.id, kind: 'surface', shape: 'sphere', centre: [0, 0, 0], size: [SPHERE_RADIUS * 0.995], color, opacity, ...distance }]
   }
-  const extent = extentOf(space)
+  const extent = extentFor(space)
   const y = space.system === 'spherical' ? -0.5 : extent.centre[1] - extent.half[1]
   return [{ id: spec.id, kind: 'surface', shape: 'plane', centre: [extent.centre[0], y, extent.centre[2]], size: [2 * extent.half[0], 2 * extent.half[2]], color, opacity, ...distance }]
 }
 
 const grid = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
+  if (space.system === 'polar') { return [] }
   if (space.system === 'spherical') { return [lines(spec, segmentsOf(space, graticule(space, spec.generate?.step ?? 30, 3)), 0.3, space)] }
-  const extent = extentOf(space), [hx, hy, hz] = extent.half, [cx, cy, cz] = extent.centre, y = cy - hy, step = spec.generate?.step ?? Math.max(hx, hz) / 5
+  const extent = extentFor(space), [hx, hy, hz] = extent.half, [cx, cy, cz] = extent.centre, y = cy - hy, step = spec.generate?.step ?? Math.max(hx, hz) / 5
   const out: Xyz[][] = [
     ...range(cx - hx, cx + hx, step).map((x): Xyz[] => [[x, y, cz - hz], [x, y, cz + hz]]),
     ...range(cz - hz, cz + hz, step).map((z): Xyz[] => [[cx - hx, y, z], [cx + hx, y, z]]),
@@ -89,7 +98,21 @@ const grid = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
 
 const numericValues = (spec: FoundationSpec): number[] => (spec.generate?.values ?? []).map(Number).filter(Number.isFinite)
 
+const RING_SEGMENTS: number = 96
+
+// Rings in the horizontal plane at the radius axis's values, labelled where each crosses the far side.
+const rings = (spec: FoundationSpec, space: Extract<SpaceSpec, { system: 'polar' }>): ReferenceItem[] => {
+  const y = extentFor(space).centre[1]
+  const levels = (spec.generate?.values ?? []).flatMap((value, i) => {
+    const r = axisValue(space.radius, value)
+    return r === undefined || r <= 0 ? [] : [{ r, text: labelFor(spec, i, value) }]
+  })
+  const polylines = levels.map(({ r }) => range(0, RING_SEGMENTS, 1).map((i): Xyz => [r * Math.sin(2 * Math.PI * i / RING_SEGMENTS), y, -r * Math.cos(2 * Math.PI * i / RING_SEGMENTS)]))
+  return [lines(spec, segmentsOf(space, polylines), 0.35), labels(spec, levels.map(({ r, text }) => ({ text, position: [0, y, r] as Xyz })))]
+}
+
 const shells = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
+  if (space.system === 'polar') { return rings(spec, space) }
   if (space.system !== 'spherical') { return [] }
   if (space.projection === 'table') { return bands({ ...spec, generate: { ...spec.generate, axis: 'radius' } }, space) }
   const values = numericValues(spec)
@@ -99,13 +122,14 @@ const shells = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
 }
 
 const bands = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
-  const extent = extentOf(space), values = spec.generate?.values ?? [], axis = spec.generate?.axis ?? 'y'
+  if (space.system === 'polar') { return spec.generate?.axis === 'radius' ? rings(spec, space) : [] }
+  const extent = extentFor(space), values = spec.generate?.values ?? [], axis = spec.generate?.axis ?? 'y'
   const levels = values.flatMap((value, i): Array<{ y: number, text: string }> => {
     if (space.system === 'spherical') {
       const at = axis === 'radius' ? project(space, space.centreLon ?? 0, 0, Number(value)) : undefined
       return at ? [{ y: at[1], text: labelFor(spec, i, value) }] : []
     }
-    const spec3 = axis === 'x' || axis === 'y' || axis === 'z' ? space[axis] : undefined
+    const spec3 = space.system === 'cartesian' && (axis === 'x' || axis === 'y' || axis === 'z') ? space[axis] : undefined
     const at = spec3 ? axisValue(spec3, value) : undefined
     return at === undefined ? [] : [{ y: at, text: labelFor(spec, i, value) }]
   })
@@ -115,6 +139,18 @@ const bands = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
     lines(spec, segmentsOf(space, levels.map(({ y }) => outline(extent.half, extent.centre, y))), 0.35),
     labels(spec, levels.map(({ y, text }) => ({ text, position: corner(y) }))),
   ]
+}
+
+// Flat across the extent, at the y axis's first listed value or on the floor.
+const image = (spec: FoundationSpec, space: SpaceSpec, url: unknown): ReferenceItem[] => {
+  if (typeof url !== 'string' || space.system === 'spherical') { return [] }
+  const extent = extentFor(space), [hx, hy, hz] = extent.half, [cx, cy, cz] = extent.centre
+  const level = spec.generate?.values?.[0]
+  const at = space.system === 'cartesian' && space.y && level !== undefined ? axisValue(space.y, level) : undefined
+  return [{
+    id: spec.id, kind: 'image', url, centre: [cx, at ?? cy - hy, cz], size: [2 * hx, 2 * hz], opacity: spec.style?.opacity ?? 0.9,
+    ...(spec.distance ? { distance: spec.distance } : {}),
+  }]
 }
 
 const axisLine = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
@@ -134,7 +170,8 @@ const axisLine = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
  * generate
  *
  * @description A foundation's reference geometry in its space's coordinates, from its primitive and, for catalogue
- *              primitives, its loaded asset. A primitive that does not fit the space gives nothing.
+ *              primitives, its loaded asset (an image's is its URL). A primitive that does not fit the space
+ *              gives nothing.
  */
 
 export const generate = (spec: FoundationSpec, space: SpaceSpec, asset?: unknown): ReferenceItem[] => {
@@ -148,6 +185,7 @@ export const generate = (spec: FoundationSpec, space: SpaceSpec, asset?: unknown
       const polylines = ((asset as LineAsset | undefined)?.lines ?? []).map((flat) => geoLine(space, flat.flatMap((_v, i) => i % 2 ? [] : [[flat[i], flat[i + 1]] as [number, number]])))
       return [lines(spec, segmentsOf(space, polylines), 0.7, space)]
     }
+    case 'image': return image(spec, space, asset)
     case 'labels': {
       const items = ((asset as LabelAsset | undefined)?.labels ?? []).flatMap(({ text, lon, lat }) => { const at = project(space, lon, lat); return at ? [{ text, position: at }] : [] })
       return [labels(spec, items)]

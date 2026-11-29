@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="800" height="400">
+  <rect x="0" y="0" width="400" height="200" fill="#0d1b2a"/>
+  <g fill="none" stroke="#8fb3d9" stroke-width="3">
+    <rect x="4" y="4" width="392" height="192"/>
+    <line x1="4" y1="100" x2="150" y2="100"/>
+    <line x1="190" y1="100" x2="396" y2="100"/>
+    <line x1="150" y1="4" x2="150" y2="80"/>
+    <line x1="150" y1="120" x2="150" y2="196"/>
+    <line x1="270" y1="4" x2="270" y2="80"/>
+    <line x1="270" y1="120" x2="270" y2="196"/>
+  </g>
+  <g fill="#8fb3d9" font-family="sans-serif" font-size="12" text-anchor="middle">
+    <text x="77" y="50">Server room</text>
+    <text x="210" y="50">Office A</text>
+    <text x="333" y="50">Office B</text>
+    <text x="77" y="150">Lab</text>
+    <text x="210" y="150">Meeting room</text>
+    <text x="333" y="150">Storage</text>
+  </g>
+</svg>

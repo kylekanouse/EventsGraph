@@ -518,8 +518,19 @@ export const example = defineOracle({
 })
 ```
 
-Register it in `src/server/sources/inprocess/index.ts`. `dummydata` (fixed graphs, one snapshot per variant) and
-`basicnetwork` (a mock network that changes while it streams) are the examples.
+Register it in `src/server/sources/inprocess/index.ts`. The examples:
+
+- `dummydata`: fixed graphs, one snapshot per variant, and equipment pinned in metres on a sample floor plan (a
+  cartesian view with an `image` foundation and room hulls).
+- `basicnetwork`: a mock network that changes while it streams.
+- `routing`: the Internet's routing around one focus network, set by the operator with `EVENTSGRAPH_ROUTING_FOCUS`
+  (an AS number; AS20965, GÉANT, by default). While a viewer watches, it asks CAIDA AS Rank for the focus network's
+  relationships and customer cones and RIPEstat for its neighbours every 15 minutes, and subscribes to RIS Live for
+  route announcements whose path includes the focus. One world serves every viewer. Networks are placed by tier,
+  Events Graph's own bands over customer-cone size (1000 or more, 100, 10, fewer), in a *Tiers* view, and by hops
+  from the focus in a polar *Rings* view; announcements are drawn as trails along the links on their path, and each
+  network counts the updates of the last 15 minutes. CAIDA's relationships are inferred, not real time; RIPEstat's
+  neighbour position is shown in its own terms. Each source has a health node, and a failed source is named.
 
 **Per viewer.** `open` and each action's `run` receive a third argument, the subscriber (`{ session, feed }`): the
 viewer the feed or action is for. A context that keeps state per viewer, such as a World keeping each viewer's
@@ -720,28 +731,34 @@ To cluster entities, link them. For a hierarchy, link children to a root.
 (`views` in the manifest, `src/contract/view.ts`; the first opens by default). A view has:
 
 - **a space:** *cartesian*, where each mapped axis is pinned to a property's value or pulled towards it by a
-  positioning force, and the other axes stay under the layout; or *spherical*, which pins nodes by latitude, longitude
-  and a radius (depth) on a globe or on a map table. Nodes a space cannot place are left to the layout or drawn to a
-  shell around it.
+  positioning force, and the other axes stay under the layout; *spherical*, which pins nodes by latitude, longitude
+  and a radius (depth) on a globe or on a map table; or *polar*, a horizontal disc where `radius` is a distance from
+  the centre (hops from a focus, say), `angle` in degrees and `height` up. A polar node with no angle is held on its
+  ring by a strong pull and the layout spreads it around the ring; a radius of 0 is pinned at the centre. Nodes a
+  space cannot place are left to the layout or drawn to a shell around it.
 - **a foundation:** reference geometry in its space that is not data and is never picked: generated surfaces, grids
-  (a graticule on a sphere), depth shells, bands and axes, and lines or labels from the **asset catalogue**, named by
-  id only.
+  (a graticule on a sphere), shells (rings in a polar space), bands and axes, and lines, labels or images from the
+  **asset catalogue**, named by id only. An image lies flat across the extent, at the y axis's first `values` entry
+  or on the floor. Where a cartesian space leaves x and z to the layout, floors and bands take their width from the
+  extent.
 - **layers** (below), a headset scale, a desktop home pose and navigation.
 
 ```ts
 type ViewSpec = {
   id: string, label: string,
   space: { system: 'cartesian', x?: AxisSpec, y?: AxisSpec, z?: AxisSpec }
-       | { system: 'spherical', lat: AxisSpec, lon: AxisSpec, radius?: AxisSpec, projection?: 'globe' | 'table', centreLon?: number },
+       | { system: 'spherical', lat: AxisSpec, lon: AxisSpec, radius?: AxisSpec, projection?: 'globe' | 'table', centreLon?: number }
+       | { system: 'polar', radius: AxisSpec, angle?: AxisSpec, height?: AxisSpec },
   scale?: { metres: number, height?: number }, home?: { desktop?: { position, target } },
   unplaced?: 'free' | 'shell', foundation?: FoundationSpec[], layers?: LayerSpec[],
   navigation?: { desktop?: 'orbit' | 'fly', headset?: 'grab' | 'teleport' | 'fly' },
 }
 type AxisSpec = { property: string, scale?, order?, domain?: [number, number], range?: [number, number], constraint?: 'pin' | 'pull', label?, unit? }
-type FoundationSpec = { id, label?, hint?, primitive: 'axis' | 'grid' | 'shells' | 'bands' | 'surface' | 'lines' | 'labels',
+type FoundationSpec = { id, label?, hint?, primitive: 'axis' | 'grid' | 'shells' | 'bands' | 'surface' | 'lines' | 'labels' | 'image',
                         asset?: string, generate?: { step?, values?, axis?, labels? }, style?: { color?, opacity? }, visible?, distance? }
 type LayerSpec = { id, label?, band?: 'data' | 'derived', of?: 'nodes' | 'links', select?: { type?: string | string[], where?: Record<string, scalar> },
-                   parent?, hint?, filter?: { property, label, domain, step? }, derive?: 'dropLine', style?, visible?, opacity?, attribution?: string[] }
+                   parent?, hint?, filter?: { property, label, domain, step? }, derive?: 'dropLine' | 'hull', group?: string,
+                   style?, visible?, opacity?, attribution?: string[] }
 ```
 
 Axes, selections and filters name ontology types (a node's `kind`) and properties (its `attrs` keys). A view patches
@@ -749,8 +766,9 @@ the viewer's automatic layers by their ids: `type:<type>`, `relation:<type>` and
 
 **The operator's say.** In `sources.json`:
 
-- `assets`: catalogue entries `{ id, primitive: 'lines' | 'labels', file, credit, licence }` that extend the built-in
-  ones (Natural Earth coastlines, PB2002 plate boundaries) and replace any with the same id. `file` is a path under
+- `assets`: catalogue entries `{ id, primitive: 'lines' | 'labels' | 'image', file, credit, licence }` that extend the
+  built-in ones (Natural Earth coastlines, PB2002 plate boundaries, a sample floor plan) and replace any with the same
+  id. An image is a png, jpeg, webp or svg file. `file` is a path under
   `assets/` with no dot segments or scheme; every entry has a credit.
 - `views`: overlays keyed `*` (every context) or `<oracle>/<context>`, each `{ views?, remove?, default? }`. An
   overlay view patches the view with its id or adds one; `remove` drops views; `default` puts one first.
@@ -767,14 +785,18 @@ the context declares, only assets in the catalogue and of its primitive, and put
 Otherwise it is left out and the server logs why, once. `GET /api/oracles` serves the merged views in each context and
 the catalogue beside the manifests.
 
-The viewer switches views in the Layers panel or over the scene; `?view=<id>` picks one when the page opens.
+The viewer switches views in the Layers panel or over the scene; `?view=<id>` picks one when the page opens. A
+view's default home pose looks straight at a globe or a tall cartesian space, and from above and in front at a
+table, a polar disc or a cartesian space much wider than it is tall.
 
 **Layers.** What the viewer sees is a set of layers, all viewer state with no effect on the server or other viewers:
 
 - one per type and relation type, a kind declared `hidden` starting hidden;
 - one for the viewer's own overlay (nodes with the `overlay` attr, such as *Quakes nearby* answers);
 - those a view declares: sub-layers that narrow a type by property values (*EMSC only*), a minimum on a numeric
-  property (*Magnitude at least*), and derived geometry (drop lines from a surface down to each shown node);
+  property (*Magnitude at least*), and derived geometry: drop lines from a surface down to each shown node, or a
+  hull, an outline around each group of two or more shown nodes that share the `group` property's value, drawn where
+  the layout has them and redrawn while it moves;
 - one per foundation entry, not clickable.
 
 The viewer shows and hides layers, solos one (only its nodes are drawn), raises a minimum and sets the opacity of

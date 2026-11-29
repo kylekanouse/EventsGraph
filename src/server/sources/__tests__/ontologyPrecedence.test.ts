@@ -26,6 +26,13 @@ describe('ontology precedence in the served manifests', () => {
     })
   })
 
+  it('lists a context\'s own rule once when its type\'s look was taken from it', () => {
+    const ontology = effectiveOntology([first, second], { version: '1.0.0', entities: [] })
+    const [own, other] = [first, second].map((manifest) => withOntology(manifest, ontology).contexts[0])
+    expect(own.encoding?.nodes).toEqual([{ match: { kind: 'Quake' }, color: '#e3b341' }])
+    expect(other.encoding?.nodes).toEqual([{ match: { kind: 'Quake' }, color: '#ffffff' }, { match: { kind: 'Quake' }, color: '#e3b341' }])
+  })
+
   it('leaves a context alone when the ontology has nothing on its kinds', () => {
     const bare: Manifest = { contractVersion: '2', oracle: { id: 'bare', label: 'Bare' }, contexts: [{ id: 'x', label: 'X', streamable: false, params: { type: 'object', properties: {} } }] }
     expect(withOntology(bare, effectiveOntology([bare]))).toEqual(bare)

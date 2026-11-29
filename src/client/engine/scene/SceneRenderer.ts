@@ -23,6 +23,8 @@ export type ReferenceItem = { id: string, visible?: boolean, distance?: [number,
   // A sphere's radius, or a horizontal plane's width and depth.
   | { kind: 'surface', shape: 'sphere' | 'plane', centre: [number, number, number], size: [number] | [number, number], color: Rgb, opacity: number }
   | { kind: 'labels', labels: Array<{ text: string, position: [number, number, number] }>, color?: string }
+  // A picture lying flat, its width along x and depth along z; `url` is a same-origin path.
+  | { kind: 'image', url: string, centre: [number, number, number], size: [number, number], opacity: number }
 )
 
 export const IDENTITY_TRANSFORM: WorldTransform = { position: [0, 0, 0], yaw: 0, scale: 1 }

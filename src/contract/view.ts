@@ -30,12 +30,15 @@ export const AxisSpecSchema = z.object({
 }).strict()
 
 // spherical: lat and lon in degrees; radius maps onto a fraction of the sphere's radius, 1 at the surface.
+// polar: a horizontal disc; radius in scene units from the centre, angle in degrees, height up. An unmapped angle is
+// left to the layout, so nodes spread around their ring.
 export const SpaceSpecSchema = z.discriminatedUnion('system', [
   z.object({ system: z.literal('cartesian'), x: AxisSpecSchema.optional(), y: AxisSpecSchema.optional(), z: AxisSpecSchema.optional() }).strict(),
   z.object({
     system: z.literal('spherical'), lat: AxisSpecSchema, lon: AxisSpecSchema, radius: AxisSpecSchema.optional(),
     projection: z.enum(['globe', 'table']).optional(), centreLon: z.number().min(-180).max(180).optional(),
   }).strict(),
+  z.object({ system: z.literal('polar'), radius: AxisSpecSchema, angle: AxisSpecSchema.optional(), height: AxisSpecSchema.optional() }).strict(),
 ])
 
 // How large the space's extent is in a headset, and how high its surface (a table) or centre (a globe) sits.
@@ -47,10 +50,11 @@ export const FoundationSpecSchema = z.object({
   id: Key,
   label: Label.optional(),
   hint: Label.optional(),
-  primitive: z.enum(['axis', 'grid', 'shells', 'bands', 'surface', 'lines', 'labels']),
+  primitive: z.enum(['axis', 'grid', 'shells', 'bands', 'surface', 'lines', 'labels', 'image']),
   asset: AssetId.optional(),
   // step: grid spacing (degrees on a sphere). values: where shells, bands or ticks go, in the axis's own units.
-  // axis: which axis bands and an axis line follow. labels: text for each value.
+  // axis: which axis bands and an axis line follow. labels: text for each value. An image lies flat across the
+  // extent at the first value of the y axis, or on its floor.
   generate: z.object({
     step: z.number().positive().max(360).optional(),
     values: z.array(z.union([Finite, z.string().max(200)])).max(100).optional(),
@@ -82,7 +86,9 @@ export const LayerSpecSchema = z.object({
   parent: Key.optional(),
   hint: Label.optional(),
   filter: RangeFilterSchema.optional(),
-  derive: z.enum(['dropLine']).optional(),
+  // hull: an outline around each group of the selected nodes, grouped by the `group` property's value.
+  derive: z.enum(['dropLine', 'hull']).optional(),
+  group: Key.optional(),
   style: z.object({ color: z.string().min(1).max(64).optional(), opacity: z.number().min(0).max(1).optional() }).strict().optional(),
   visible: z.boolean().optional(),
   opacity: z.number().min(0).max(1).optional(),
@@ -118,11 +124,11 @@ export const AssetFileSchema = z.string().max(300).regex(/^assets\/(?:[A-Za-z0-9
 
 export const AssetSchema = z.object({
   id: AssetId,
-  primitive: z.enum(['lines', 'labels']),
+  primitive: z.enum(['lines', 'labels', 'image']),
   file: AssetFileSchema,
   credit: z.string().min(1).max(300),
   licence: z.string().min(1).max(100),
-}).strict()
+}).strict().refine((asset) => asset.primitive !== 'image' || /\.(png|jpe?g|webp|svg)$/i.test(asset.file), { message: 'an image asset is a png, jpeg, webp or svg file', path: ['file'] })
 
 export type AxisSpec = z.infer<typeof AxisSpecSchema>
 export type SpaceSpec = z.infer<typeof SpaceSpecSchema>
