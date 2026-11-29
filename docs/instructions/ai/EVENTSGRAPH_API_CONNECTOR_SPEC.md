@@ -499,7 +499,9 @@ To cluster entities, link them. For a hierarchy, link children to a root.
 has a space: *cartesian*, where each mapped axis is pinned to a field's value or pulled towards it by a positioning
 force, and the other axes stay under the layout; or *spherical*, which pins nodes by latitude, longitude and a radius
 (depth) on a globe or on a map table. Nodes a space cannot place are left to the layout or drawn to a shell around
-it. Views are built into the viewer for now (`src/client/app/views.ts`: the quakes context has *Map table*, the
+it. A view's foundation draws reference geometry in its space that is not data and is never picked: generated
+surfaces, grids (a graticule on a sphere), depth shells, bands and axes, and coastlines or plate boundaries from a
+catalogue of local assets, each credited in the Overview while it is shown. Views are built into the viewer for now (`src/client/app/views.ts`: the quakes context has *Map table*, the
 default, and *Globe*); `?view=<id>` picks one. Sources and the operator will declare them in a later contract.
 
 ### 6.2 Default encoding

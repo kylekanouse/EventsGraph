@@ -14,6 +14,17 @@ export interface WorldTransform {
   scale: number
 }
 
+// Geometry in the scene's coordinates that is not data. `distance` shows it only while the camera is that far from
+// its centre.
+export type ReferenceItem = { id: string, visible?: boolean, distance?: [number, number] } & (
+  // Pairs of points, each pair one segment.
+  // `facing`: lines on a sphere about this centre fade out where they turn away from the camera.
+  | { kind: 'lines', segments: Float32Array, color: Rgb, opacity: number, facing?: [number, number, number] }
+  // A sphere's radius, or a horizontal plane's width and depth.
+  | { kind: 'surface', shape: 'sphere' | 'plane', centre: [number, number, number], size: [number] | [number, number], color: Rgb, opacity: number }
+  | { kind: 'labels', labels: Array<{ text: string, position: [number, number, number] }>, color?: string }
+)
+
 export const IDENTITY_TRANSFORM: WorldTransform = { position: [0, 0, 0], yaw: 0, scale: 1 }
 
 export type NodeState = 'default' | 'active' | 'dimmed' | 'hidden'
@@ -144,6 +155,7 @@ export interface SceneStats {
   nodes: number
   links: number
   drawCalls?: number
+  referenceDrawCalls?: number
   activitiesRejected: number
   layoutMsPerTick?: number
   activitiesInFlight?: number
@@ -176,6 +188,7 @@ export interface SceneRenderer {
   // Draws a node towards a target with the layout's positioning forces; undefined stops.
   pull(id: Id, target: PullTarget | undefined): void
   setForces(forces: LayoutForces): void
+  setReference(items: ReferenceItem[]): void
   setWorldTransform(transform: WorldTransform): void
   readonly worldTransform: WorldTransform
   setEncoding(encoding: SceneEncoding): void

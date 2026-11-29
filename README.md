@@ -87,6 +87,7 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 
 - One scene per page: `ObserverController` is static, so two scenes side by side need two windows.
 - The audio files in `public/assets/audio/` have no recorded licence.
+- No frame-rate target has been set or measured for the map table and globe with their foundations.
 - Hand poses in rooms rely on A-Frame's `tracked-controls` and have not been tried on a headset.
 - The headset details panel and hover tag have not been tried on a headset: their sizes assume a three-mesh-ui
   `fontSize` in metres that is not yet measured, and their text is limited to the characters in the bundled MSDF
@@ -102,4 +103,6 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 
 ## Licence
 
-MIT
+MIT. Foundation assets in `public/assets/foundation/` keep their own terms and are credited in the Overview while
+shown: coastlines from Natural Earth (public domain), and plate boundaries from Peter Bird (2003), PB2002, converted by
+Hugo Ahlenius, Nordpil (ODC-By 1.0). `npm run build:foundation` rebuilds them from their sources.

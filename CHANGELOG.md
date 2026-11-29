@@ -28,6 +28,10 @@ conventions.
 - **Views and spaces** (`src/client/app/space/`). A view places nodes by their fields: cartesian axes pinned or
   pulled, or spherical (globe or map table, by latitude, longitude and depth), with a rule for nodes it cannot place,
   a home pose and a headset scale. The quakes context opens on a map table; `?view=globe` shows the globe.
+- **Foundations.** Views draw reference geometry that is not data: surfaces, graticules, depth shells and bands, axes,
+  and catalogue lines and labels. The map table and globe show Natural Earth coastlines and PB2002 plate boundaries,
+  with depth bands at 70 and 300 km; on the globe, lines on the far side fade out. Catalogue assets are credited in
+  the Overview while shown. The scene port gains `setReference`; `npm run build:foundation` rebuilds the assets.
 - **Navigation.** Views can orbit (drag), pan (right-drag) and zoom (wheel) on a desktop; contexts without a view fly
   as before. In a headset a view is a tabletop 1.5 m across: the grips move, turn and scale it, and the thumbstick
   teleports.

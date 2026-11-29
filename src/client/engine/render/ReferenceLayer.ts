@@ -1,0 +1,129 @@
+import {
+  BufferAttribute, BufferGeometry, Color, DoubleSide, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry,
+  SphereGeometry, Vector3,
+} from 'three'
+import SpriteText from 'three-spritetext'
+import type { ReferenceItem } from '../scene/SceneRenderer'
+import { labelScale } from './LabelLayer'
+
+const LABEL_HEIGHT: number = 3
+
+interface Built {
+  item: ReferenceItem
+  object: Object3D
+  centre: Vector3
+  labels: SpriteText[]
+}
+
+// Fades fragments on the far side of a sphere: the normal at a point is the direction from the sphere's centre.
+const fadeAway = (material: LineBasicMaterial, centre: [number, number, number]): void => {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.egCentre = { value: new Vector3(...centre) }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 egCentre;\nvarying float egFacing;')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\nvec4 egCentreView = modelViewMatrix * vec4(egCentre, 1.0);\negFacing = dot(normalize(mvPosition.xyz - egCentreView.xyz), normalize(-mvPosition.xyz));')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float egFacing;')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a *= smoothstep(-0.05, 0.2, egFacing);')
+  }
+}
+
+const colorOf = (rgb: [number, number, number]): Color => new Color(rgb[0], rgb[1], rgb[2])
+
+const centreOf = (positions: Float32Array): Vector3 => {
+  const c = new Vector3()
+  const n = positions.length / 3
+  for (let i = 0; i < positions.length; i += 3) { c.x += positions[i]; c.y += positions[i + 1]; c.z += positions[i + 2] }
+  return n ? c.divideScalar(n) : c
+}
+
+/**
+ * ReferenceLayer
+ *
+ * @description Geometry that is not data: line sets in one draw each, translucent surfaces and labels, drawn behind
+ *              the data, never picked, each shown only while the camera is within its distance range.
+ */
+
+export default class ReferenceLayer {
+
+  readonly group          : Group                   = new Group()
+
+  private _built          : Built[]                 = []
+
+  constructor() {
+    this.group.name = 'eg-reference-layer'
+  }
+
+  get drawCalls(): number { return this._built.filter((b) => b.object.visible).length }
+
+  set(items: ReferenceItem[]): void {
+    this.clear()
+    this._built = items.map((item) => this._build(item))
+    this._built.forEach((built) => this.group.add(built.object))
+  }
+
+  private _build(item: ReferenceItem): Built {
+
+    if (item.kind === 'lines') {
+      const geometry = new BufferGeometry()
+      geometry.setAttribute('position', new BufferAttribute(item.segments, 3))
+      const material = new LineBasicMaterial({ color: colorOf(item.color), transparent: true, opacity: item.opacity, depthWrite: false })
+      if (item.facing) { fadeAway(material, item.facing) }
+      const lines = new LineSegments(geometry, material)
+      lines.renderOrder = -1
+      lines.frustumCulled = false
+      return { item, object: lines, centre: centreOf(item.segments), labels: [] }
+    }
+
+    if (item.kind === 'surface') {
+      const geometry = item.shape === 'sphere' ? new SphereGeometry(item.size[0], 48, 24) : new PlaneGeometry(item.size[0], item.size[1]).rotateX(-Math.PI / 2)
+      const mesh = new Mesh(geometry, new MeshBasicMaterial({ color: colorOf(item.color), transparent: true, opacity: item.opacity, depthWrite: false, side: DoubleSide }))
+      mesh.position.set(...item.centre)
+      mesh.renderOrder = -2
+      return { item, object: mesh, centre: new Vector3(...item.centre), labels: [] }
+    }
+
+    const group = new Group()
+    const labels = item.labels.map(({ text, position }) => {
+      const sprite = new SpriteText(text)
+      sprite.color = item.color ?? 'slategrey'
+      sprite.textHeight = LABEL_HEIGHT
+      sprite.position.set(...position)
+      group.add(sprite)
+      return sprite
+    })
+    return { item, object: group, centre: centreOf(new Float32Array(item.labels.flatMap((l) => l.position))), labels }
+  }
+
+  // The camera in the scene's own coordinates.
+  sync(camera: Vector3 | undefined): void {
+    if (!camera) { return }
+    this._built.forEach(({ item, object, centre, labels }) => {
+      const d = camera.distanceTo(centre)
+      object.visible = item.visible !== false && (!item.distance || (d >= item.distance[0] && d <= item.distance[1]))
+      if (!object.visible) { return }
+      labels.forEach((sprite) => {
+        const height = LABEL_HEIGHT * labelScale(camera.distanceTo(sprite.position))
+        if (sprite.textHeight !== height) { sprite.textHeight = height }
+      })
+    })
+  }
+
+  clear(): void {
+    this._built.forEach(({ object }) => {
+      object.removeFromParent()
+      object.traverse((o) => {
+        const disposable = o as Object3D & { geometry?: { dispose(): void }, material?: { dispose(): void, map?: { dispose(): void } } }
+        disposable.geometry?.dispose()
+        disposable.material?.map?.dispose()
+        disposable.material?.dispose()
+      })
+    })
+    this._built = []
+  }
+
+  dispose(): void {
+    this.clear()
+    this.group.removeFromParent()
+  }
+}

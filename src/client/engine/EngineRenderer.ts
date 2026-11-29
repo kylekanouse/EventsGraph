@@ -1,6 +1,6 @@
 import { AudioListener, Camera, Group, Object3D, Ray, Scene, Vector3, WebGLRenderer } from 'three'
 import {
-  AxisConstraint, ChangeSet, DeltaResult, IDENTITY_TRANSFORM, LayoutForces, PullTarget, WorldTransform, Id, LinkEnd, NodeHandle, NodeState, PickResult, PickTarget, Rgb, SceneActivity, SceneDelta,
+  AxisConstraint, ChangeSet, DeltaResult, IDENTITY_TRANSFORM, LayoutForces, PullTarget, ReferenceItem, WorldTransform, Id, LinkEnd, NodeHandle, NodeState, PickResult, PickTarget, Rgb, SceneActivity, SceneDelta,
   SceneEncoding, SceneEvent, SceneEvents, SceneLink, SceneNode, SceneRenderer, SceneSnapshot, SceneStats, Unsubscribe, linkKey,
 } from './scene/SceneRenderer'
 import SceneStore, { Applied, NODE_LIVE, Slot, SlotChanges, StoredLink, StoredNode, stateCode } from './scene/SceneStore'
@@ -10,6 +10,7 @@ import { placeNodes } from './layout/placement'
 import NodeLayer, { ACTIVE_SCALE } from './render/NodeLayer'
 import LinkLayer from './render/LinkLayer'
 import LabelLayer from './render/LabelLayer'
+import ReferenceLayer from './render/ReferenceLayer'
 import ActivityLayer from './render/ActivityLayer'
 import VoicePool from './audio/VoicePool'
 import { createDefaultEncoding } from './render/defaultEncoding'
@@ -86,6 +87,8 @@ export default class EngineRenderer implements SceneRenderer {
 
   private _labelLayer           : LabelLayer                          = new LabelLayer()
 
+  private _reference            : ReferenceLayer                      = new ReferenceLayer()
+
   private _cameraPosition       : Vector3                             = new Vector3()
 
   private _activities           : ActivityLayer                       = new ActivityLayer()
@@ -137,6 +140,7 @@ export default class EngineRenderer implements SceneRenderer {
                             )
 
     this.root.name = 'eg-scene-engine'
+    this.root.add(this._reference.group)
     this.root.add(this._nodeLayer.group)
     this.root.add(this._labelLayer.group)
     this._activities.attachTo(this.root)
@@ -504,6 +508,8 @@ export default class EngineRenderer implements SceneRenderer {
 
   setForces(forces: LayoutForces): void { this._layout.setForces(forces) }
 
+  setReference(items: ReferenceItem[]): void { this._reference.set(items) }
+
   get worldTransform(): WorldTransform { return this._transform }
 
   setWorldTransform(transform: WorldTransform): void {
@@ -536,7 +542,9 @@ export default class EngineRenderer implements SceneRenderer {
           positions = this._layout.positions,
           camera = this._options.getCamera?.()
 
-    this._labelLayer.sync(this.store, positions, this._hoverSlot(), camera ? this.root.worldToLocal(camera.getWorldPosition(this._cameraPosition)) : undefined, timeMs)
+    const cameraHere = camera ? this.root.worldToLocal(camera.getWorldPosition(this._cameraPosition)) : undefined
+    this._labelLayer.sync(this.store, positions, this._hoverSlot(), cameraHere, timeMs)
+    this._reference.sync(cameraHere)
     this._activities.sync(positions, this._now())
 
     // Positional audio is heard from the listener's position, so the listener has to ride on the camera.
@@ -559,6 +567,7 @@ export default class EngineRenderer implements SceneRenderer {
       nodes: this.store.size,
       links: this.store.linkCount,
       drawCalls: this._options.getRenderer?.()?.info.render.calls,
+      referenceDrawCalls: this._reference.drawCalls,
       activitiesRejected: this._activitiesRejected,
       layoutMsPerTick: this._layout.msPerTick,
       activitiesInFlight: this._activities.counts.inFlight,
@@ -572,6 +581,7 @@ export default class EngineRenderer implements SceneRenderer {
     this._nodeLayer.dispose()
     this._linkLayer.dispose()
     this._labelLayer.dispose()
+    this._reference.dispose()
     this._activities.dispose()
     this._voices.dispose()
     this._hoverPresenter.dispose()

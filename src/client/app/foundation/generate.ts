@@ -1,0 +1,156 @@
+import type { ReferenceItem, Rgb } from '../../engine/scene/SceneRenderer'
+import { axisValue } from '../space/scales'
+import { SPHERE_RADIUS, extentOf, place } from '../space/systems'
+import { FoundationSpec, SpaceSpec } from '../space/view'
+import { LabelAsset, LineAsset } from './catalogue'
+
+type Xyz = [number, number, number]
+
+const DEFAULT_COLOR: string = '#6e7681'
+
+const rgb = (hex: string | undefined): Rgb => {
+  const n = parseInt((hex ?? DEFAULT_COLOR).replace('#', ''), 16)
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
+}
+
+const range = (from: number, to: number, step: number): number[] => {
+  const out: number[] = []
+  for (let v = from; v <= to + 1e-9; v += step) { out.push(Number(v.toFixed(6))) }
+  return out
+}
+
+// A point of a spherical space, at the surface or at a value of its radius axis.
+const project = (space: SpaceSpec, lon: number, lat: number, radiusValue?: number): Xyz | undefined => {
+  if (space.system !== 'spherical') { return undefined }
+  const attrs: Record<string, unknown> = { [space.lat.property]: lat, [space.lon.property]: lon }
+  if (radiusValue !== undefined && space.radius) { attrs[space.radius.property] = radiusValue }
+  const c = place(space, attrs)?.constrain
+  return c && c.x !== undefined && c.y !== undefined && c.z !== undefined ? [c.x, c.y, c.z] : undefined
+}
+
+// On a table, a line that crosses the map's edge jumps across it; it is cut there instead.
+const segmentsOf = (space: SpaceSpec, polylines: Xyz[][]): Float32Array => {
+  const seam = space.system === 'spherical' && space.projection === 'table' ? Math.PI * SPHERE_RADIUS : Infinity
+  const out: number[] = []
+  polylines.forEach((line) => {
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1], b = line[i]
+      if (Math.abs(b[0] - a[0]) > seam) { continue }
+      out.push(...a, ...b)
+    }
+  })
+  return new Float32Array(out)
+}
+
+const geoLine = (space: SpaceSpec, points: Array<[number, number]>, radiusValue?: number): Xyz[] =>
+  points.flatMap(([lon, lat]): Xyz[] => { const at = project(space, lon, lat, radiusValue); return at ? [at] : [] })
+
+const graticule = (space: SpaceSpec, step: number, sample: number, radiusValue?: number): Xyz[][] => [
+  ...range(-180, 180 - step, step).map((lon) => geoLine(space, range(-90, 90, sample).map((lat) => [lon, lat]), radiusValue)),
+  ...range(-90 + step, 90 - step, step).map((lat) => geoLine(space, range(-180, 180, sample).map((lon) => [lon, lat]), radiusValue)),
+]
+
+const lines = (spec: FoundationSpec, segments: Float32Array, opacity: number = 0.4, space?: SpaceSpec): ReferenceItem => ({
+  id: spec.id, kind: 'lines', segments, color: rgb(spec.style?.color), opacity: spec.style?.opacity ?? opacity, ...(spec.distance ? { distance: spec.distance } : {}),
+  ...(space?.system === 'spherical' && space.projection !== 'table' ? { facing: [0, 0, 0] as Xyz } : {}),
+})
+
+const labels = (spec: FoundationSpec, items: Array<{ text: string, position: Xyz }>): ReferenceItem => ({
+  id: `${spec.id}:labels`, kind: 'labels', labels: items, color: spec.style?.color ?? DEFAULT_COLOR, ...(spec.distance ? { distance: spec.distance } : {}),
+})
+
+const labelFor = (spec: FoundationSpec, i: number, value: number | string): string => spec.generate?.labels?.[i] ?? String(value)
+
+// A rectangle around a horizontal slice of the extent, at height y.
+const outline = (half: Xyz, centre: Xyz, y: number): Xyz[] => {
+  const [hx, , hz] = half, [cx, , cz] = centre
+  return [[cx - hx, y, cz - hz], [cx + hx, y, cz - hz], [cx + hx, y, cz + hz], [cx - hx, y, cz + hz], [cx - hx, y, cz - hz]]
+}
+
+const surface = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
+  const color = rgb(spec.style?.color ?? '#0d2033'), opacity = spec.style?.opacity ?? 0.55, distance = spec.distance ? { distance: spec.distance } : {}
+  if (space.system === 'spherical' && space.projection !== 'table') {
+    return [{ id: spec.id, kind: 'surface', shape: 'sphere', centre: [0, 0, 0], size: [SPHERE_RADIUS * 0.995], color, opacity, ...distance }]
+  }
+  const extent = extentOf(space)
+  const y = space.system === 'spherical' ? -0.5 : extent.centre[1] - extent.half[1]
+  return [{ id: spec.id, kind: 'surface', shape: 'plane', centre: [extent.centre[0], y, extent.centre[2]], size: [2 * extent.half[0], 2 * extent.half[2]], color, opacity, ...distance }]
+}
+
+const grid = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
+  if (space.system === 'spherical') { return [lines(spec, segmentsOf(space, graticule(space, spec.generate?.step ?? 30, 3)), 0.3, space)] }
+  const extent = extentOf(space), [hx, hy, hz] = extent.half, [cx, cy, cz] = extent.centre, y = cy - hy, step = spec.generate?.step ?? Math.max(hx, hz) / 5
+  const out: Xyz[][] = [
+    ...range(cx - hx, cx + hx, step).map((x): Xyz[] => [[x, y, cz - hz], [x, y, cz + hz]]),
+    ...range(cz - hz, cz + hz, step).map((z): Xyz[] => [[cx - hx, y, z], [cx + hx, y, z]]),
+  ]
+  return [lines(spec, segmentsOf(space, out), 0.3)]
+}
+
+const numericValues = (spec: FoundationSpec): number[] => (spec.generate?.values ?? []).map(Number).filter(Number.isFinite)
+
+const shells = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
+  if (space.system !== 'spherical') { return [] }
+  if (space.projection === 'table') { return bands({ ...spec, generate: { ...spec.generate, axis: 'radius' } }, space) }
+  const values = numericValues(spec)
+  const polylines = values.flatMap((value) => graticule(space, spec.generate?.step ?? 30, 6, value))
+  const text = values.flatMap((value, i) => { const at = project(space, (space.centreLon ?? 0) + 90, 0, value); return at ? [{ text: labelFor(spec, i, value), position: at }] : [] })
+  return [lines(spec, segmentsOf(space, polylines), 0.2, space), labels(spec, text)]
+}
+
+const bands = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
+  const extent = extentOf(space), values = spec.generate?.values ?? [], axis = spec.generate?.axis ?? 'y'
+  const levels = values.flatMap((value, i): Array<{ y: number, text: string }> => {
+    if (space.system === 'spherical') {
+      const at = axis === 'radius' ? project(space, space.centreLon ?? 0, 0, Number(value)) : undefined
+      return at ? [{ y: at[1], text: labelFor(spec, i, value) }] : []
+    }
+    const spec3 = axis === 'x' || axis === 'y' || axis === 'z' ? space[axis] : undefined
+    const at = spec3 ? axisValue(spec3, value) : undefined
+    return at === undefined ? [] : [{ y: at, text: labelFor(spec, i, value) }]
+  })
+  if (space.system === 'cartesian' && axis !== 'y') { return [] }
+  const corner = (y: number): Xyz => [extent.centre[0] + extent.half[0], y, extent.centre[2] + extent.half[2]]
+  return [
+    lines(spec, segmentsOf(space, levels.map(({ y }) => outline(extent.half, extent.centre, y))), 0.35),
+    labels(spec, levels.map(({ y, text }) => ({ text, position: corner(y) }))),
+  ]
+}
+
+const axisLine = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
+  const axis = spec.generate?.axis
+  if (space.system !== 'cartesian' || (axis !== 'x' && axis !== 'y' && axis !== 'z')) { return [] }
+  const axisSpec = space[axis]
+  if (!axisSpec?.range) { return [] }
+  const point = (v: number): Xyz => { const p: Xyz = [0, 0, 0]; p['xyz'.indexOf(axis)] = v; return p }
+  const ticks = (spec.generate?.values ?? axisSpec.order ?? []).flatMap((value, i) => {
+    const at = axisValue(axisSpec, value)
+    return at === undefined ? [] : [{ text: labelFor(spec, i, value), position: point(at) }]
+  })
+  return [lines(spec, segmentsOf(space, [[point(axisSpec.range[0]), point(axisSpec.range[1])]]), 0.6), labels(spec, ticks)]
+}
+
+/**
+ * generate
+ *
+ * @description A foundation's reference geometry in its space's coordinates, from its primitive and, for catalogue
+ *              primitives, its loaded asset. A primitive that does not fit the space gives nothing.
+ */
+
+export const generate = (spec: FoundationSpec, space: SpaceSpec, asset?: unknown): ReferenceItem[] => {
+  switch (spec.primitive) {
+    case 'surface': return surface(spec, space)
+    case 'grid': return grid(spec, space)
+    case 'shells': return shells(spec, space)
+    case 'bands': return bands(spec, space)
+    case 'axis': return axisLine(spec, space)
+    case 'lines': {
+      const polylines = ((asset as LineAsset | undefined)?.lines ?? []).map((flat) => geoLine(space, flat.flatMap((_v, i) => i % 2 ? [] : [[flat[i], flat[i + 1]] as [number, number]])))
+      return [lines(spec, segmentsOf(space, polylines), 0.7, space)]
+    }
+    case 'labels': {
+      const items = ((asset as LabelAsset | undefined)?.labels ?? []).flatMap(({ text, lon, lat }) => { const at = project(space, lon, lat); return at ? [{ text, position: at }] : [] })
+      return [labels(spec, items)]
+    }
+  }
+}

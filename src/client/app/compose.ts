@@ -24,6 +24,7 @@ import { createDefaultEncoding } from '../engine/render/defaultEncoding'
 import InteractionModeManager from '../lib/InteractionModeManager'
 import FocusManager from '../lib/FocusManager'
 import { parseBenchParams } from '../bench/fixtures'
+import { foundationControl } from './foundation/foundationControl'
 import { spaceControl } from './space/spaceControl'
 import { desktopHome, headsetTransform } from './space/systems'
 import { ViewSpec } from './space/view'
@@ -62,6 +63,8 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const scene = new EventsGraphRenderer('events-graph', element)
   const renderer = scene.renderer
   const space = spaceControl(renderer)
+  const credits = createStore<string[]>([])
+  const foundation = foundationControl(renderer, (lines) => credits.set(lines))
   const selection = new Selection()
   const bridge = new SelectionBridge(selection, scene.legacyFocus())
   const room = new RoomClient(socket)
@@ -215,6 +218,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
 
   const useView = (view: ViewSpec | undefined): void => {
     space.setView(view)
+    void foundation.setView(view)
     scene.setNavigation(view
       ? { desktop: view.navigation?.desktop ?? 'fly', home: desktopHome(view), headset: view.navigation?.headset ?? 'fly', frame: headsetTransform(view) }
       : { desktop: 'fly', headset: 'fly' })
@@ -303,7 +307,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   if (benchParams) { startBenchmark(scene, benchParams) }
 
   return {
-    scene, feeds, room, selection, filter, semantics, inspector, actions, status, log, counts, presence, agentAllowed, open,
+    scene, feeds, room, selection, filter, semantics, inspector, actions, status, log, counts, presence, credits, agentAllowed, open,
     navigate,
     retry: (): void => { if (lastRequest) { void open(lastRequest) } },
     find: (query) => find(renderer, query),

@@ -32,6 +32,25 @@ export type DesktopNavigation = 'orbit' | 'fly'
 
 export type HeadsetNavigation = 'grab' | 'teleport' | 'fly'
 
+export interface FoundationStyle {
+  color?: string
+  opacity?: number
+}
+
+// Reference geometry in the space's coordinates. Generated primitives take `generate`; catalogue primitives name an
+// asset by catalogue id.
+export interface FoundationSpec {
+  id: string
+  primitive: 'axis' | 'grid' | 'shells' | 'bands' | 'surface' | 'lines' | 'labels'
+  asset?: string
+  // step: grid spacing (degrees on a sphere). values: where shells, bands or ticks go, in the axis's own units.
+  // axis: which axis bands and an axis line follow. labels: text for each value.
+  generate?: { step?: number, values?: Array<number | string>, axis?: 'x' | 'y' | 'z' | 'radius', labels?: string[] }
+  style?: FoundationStyle
+  visible?: boolean
+  distance?: [number, number]
+}
+
 export interface ViewSpec {
   id: string
   label: string
@@ -40,5 +59,6 @@ export interface ViewSpec {
   home?: { desktop?: Pose }
   // What happens to nodes the space cannot place: left to the layout, or drawn to a shell around the space.
   unplaced?: 'free' | 'shell'
+  foundation?: FoundationSpec[]
   navigation?: { desktop?: DesktopNavigation, headset?: HeadsetNavigation }
 }

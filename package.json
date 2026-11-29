@@ -15,7 +15,8 @@
     "test:coverage": "vitest run --coverage",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
-    "format": "prettier --write src/"
+    "format": "prettier --write src/",
+    "build:foundation": "node scripts/build-foundation.mjs"
   },
   "author": "Kyle Kanouse",
   "license": "MIT",

@@ -22,6 +22,7 @@ const OverviewView = ({ viewer }: { viewer: Viewer }) => {
   const log = useStore(viewer.log.store)
   const status = useStore(viewer.status.store)
   const overview = viewer.inspector.overview()
+  const credits = useStore(viewer.credits)
 
   if (status.phase === 'idle') {
     return <Typography variant="body2" sx={{ color: 'text.secondary' }}>Pick a source and context in the panel on the left to load a graph.</Typography>
@@ -47,6 +48,12 @@ const OverviewView = ({ viewer }: { viewer: Viewer }) => {
         </>
       )}
       <Legend sections={viewer.inspector.legend()} filter={viewer.filter} hidden={hiddenKinds} />
+      {credits.length > 0 && (
+        <>
+          <SectionTitle>Credits</SectionTitle>
+          {credits.map((line) => <Typography key={line} variant="caption" component="div" sx={{ color: 'text.secondary' }}>{line}</Typography>)}
+        </>
+      )}
     </Box>
   )
 }

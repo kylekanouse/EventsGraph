@@ -57,6 +57,8 @@ export interface Viewer {
   actions: ViewerActions
   counts: Store<SceneCounts>
   presence: Store<Presence>
+  // Credit lines of the foundation assets on show.
+  credits: Store<string[]>
   room: RoomClient
   agentAllowed: boolean
   open(request: OpenFeedRequest): Promise<OpenFeedAnswer>

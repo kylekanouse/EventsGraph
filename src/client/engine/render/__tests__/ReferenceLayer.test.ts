@@ -1,0 +1,36 @@
+import { describe, expect, it, vi } from 'vitest'
+import { Vector3 } from 'three'
+
+vi.mock('three-spritetext', async () => {
+  const { Object3D } = await import('three')
+  class FakeSpriteText extends Object3D {
+    text: string
+    color: string = ''
+    textHeight: number = 0
+    material = { map: undefined, dispose: () => {} }
+    constructor(text: string) { super(); this.text = text }
+  }
+  return { default: FakeSpriteText }
+})
+
+import ReferenceLayer from '../ReferenceLayer'
+
+describe('ReferenceLayer', () => {
+
+  it('draws each line set in one draw, a surface and labels, and shows each only within its distance range', () => {
+    const layer = new ReferenceLayer()
+    layer.set([
+      { id: 'coast', kind: 'lines', segments: new Float32Array([0, 0, 0, 10, 0, 0, 10, 0, 0, 10, 10, 0]), color: [1, 1, 1], opacity: 0.5 },
+      { id: 'near', kind: 'lines', segments: new Float32Array([0, 0, 0, 1, 0, 0]), color: [1, 1, 1], opacity: 0.5, distance: [0, 100] },
+      { id: 'sea', kind: 'surface', shape: 'plane', centre: [0, -1, 0], size: [20, 10], color: [0, 0, 0.2], opacity: 0.5 },
+      { id: 'names', kind: 'labels', labels: [{ text: 'A', position: [0, 0, 0] }] },
+    ])
+    expect(layer.group.children).toHaveLength(4)
+    layer.sync(new Vector3(0, 0, 50))
+    expect(layer.drawCalls).toBe(4)
+    layer.sync(new Vector3(0, 0, 500))
+    expect(layer.drawCalls).toBe(3)
+    layer.set([])
+    expect(layer.group.children).toHaveLength(0)
+  })
+})
