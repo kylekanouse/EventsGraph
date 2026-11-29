@@ -123,6 +123,7 @@ export const locatorKey = (agency: Agency, code: string): string =>
   NEIC_ALIASES[agency].includes(code.toLowerCase()) ? 'NEIC' : `${agency}/${code}`
 
 export const locatorLabel = (key: string): string =>
-  key === 'NEIC' ? 'USGS NEIC' : key.startsWith('usgs/') ? `${key.slice(5)} (USGS network)` : key.slice(key.indexOf('/') + 1)
+  key === 'NEIC' ? 'USGS NEIC' : key.toLowerCase() === 'emsc/emsc' ? 'EMSC (own solution)'
+    : key.startsWith('usgs/') ? `${key.slice(5)} (USGS network)` : key.slice(key.indexOf('/') + 1)
 
 export const titleCase = (text: string): string => text.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase())

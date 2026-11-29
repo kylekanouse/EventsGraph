@@ -14,8 +14,9 @@ const encoding: EncodingProfile = {
       match: { kind: QUAKE },
       size: { from: 'attrs.magnitude', domain: [2.5, 8], range: [2.5, 14] },
       color: { from: 'attrs.lens', map: { both: '#e3b341', usgs: '#58a6ff', emsc: '#bc8cff' }, default: '#8b949e' },
+      emphasis: { from: 'attrs.magnitude', domain: [3, 7], range: [0.25, 4] },
     },
-    { match: { kind: REGION }, color: '#6e7681', size: 3, charge: -15 },
+    { match: { kind: REGION }, color: '#6e7681', size: 3, charge: -15, emphasis: { from: 'attrs.quakes', domain: [1, 10], range: [0.5, 2.5] } },
     { match: { kind: LOCATOR }, color: '#3fb950', size: 4, charge: -40 },
     { match: { kind: FEED }, color: '#f0f6fc', size: 8, charge: -200 },
   ],
@@ -75,8 +76,8 @@ const kinds: ManifestContext['kinds'] = {
   node: [
     { kind: QUAKE, label: 'Earthquake', plural: 'Earthquakes' },
     { kind: REGION, label: 'Seismic region', plural: 'Seismic regions' },
-    { kind: LOCATOR, label: 'Locating centre', plural: 'Locating centres' },
-    { kind: FEED, label: 'Agency feed', plural: 'Agency feeds' },
+    { kind: LOCATOR, label: 'Locating centre', plural: 'Locating centres', hidden: true },
+    { kind: FEED, label: 'Agency feed', plural: 'Agency feeds', hidden: true },
   ],
   link: [
     { kind: 'inRegion', label: 'in', inverseLabel: 'contains' },

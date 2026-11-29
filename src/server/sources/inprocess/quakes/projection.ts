@@ -121,10 +121,25 @@ const feedNode = (agency: Agency, state: FeedState): Node => ({
   }),
 })
 
+// The mean direction of points on a sphere, so a region spanning the antimeridian is not placed on the far side.
+export const centroid = (points: ReadonlyArray<{ lat: number, lon: number }>): { lat: number, lon: number } | undefined => {
+  if (!points.length) { return undefined }
+  const rad = Math.PI / 180
+  let x = 0, y = 0, z = 0
+  points.forEach(({ lat, lon }) => {
+    x += Math.cos(lat * rad) * Math.cos(lon * rad)
+    y += Math.cos(lat * rad) * Math.sin(lon * rad)
+    z += Math.sin(lat * rad)
+  })
+  if (Math.hypot(x, y, z) < 1e-9) { return undefined }
+  return { lat: round(Math.atan2(z, Math.hypot(x, y)) / rad, 4), lon: round(Math.atan2(y, x) / rad, 4) }
+}
+
 /**
  * project
  *
  * @description The world as the contract's graph: quakes, regions, locating centres and one node per agency feed.
+ *              A region is placed at the centroid of its quakes.
  */
 
 export const project = (world: World, identity: Identity, feeds: Record<Agency, FeedState>, marks: Marks = {}): { nodes: Node[], links: Link[] } => {
@@ -132,18 +147,23 @@ export const project = (world: World, identity: Identity, feeds: Record<Agency, 
   const relations = world.relations()
   const links: Link[] = relations.map((relation) => ({ source: relation.from, target: relation.to, kind: relation.type }))
 
-  const related = new Map<string, number>(), locatorsOf = new Map<string, string[]>()
+  const related = new Map<string, number>(), locatorsOf = new Map<string, string[]>(), placesIn = new Map<string, Array<{ lat: number, lon: number }>>()
   relations.forEach((relation) => {
     related.set(relation.to, (related.get(relation.to) ?? 0) + 1)
+    const from = world.entity(relation.from)?.props
+    if (relation.type === 'inRegion' && typeof from?.lat === 'number' && typeof from?.lon === 'number') {
+      placesIn.set(relation.to, [...(placesIn.get(relation.to) ?? []), { lat: from.lat, lon: from.lon }])
+    }
     if (relation.type === 'locatedBy') { locatorsOf.set(relation.from, [...(locatorsOf.get(relation.from) ?? []), locatorLabel(relation.to.slice(LOCATOR.length + 1))]) }
   })
 
   const nodes: Node[] = world.entities().map((entity): Node => {
     if (entity.type === QUAKE && !entity.stub) { return quakeNode(entity, identity, locatorsOf.get(entity.id) ?? [], marks) }
     const label = entity.type === REGION ? titleCase(entity.key) : entity.type === LOCATOR ? locatorLabel(entity.key) : entity.key
+    const place = entity.type === REGION ? centroid(placesIn.get(entity.id) ?? []) : undefined
     return {
       id: entity.id, kind: entity.type, label,
-      attrs: defined({ health: 'ok', quakes: related.get(entity.id) ?? 0, sources: reportedBy(agenciesOf(entity)) || undefined }),
+      attrs: defined({ health: 'ok', quakes: related.get(entity.id) ?? 0, sources: reportedBy(agenciesOf(entity)) || undefined, lat: place?.lat, lon: place?.lon }),
     }
   })
 

@@ -24,7 +24,7 @@ import { createDefaultEncoding } from '../engine/render/defaultEncoding'
 import InteractionModeManager from '../lib/InteractionModeManager'
 import FocusManager from '../lib/FocusManager'
 import { parseBenchParams } from '../bench/fixtures'
-import { declaresGeo, geoPinning } from './geoPins'
+import { GLOBE_RADIUS, declaresGeo, geoPinning } from './geoPins'
 import { startBenchmark } from '../bench/BenchmarkRunner'
 import { Inspector, Presence, SceneCounts, Viewer, ViewerActions } from './Viewer'
 
@@ -214,6 +214,8 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     const meaning = new Semantics(context)
     encoding = scene.setEncoding(context?.encoding, meaning)
     geo.setEnabled(declaresGeo(context))
+    if (declaresGeo(context)) { scene.frameSphere(GLOBE_RADIUS) }
+    meaning.initiallyHidden.forEach((kind) => filter.setHidden(kind, true))
     semantics.set(meaning)
     meaningVersion++
     log.setErrorTest((activity) => meaning.outcomeOf(activity) === 'error')

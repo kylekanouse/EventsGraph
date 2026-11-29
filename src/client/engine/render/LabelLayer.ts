@@ -8,8 +8,15 @@ const LABEL_COLOR: string = 'lavender',
       LABEL_HEIGHT: number = 3,
       LABEL_GAP: number = 2,
       REFRESH_MS: number = 250,
+      // Labels keep their size up to this distance, then grow with it in steps, so they stay readable from afar.
+      READABLE_DISTANCE: number = 150,
+      SIZE_STEPS: number[] = [1, 1.5, 2, 3, 4],
       STATE_ACTIVE: number = stateCode('active'),
       STATE_HIDDEN: number = stateCode('hidden')
+
+// The smallest step that keeps a label at least as large on screen as it is at READABLE_DISTANCE.
+export const labelScale = (distance: number): number =>
+  SIZE_STEPS.find((step) => distance <= READABLE_DISTANCE * step) ?? SIZE_STEPS[SIZE_STEPS.length - 1]
 
 /**
  * LabelLayer
@@ -114,8 +121,10 @@ export default class LabelLayer {
     this._assigned.forEach((slot: Slot, i: number): void => {
       const sprite = this._sprite(i),
             text = store.nodeAt(slot)?.label || '',
-            lift = store.nodeSize[slot] * (store.nodeState[slot] === STATE_ACTIVE ? 1.3 : 1) + LABEL_GAP + LABEL_HEIGHT / 2
+            height = LABEL_HEIGHT * labelScale(Math.hypot(positions[slot * 3] - this._camera.x, positions[slot * 3 + 1] - this._camera.y, positions[slot * 3 + 2] - this._camera.z)),
+            lift = store.nodeSize[slot] * (store.nodeState[slot] === STATE_ACTIVE ? 1.3 : 1) + LABEL_GAP + height / 2
       if (sprite.text !== text) { sprite.text = text }
+      if (sprite.textHeight !== height) { sprite.textHeight = height }
       sprite.position.set(positions[slot * 3], positions[slot * 3 + 1] + lift, positions[slot * 3 + 2])
       sprite.visible = true
     })

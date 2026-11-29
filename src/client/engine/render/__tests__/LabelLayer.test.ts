@@ -13,7 +13,7 @@ vi.mock('three-spritetext', async () => {
   return { default: FakeSpriteText }
 })
 
-import LabelLayer from '../LabelLayer'
+import LabelLayer, { labelScale } from '../LabelLayer'
 import SceneStore from '../../scene/SceneStore'
 import { createDefaultEncoding } from '../defaultEncoding'
 
@@ -70,5 +70,11 @@ describe('LabelLayer', () => {
     const layer = new LabelLayer(4)
     layer.sync(store, positions, undefined, new Vector3(0, 0, 0), 0)
     expect(shown(layer)).toEqual(['N19', 'N15', 'N0', 'N1'])
+  })
+})
+
+describe('labelScale', () => {
+  it('keeps labels their size nearby and grows them in steps with distance, up to a limit', () => {
+    expect([0, 150, 200, 300, 445, 600, 5000].map(labelScale)).toEqual([1, 1, 1.5, 2, 3, 4, 4])
   })
 })

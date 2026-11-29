@@ -35,6 +35,8 @@ export const NodeRuleSchema = z.object({
   size: NumberChannel.optional(),
   color: ColorChannel.optional(),
   charge: NumberChannel.optional(),
+  // Label priority: the most emphasised nodes keep their labels when the budget runs out.
+  emphasis: NumberChannel.optional(),
   icon: LocalUrl.optional(),
 }).strict()
 

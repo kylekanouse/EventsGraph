@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { resolveIdentity } from '../identity'
+import { centroid } from '../projection'
 import { fromEmsc, fromUsgs, locatorKey, locatorLabel, translateFeatures } from '../records'
 import { EMSC_VANUATU, USGS_VANUATU, emscSimeulue, emscVanuatu, usgsSimeulue, usgsVanuatu } from './fixtures'
 
@@ -58,5 +59,18 @@ describe('which reports are the same earthquake', () => {
     const identity = resolveIdentity([usgsVanuatu], [emscVanuatu], new Map([['us6000ue7w', { emscSourceId: null }]]))
     expect(identity.groups).toEqual([])
     expect(identity.matches.size).toBe(0)
+  })
+})
+
+describe('placing and naming', () => {
+
+  it('places a region at the mean direction of its quakes, across the antimeridian', () => {
+    expect(centroid([{ lat: 10, lon: 179 }, { lat: 10, lon: -179 }])).toEqual({ lat: 10.0015, lon: 180 })
+    expect(centroid([])).toBeUndefined()
+  })
+
+  it('names EMSC\'s own solutions as such', () => {
+    expect(locatorLabel(locatorKey('emsc', 'EMSC'))).toBe('EMSC (own solution)')
+    expect(locatorLabel(locatorKey('emsc', 'BMKG'))).toBe('BMKG')
   })
 })

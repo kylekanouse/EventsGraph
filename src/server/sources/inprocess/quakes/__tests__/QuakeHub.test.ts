@@ -81,6 +81,8 @@ describe('QuakeHub', () => {
     // USGS says "us" and EMSC says "NEIC": one centre, one link.
     expect(links.has('Quake:usgs:us6000ue7w→Agency:NEIC')).toBe(true)
     expect(nodes.get('Agency:NEIC')?.label).toBe('USGS NEIC')
+    // A region sits where its quakes are.
+    expect(nodes.get('Region:VANUATU REGION')?.attrs).toMatchObject({ lat: -13.8795, lon: 169.4471 })
     expect(nodes.get('Feed:usgs')?.attrs).toMatchObject({ status: 'live', health: 'ok', connected: true, records: 2 })
 
     // Only quakes from magnitude 4.5 are sent to EventID.

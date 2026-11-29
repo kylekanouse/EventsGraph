@@ -1,5 +1,5 @@
 /// <reference path='../types/index.d.ts' />
-import { Scene, Camera, Group, Vector3 } from 'three'
+import { Scene, Camera, Group, PerspectiveCamera, Vector3 } from 'three'
 import { EncodingProfile, Message } from '../../contract'
 import Node from './Node'
 import ThreeMeshUI from 'three-mesh-ui'
@@ -15,7 +15,7 @@ import CommandNext from './commands/CommandNext'
 import CommandPrev from './commands/CommandPrev'
 import KeysController from './KeysController'
 import Entity from './Entity'
-import { rigPositionFacing } from './math'
+import { fitDistance, rigPositionFacing } from './math'
 import Stats from 'stats.js'
 import { Id, NodeState, SceneEncoding, SceneRenderer } from '../engine/scene/SceneRenderer'
 import Semantics from '../viewmodel/Semantics'
@@ -447,6 +447,21 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
           .easing(TWEEN.Easing.Quadratic.Out)
           .start()
 
+    return this
+  }
+
+  /**
+   * frameSphere
+   *
+   * @description Moves the camera, keeping the way it faces, until a sphere of `radius` at the origin fills the
+   *              view: the home pose of a globe.
+   */
+
+  frameSphere(radius: number): EventsGraph {
+    const rig = this.cameraGroup.position
+    const camera = this.camera.getWorldPosition(new Vector3()), forward = this.camera.getWorldDirection(new Vector3())
+    const distance = fitDistance(radius, (this.camera as PerspectiveCamera).fov ?? 80)
+    rig.copy(rigPositionFacing(rig, camera, forward, new Vector3(), distance))
     return this
   }
 

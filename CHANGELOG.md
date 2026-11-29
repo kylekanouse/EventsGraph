@@ -20,6 +20,10 @@ conventions.
 - **Operator controls.** In-process contexts can declare controls over their shared state, run only by the operator
   through `/api/operator/controls` with `EVENTSGRAPH_OPERATOR_TOKEN`, one at a time, each attempt audited. The quakes
   oracle's *Disconnect* and *Reconnect* are controls, no longer viewer actions.
+- **Readable earthquake world.** A geographic context opens with the whole globe in view. Regions sit at the centroid
+  of their quakes; locating centres and agency feeds start hidden, so no spokes; EMSC's own locations are labelled
+  "EMSC (own solution)". Encoding profiles take an `emphasis` channel for label priority, and quakes are labelled by
+  magnitude; node kinds can be declared `hidden` to start hidden. Labels grow with distance from the camera. The red ground plane is gone.
 - **Per-viewer subscriber.** Adapters' `open` and `run` receive the viewer (`{ session, feed }`) they serve.
 - **Geographic pinning.** A context that declares `lat` and `lon` node fields has its nodes pinned on a globe, with
   `depthKm` below the surface; the scene port gains `pinAt`.

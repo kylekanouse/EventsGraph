@@ -40,6 +40,12 @@ describe('createProfileEncoding', () => {
 
   const encoding = createProfileEncoding(profile)
 
+  it('maps label emphasis like any number channel', () => {
+    const encoding = createProfileEncoding({ nodes: [{ match: { kind: 'quake' }, emphasis: { from: 'attrs.magnitude', domain: [3, 7], range: [0, 4] } }] })
+    expect(encoding.node({ id: 'q', kind: 'quake', attrs: { magnitude: 6 } } as never).emphasis).toBe(3)
+    expect(encoding.node({ id: 'r', kind: 'region' } as never).emphasis).toBeUndefined()
+  })
+
   it('applies matching rules in order, later ones overriding earlier ones', () => {
     const ok = encoding.node({ id: 'a', kind: 'service', attrs: { status: 'ok', weight: 5 } })
     expect(hex(ok.color)).toBe('3fb950')

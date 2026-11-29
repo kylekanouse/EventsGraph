@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { normalize, rigPositionFacing } from '../math'
+import { fitDistance, normalize, rigPositionFacing } from '../math'
 import { addNewLinesToWords } from '../text'
 
 describe('addNewLinesToWords', () => {
@@ -57,5 +57,12 @@ describe('rigPositionFacing', () => {
     const moved = rigPositionFacing(rig, camera, forward, point, 50)
     const cameraAfter = { x: moved.x + camera.x - rig.x, y: moved.y + camera.y - rig.y, z: moved.z + camera.z - rig.z }
     expect(cameraAfter).toEqual({ x: 150, y: 200, z: -50 })
+  })
+})
+
+describe('fitDistance', () => {
+  it('puts a sphere\'s edge on the edge of the view, with a margin', () => {
+    expect(fitDistance(100, 60, 1)).toBeCloseTo(200)
+    expect(fitDistance(100, 60)).toBeCloseTo(220)
   })
 })

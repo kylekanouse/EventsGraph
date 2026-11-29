@@ -53,6 +53,7 @@ const RETIRED: Array<{ name: string, pattern: RegExp, reason: string, allowedIn?
   { name: 'VRPanel', pattern: /VRPanel/, reason: 'the headset panel is lib/headset/DetailsPanel' },
   { name: 'NodeUrl', pattern: /NodeUrl/, reason: 'links out are navigate actions' },
   { name: 'VRControlsUI', pattern: /VRControlsUI|activateControls/, reason: 'previous and next live in the panels' },
+  { name: 'MAIN_PLANE_COLOR', pattern: /MAIN_PLANE_COLOR/, reason: 'the red ground plane is removed; foundations draw reference geometry' },
   { name: 'ContractAdapter', pattern: /ContractAdapter|FromContract\b/, reason: 'the scene\'s types are the contract\'s' },
 ]
 

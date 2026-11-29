@@ -211,7 +211,7 @@ type FieldDescriptor = {
 }
 
 type Health = 'ok' | 'warning' | 'critical' | 'unknown' | 'inactive'
-type NodeKind = { kind: string, label?: string, plural?: string, icon?: string }        // icon: a path on Events Graph
+type NodeKind = { kind: string, label?: string, plural?: string, icon?: string, hidden?: boolean }   // icon: a path on Events Graph
 type LinkKind = { kind: string, label?: string, inverseLabel?: string }                // "calls" / "called by"
 type ActivityKind = { kind: string, label?: string, outcome?: 'ok' | 'warning' | 'error' }
 ```
@@ -227,7 +227,8 @@ and the encoding profile, and says so.
 - **Health.** At most one field per list has role `health`. A node's health is the value's entry in `health`, the
   value itself if it is already on the scale, or `unknown` if it is missing or unmapped. With no health field the
   viewer claims no health at all. The same function (`healthOf` in `semantics.ts`) runs on the server and the viewer.
-- **Kinds** give labels, plurals, relation phrases in both directions, and an activity kind's default outcome.
+- **Kinds** give labels, plurals, relation phrases in both directions, and an activity kind's default outcome. A
+  node kind marked `hidden` starts hidden, with links to its nodes; the viewer can show it from the legend.
 - **Rules.** A field key appears at most once per list, and a kind at most once per kind list.
 
 **Actions** (`src/contract/actions.ts`) say what a viewer can do with an entity beyond looking at it.
@@ -516,14 +517,16 @@ overrides an earlier one for each channel it sets, and channels no rule sets kee
 
 ```ts
 type EncodingProfile = {
-  nodes?:      Array<{ match?, size?, color?, charge?, icon? }>
+  nodes?:      Array<{ match?, size?, color?, charge?, emphasis?, icon? }>
   links?:      Array<{ match?, color?, distance?, width? }>
   activities?: Array<{ match?, particle?: { color?, width?, speed? }, pulse?: { color?, scale?, decayMs? }, sound?: { url, volume? } }>
 }
 ```
 
 - **`match`**: every key must equal the entity's value. Keys are fields (`kind`, `group`, …) or `attrs.<key>`.
-- **Number channels** (`size`, `charge`, `distance`, `speed`, `volume`) take a number, or a mapping
+- **`emphasis`** is label priority: when there are more nodes than labels, the most emphasised keep theirs. Unhealthy
+  nodes get at least 1 (warning) or 2 (critical).
+- **Number channels** (`size`, `charge`, `emphasis`, `distance`, `speed`, `volume`) take a number, or a mapping
   `{ from, scale?: 'linear' | 'sqrt' | 'log', domain?: [min, max], range: [from, to] }`. `from` names a field such as
   `val`, `magnitude` or `attrs.weight`; values outside the domain clamp to the ends of the range; the domain defaults
   to `[0, 1]`.

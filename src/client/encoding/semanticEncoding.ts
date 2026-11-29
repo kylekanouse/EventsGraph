@@ -27,7 +27,7 @@ export const semanticEncoding = (base: SceneEncoding, semantics: Semantics): Sce
     return {
       ...out,
       ...(look.color && look.ring ? { outline: { color: hex(look.color), style: look.ring } } : {}),
-      ...(health === 'critical' || health === 'warning' ? { emphasis: EMPHASIS[health] } : {}),
+      ...(health === 'critical' || health === 'warning' ? { emphasis: Math.max(out.emphasis ?? 0, EMPHASIS[health]) } : {}),
       ...(health === 'inactive' ? { color: out.color.map((c) => c * INACTIVE_DIM) as Rgb } : {}),
     }
   },

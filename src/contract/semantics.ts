@@ -24,7 +24,8 @@ export const FieldDescriptorSchema = z.object({
 // A field is named by its key alone, or described.
 export const FieldRefSchema = z.union([Key, FieldDescriptorSchema])
 
-export const NodeKindSchema = z.object({ kind: Key, label: Label.optional(), plural: Label.optional(), icon: LocalUrlSchema.optional() }).strict()
+// `hidden` kinds start hidden; the viewer can show them.
+export const NodeKindSchema = z.object({ kind: Key, label: Label.optional(), plural: Label.optional(), icon: LocalUrlSchema.optional(), hidden: z.boolean().optional() }).strict()
 
 // `label` reads from the source ("calls"), `inverseLabel` from the target ("called by").
 export const LinkKindSchema = z.object({ kind: Key, label: Label.optional(), inverseLabel: Label.optional() }).strict()

@@ -82,6 +82,8 @@ export const createProfileEncoding = (profile: EncodingProfile, fallback: SceneE
       if (color) { out.color = color }
       const charge = numberOf(rule.charge, node)
       if (charge !== undefined) { out.charge = charge }
+      const emphasis = numberOf(rule.emphasis, node)
+      if (emphasis !== undefined) { out.emphasis = emphasis }
       if (rule.icon) { out.icon = rule.icon }
     })
     return out
