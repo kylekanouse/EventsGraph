@@ -8,7 +8,7 @@ type Xyz = [number, number, number]
 
 const DEFAULT_COLOR: string = '#6e7681'
 
-const rgb = (hex: string | undefined): Rgb => {
+export const rgb = (hex: string | undefined): Rgb => {
   const n = parseInt((hex ?? DEFAULT_COLOR).replace('#', ''), 16)
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
 }

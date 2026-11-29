@@ -1,18 +1,18 @@
 import React from 'react'
 import { Box, Checkbox, Typography } from '@mui/material'
 import { LegendSection } from '../../viewmodel/legend'
-import ViewFilter from '../../viewmodel/ViewFilter'
+import Layers, { LayersState } from '../../viewmodel/Layers'
 import { SectionTitle, SwatchDot } from './parts'
 
 /**
  * Legend
  *
- * @description What each colour, size and particle means, read back from the encoding. Kind rows double as the
- *              kind filter.
+ * @description What each colour, size and particle means, read back from the encoding. Kind rows show and hide
+ *              their kind's layer.
  */
 
-// Memoised: the legend changes with the scene and the filter, not with every event-log update around it.
-const Legend = React.memo(({ sections, filter, hidden }: { sections: LegendSection[], filter: ViewFilter, hidden: ReadonlySet<string> }) => (
+// Memoised: the legend changes with the scene and the layers, not with every event-log update around it.
+const Legend = React.memo(({ sections, layers }: { sections: LegendSection[], layers: Layers, state: LayersState }) => (
   <Box className="eg-legend">
     {sections.map((section) => (
       <Box key={section.title}>
@@ -22,8 +22,8 @@ const Legend = React.memo(({ sections, filter, hidden }: { sections: LegendSecti
             {row.kind !== undefined && (
               <Checkbox
                 size="small"
-                checked={!hidden.has(row.kind)}
-                onChange={(e) => filter.setHidden(row.kind as string, !e.target.checked)}
+                checked={!layers.isKindHidden(row.kind)}
+                onChange={(e) => layers.setKindHidden(row.kind, !e.target.checked)}
                 inputProps={{ 'aria-label': `Show ${row.label}` }}
                 sx={{ p: 0.25 }}
               />

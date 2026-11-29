@@ -7,6 +7,7 @@ import { Viewer } from '../../app/Viewer'
 import { useStore } from '../hooks/useStore'
 import { FeedStatusState } from '../../viewmodel/FeedStatus'
 import FindBox from './FindBox'
+import OperatorMenu from './OperatorMenu'
 import { HEALTH_LOOK } from '../../viewmodel/Semantics'
 import { SwatchDot } from './parts'
 
@@ -28,13 +29,14 @@ const Sep = () => <Box component="span" sx={{ color: 'divider', mx: 0.5 }}>|</Bo
  * StatusBar
  *
  * @description What is loaded and whether it is healthy, in one line: feed state, source and context, counts, event
- *              rate, warnings, Find, room and agent control.
+ *              rate, warnings, isolation and layer changes, the operator's controls, Find, room and agent control.
  */
 
 const StatusBar = ({ viewer, onShowErrors }: { viewer: Viewer, onShowErrors?: () => void }) => {
 
   const status = useStore(viewer.status.store)
   const filter = useStore(viewer.filter.store)
+  const layers = useStore(viewer.layers.store)
   useStore(viewer.semantics)
   const health = status.phase === 'idle' ? {} : viewer.inspector.overview().health
   const log = useStore(viewer.log.store)
@@ -90,10 +92,14 @@ const StatusBar = ({ viewer, onShowErrors }: { viewer: Viewer, onShowErrors?: ()
       {filter.isolate && (
         <Chip size="small" color="primary" label={`Isolated: ${viewer.inspector.title(filter.isolate)}`} onDelete={() => viewer.filter.isolate(undefined)} sx={{ height: 22 }} />
       )}
-      {filter.hiddenKinds.size > 0 && (
-        <Chip size="small" variant="outlined" label={`${filter.hiddenKinds.size} kind${filter.hiddenKinds.size === 1 ? '' : 's'} hidden`} onDelete={() => viewer.filter.showOnly(null, [])} sx={{ height: 22 }} />
+      {layers.state.solo !== undefined && (
+        <Chip size="small" color="primary" label={`Solo: ${layers.specs.find((spec) => spec.id === layers.state.solo)?.label ?? layers.state.solo}`} onDelete={() => viewer.layers.solo(undefined)} sx={{ height: 22 }} />
+      )}
+      {viewer.layers.changed() > (layers.state.solo !== undefined ? 1 : 0) && (
+        <Chip size="small" variant="outlined" label={`Layers changed: ${viewer.layers.changed()}`} onDelete={() => viewer.layers.reset()} sx={{ height: 22 }} />
       )}
       <Box sx={{ flex: 1 }} />
+      <OperatorMenu operator={viewer.operator} />
       <FindBox viewer={viewer} />
       {presence.room && (
         <Tooltip title={`Room ${presence.room}: ${plural(presence.people, 'person', 'people')}`}>

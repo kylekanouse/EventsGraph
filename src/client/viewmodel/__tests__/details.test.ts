@@ -80,7 +80,7 @@ describe('EntityDetails', () => {
   })
 
   it('orders previous and next over visible nodes by title', () => {
-    expect(nodeOrder(inputs(), (kind) => kind !== 'service')).toEqual([{ node: 'db' }, { node: 'gateway' }, { node: 'loose' }])
+    expect(nodeOrder(inputs(), (node) => node.kind !== 'service')).toEqual([{ node: 'db' }, { node: 'gateway' }, { node: 'loose' }])
   })
 })
 
@@ -103,20 +103,23 @@ describe('legend', () => {
     expect(section('Link colour')).toEqual([['reads', '#6e7681', undefined]])
     expect(section('Activity')).toEqual([['request', '#58a6ff', 'moves along a link'], ['error', '#f85149', 'pulses on a node']])
   })
+
+  it('names mapped values the view labels, and leaves the rest as property and value', () => {
+    const sections = legendFromEncoding(profile, nodes, () => undefined, undefined, false, { status: { ok: 'Healthy' } })
+    expect(sections.find((s) => s.title === 'Node colour')?.rows.map((r) => r.label).slice(2, 4)).toEqual(['Healthy', 'status: degraded'])
+  })
 })
 
 describe('ViewFilter', () => {
 
-  it('hides kinds, dims all but an isolated node and its neighbours, and marks the selection active', () => {
+  it('dims all but an isolated node and its neighbours, marks the selection active, and lets hidden win', () => {
     const filter = new ViewFilter()
     const reader = fakeReader()
-    filter.setHidden('database', true)
     filter.isolate({ node: 'svc-7' })
-    expect(Object.fromEntries(filter.states(reader, { node: 'svc-7' }))).toEqual({
+    expect(Object.fromEntries(filter.states(reader, { node: 'svc-7' }, (id) => id === 'db'))).toEqual({
       gateway: 'default', db: 'hidden', 'svc-7': 'active', 'svc-8': 'dimmed', loose: 'dimmed',
     })
-    filter.showOnly(['service'], ['gateway', 'database', 'service', ''])
     filter.isolate(undefined)
-    expect(Object.fromEntries(filter.states(reader))).toEqual({ gateway: 'hidden', db: 'hidden', 'svc-7': 'default', 'svc-8': 'default', loose: 'hidden' })
+    expect(Object.fromEntries(filter.states(reader, undefined, () => false))).toEqual({ gateway: 'default', db: 'default', 'svc-7': 'default', 'svc-8': 'default', loose: 'default' })
   })
 })

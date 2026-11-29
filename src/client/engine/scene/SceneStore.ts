@@ -108,6 +108,8 @@ export default class SceneStore {
 
   linkLive            : Uint8Array
 
+  linkHidden          : Uint8Array
+
   private _encoder    : Encoder
 
   private _nodeIndex  : Map<Id, Slot>                   = new Map()
@@ -146,6 +148,7 @@ export default class SceneStore {
     this.linkTarget   = new Uint32Array(initialCapacity)
     this.linkColor    = new Float32Array(initialCapacity * 3)
     this.linkLive     = new Uint8Array(initialCapacity)
+    this.linkHidden   = new Uint8Array(initialCapacity)
   }
 
   get size(): number { return this._nodeIndex.size }
@@ -186,6 +189,7 @@ export default class SceneStore {
       this.linkTarget = grow(this.linkTarget, this.linkCapacity)
       this.linkColor  = grow(this.linkColor, this.linkCapacity * 3)
       this.linkLive   = grow(this.linkLive, this.linkCapacity)
+      this.linkHidden = grow(this.linkHidden, this.linkCapacity)
       this.linkDistance = grow(this.linkDistance, this.linkCapacity, NaN)
     }
 
@@ -293,6 +297,7 @@ export default class SceneStore {
     this.linkSource[slot] = sourceSlot
     this.linkTarget[slot] = targetSlot
     this.linkLive[slot] = 1
+    this.linkHidden[slot] = 0
     this._encodeLink(record)
 
     this._adjust(sourceSlot, targetSlot, 1)
@@ -490,6 +495,14 @@ export default class SceneStore {
   }
 
   state(slot: Slot): NodeState { return stateFromCode(this.nodeState[slot]) }
+
+  // True when the flag changed.
+  setLinkHidden(key: Id, hidden: boolean): boolean {
+    const slot = this._linkIndex.get(key)
+    if (slot === undefined || !!this.linkHidden[slot] === hidden) { return false }
+    this.linkHidden[slot] = hidden ? 1 : 0
+    return true
+  }
 
   isLive(slot: Slot): boolean { return (this.nodeFlags[slot] & NODE_LIVE) !== 0 }
 }

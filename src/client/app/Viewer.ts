@@ -4,6 +4,9 @@ import EventLog from '../viewmodel/EventLog'
 import FeedStatus from '../viewmodel/FeedStatus'
 import Selection from '../viewmodel/Selection'
 import ViewFilter from '../viewmodel/ViewFilter'
+import Layers, { LayerRow } from '../viewmodel/Layers'
+import OperatorConsole from '../viewmodel/operator'
+import { ViewsState } from '../viewmodel/views'
 import Semantics from '../viewmodel/Semantics'
 import { EntityDetails, HoverSummary, Overview } from '../viewmodel/EntityDetails'
 import { LegendSection } from '../viewmodel/legend'
@@ -26,6 +29,7 @@ export interface Inspector {
   hover(ref: EntityRef): HoverSummary | undefined
   overview(): Overview
   legend(): LegendSection[]
+  layers(): LayerRow[]
   // Previous and next: visible nodes by title.
   step(by: 1 | -1): void
   title(ref: EntityRef): string
@@ -52,12 +56,17 @@ export interface Viewer {
   log: EventLog
   selection: Selection
   filter: ViewFilter
+  layers: Layers
+  views: Store<ViewsState>
+  // Where north points on screen, in degrees clockwise from up, while the view has a north.
+  bearing: Store<number | undefined>
+  operator: OperatorConsole
   semantics: Store<Semantics>
   inspector: Inspector
   actions: ViewerActions
   counts: Store<SceneCounts>
   presence: Store<Presence>
-  // Credit lines of the foundation assets on show.
+  // Every credit owed by what is on show: sources and foundation assets.
   credits: Store<string[]>
   room: RoomClient
   agentAllowed: boolean
@@ -65,6 +74,8 @@ export interface Viewer {
   // Opens a node or link url in a new tab; anything but http(s) is refused.
   navigate(url: string): void
   retry(): void
+  chooseView(id: string): void
+  home(): void
   find(query: string): FindResult[]
   // Frees the pointer for the HUD, or gives it back to the scene.
   useHud(): void

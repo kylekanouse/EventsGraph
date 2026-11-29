@@ -1,0 +1,65 @@
+import React, { useState } from 'react'
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, ListItemText, Menu, MenuItem, TextField, Typography } from '@mui/material'
+import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings'
+import OperatorConsole from '../../viewmodel/operator'
+import { useStore } from '../hooks/useStore'
+
+/**
+ * OperatorMenu
+ *
+ * @description The operator's controls, in the status bar: sign in with the server's operator token, then run a
+ *              control, which changes the world for every viewer. Absent for everyone else.
+ */
+
+const OperatorMenu = ({ operator }: { operator: OperatorConsole }) => {
+
+  const state = useStore(operator.store)
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const [asking, setAsking] = useState(false)
+  const [token, setToken] = useState('')
+
+  if (!state.offered) { return null }
+
+  const signIn = async (): Promise<void> => {
+    if (await operator.signIn(token.trim())) { setAsking(false) }
+    setToken('')
+  }
+
+  return (
+    <>
+      <Button size="small" color={state.signedIn ? 'warning' : 'inherit'} startIcon={<AdminPanelSettingsIcon sx={{ fontSize: 18 }} />} disabled={state.busy}
+        onClick={(event) => state.signedIn ? setAnchor(event.currentTarget) : setAsking(true)} sx={{ textTransform: 'none', py: 0 }}>
+        {state.signedIn ? 'Operator' : 'Operator sign-in'}
+      </Button>
+      <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+        {state.choices.map((choice) => (
+          <MenuItem key={choice.key} disabled={state.busy} onClick={() => { setAnchor(null); void operator.run(choice) }}>
+            <ListItemText primary={choice.label} secondary={choice.description} secondaryTypographyProps={{ sx: { maxWidth: 320, whiteSpace: 'normal' } }} />
+          </MenuItem>
+        ))}
+        {!state.choices.length && <MenuItem disabled>No controls this menu can run</MenuItem>}
+        <Divider />
+        <MenuItem onClick={() => { setAnchor(null); operator.signOut() }}>Sign out</MenuItem>
+      </Menu>
+      {state.note && (
+        <Typography variant="body2" role="status" sx={{ color: state.note.kind === 'error' ? 'error.main' : 'text.secondary', maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis' }} title={state.note.text}>{state.note.text}</Typography>
+      )}
+      <Dialog open={asking} onClose={() => setAsking(false)}>
+        <DialogTitle>Operator sign-in</DialogTitle>
+        <DialogContent>
+          <Box component="form" onSubmit={(event: React.FormEvent) => { event.preventDefault(); void signIn() }}>
+            <TextField autoFocus fullWidth type="password" label="Operator token" value={token} onChange={(event) => setToken(event.target.value)} autoComplete="off" sx={{ mt: 1 }} />
+            <Typography variant="caption" component="p" sx={{ color: 'text.secondary', mt: 1 }}>Kept in this browser tab's session until you sign out or close it.</Typography>
+            {state.note?.kind === 'error' && <Typography variant="body2" sx={{ color: 'error.main', mt: 1 }}>{state.note.text}</Typography>}
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAsking(false)}>Cancel</Button>
+          <Button variant="contained" disabled={!token.trim() || state.busy} onClick={() => void signIn()}>Sign in</Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  )
+}
+
+export default OperatorMenu

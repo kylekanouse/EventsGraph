@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest'
+import { browserMemory } from '../remember'
+
+const fakeStorage = (): Storage => {
+  const items = new Map<string, string>()
+  return { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => { items.set(k, v) } } as unknown as Storage
+}
+
+describe('browserMemory', () => {
+
+  it('remembers the view and layer state per context', () => {
+    const storage = fakeStorage(), memory = browserMemory(() => storage)
+    memory.save('quakes/live', { view: 'globe', layers: { visible: { drops: false }, opacity: { coastlines: 0.5 }, min: { 'kind:Quake': 4 }, solo: 'agencies:emsc' } })
+    expect(memory.load('quakes/live')).toEqual({ view: 'globe', layers: { visible: { drops: false }, opacity: { coastlines: 0.5 }, min: { 'kind:Quake': 4 }, solo: 'agencies:emsc' } })
+    expect(memory.load('other/live')).toEqual({})
+  })
+
+  it('treats unreadable, malformed or blocked storage as nothing remembered', () => {
+    const storage = fakeStorage()
+    storage.setItem('eventsgraph:view:a/b', '{not json')
+    storage.setItem('eventsgraph:view:c/d', JSON.stringify({ view: 3, layers: { visible: { x: 'yes', y: true }, opacity: { z: 'NaN' } } }))
+    const memory = browserMemory(() => storage)
+    expect(memory.load('a/b')).toEqual({})
+    expect(memory.load('c/d')).toEqual({ layers: { visible: { y: true }, opacity: {}, min: {} } })
+    const blocked = browserMemory(() => { throw new Error('SecurityError') })
+    expect(blocked.load('a/b')).toEqual({})
+    expect(() => blocked.save('a/b', {})).not.toThrow()
+  })
+})

@@ -99,6 +99,11 @@ export default class Navigation {
     if (this._inHeadset) { this._parts.setWorld(frame ?? IDENTITY_TRANSFORM) }
   }
 
+  home(): void {
+    if (this._inHeadset) { this._parts.setWorld(this._frame ?? IDENTITY_TRANSFORM); return }
+    this._applyDesktop()
+  }
+
   // Turns the orbit towards a point and brings the camera within `distance` of it. False when not orbiting.
   focus(target: Vector3, distance: number): boolean {
     const orbit = this._orbit, camera = this._lens

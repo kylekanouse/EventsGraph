@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { PANEL_RULES, cameraYawOf, placePanel } from '../placement'
-import { ROWS_PER_PAGE, documentRows, pagesOf, tabsWithContent } from '../paging'
+import { ROWS_PER_PAGE, documentRows, layerRows, pagesOf, tabsWithContent } from '../paging'
+import type { LayerRow } from '../Layers'
 import { EntityDetails } from '../EntityDetails'
 
 const DEG = Math.PI / 180
@@ -76,5 +77,39 @@ describe('pagesOf', () => {
     expect(rows.map((r) => [r.label, r.value])).toEqual([['Uptime, %', '99.5'], ['2 h ago', 'release 42'], ['Runbook', 'opens in the browser']])
     expect(rows[2].action?.url).toBe('https://runbooks.example.com/svc')
     expect(tabsWithContent(pagesOf(details({ fields: [], connections: [], actions: [] }), undefined))).toEqual(['summary', 'activity'])
+  })
+})
+
+describe('layerRows', () => {
+
+  const row = (over: Partial<LayerRow>): LayerRow => ({ id: 'x', label: 'X', band: 'data', depth: 0, visible: true, shown: true, soloable: true, soloed: false, ...over })
+
+  it('offers the other views, home, each layer\'s show or hide, a filter step, solo for sub-layers, and the credits', () => {
+    const rows = layerRows([
+      row({ id: 'kind:Quake', label: 'Earthquakes', count: 5, filter: { property: 'magnitude', label: 'Magnitude at least', domain: [2.5, 8], value: 7.8 } }),
+      row({ id: 'agencies:emsc', label: 'EMSC only', depth: 1, count: 3 }),
+      row({ id: 'coastlines', label: 'Coastlines', band: 'foundation', soloable: false, visible: false }),
+    ], { options: [{ id: 'table', label: 'Map table' }, { id: 'globe', label: 'Globe' }], current: 'table', compass: true }, ['Natural Earth'])
+    expect(rows.map((r) => [r.label, r.value])).toEqual([
+      ['View: Map table', 'switch to Globe'],
+      ['Home', 'back to where the view starts'],
+      ['Earthquakes', 'shown, 5'],
+      ['- Magnitude at least', '7.8, raise'],
+      ['- EMSC only', 'shown, 3'],
+      ['- Solo EMSC only', 'show only these'],
+      ['Foundation: Coastlines', 'hidden'],
+      ['Credit', 'Natural Earth'],
+    ])
+    expect(rows.map((r) => r.command)).toEqual([
+      { kind: 'view', id: 'globe' }, { kind: 'home' }, { kind: 'show', id: 'kind:Quake', visible: false },
+      { kind: 'minimum', id: 'kind:Quake', value: 2.5 }, { kind: 'show', id: 'agencies:emsc', visible: false },
+      { kind: 'solo', id: 'agencies:emsc' }, { kind: 'show', id: 'coastlines', visible: true }, undefined,
+    ])
+  })
+
+  it('offers to end a solo first, and a Layers page alone when nothing is selected', () => {
+    const rows = layerRows([row({ id: 'agencies:emsc', label: 'EMSC only', depth: 1, soloed: true })], { options: [], compass: false }, [])
+    expect(rows[0]).toEqual({ label: 'Solo: EMSC only', value: 'end the solo', command: { kind: 'solo', id: undefined } })
+    expect(tabsWithContent(pagesOf(undefined, undefined, rows))).toEqual(['layers'])
   })
 })

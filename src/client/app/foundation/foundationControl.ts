@@ -1,10 +1,18 @@
-import type { SceneRenderer } from '../../engine/scene/SceneRenderer'
+import type { ReferenceItem, SceneRenderer } from '../../engine/scene/SceneRenderer'
+import type { FoundationLayer } from '../../viewmodel/Layers'
 import { ViewSpec } from '../space/view'
 import { CATALOGUE, creditLine } from './catalogue'
 import { generate } from './generate'
 
+export interface FoundationLook {
+  visible(id: string): boolean
+  // A factor on the opacity the view designed.
+  opacity(id: string): number
+}
+
 export interface FoundationControl {
   setView(view: ViewSpec | undefined): Promise<void>
+  setLook(look: FoundationLook): Promise<void>
 }
 
 export type LoadAsset = (url: string) => Promise<unknown>
@@ -15,16 +23,36 @@ export const fetchAsset: LoadAsset = async (url) => {
   return res.json()
 }
 
+export const foundationLayers = (view: ViewSpec | undefined): FoundationLayer[] => (view?.foundation ?? []).map((spec) => ({
+  id: spec.id,
+  label: spec.label ?? spec.id,
+  ...(spec.visible === false ? { visible: false } : {}),
+  ...(spec.hint ? { hint: spec.hint } : {}),
+  ...(spec.asset && CATALOGUE[spec.asset] ? { credit: creditLine(CATALOGUE[spec.asset]) } : {}),
+}))
+
+const DEFAULT_LOOK = (view: ViewSpec | undefined): FoundationLook => ({
+  visible: (id) => view?.foundation?.find((spec) => spec.id === id)?.visible !== false,
+  opacity: () => 1,
+})
+
+const restyle = (item: ReferenceItem, factor: number): ReferenceItem => item.kind === 'labels' ? item : { ...item, opacity: item.opacity * factor }
+
 /**
  * foundationControl
  *
- * @description Draws the current view's foundation as reference geometry, loading catalogue assets once each, and
- *              reports the credits of the catalogue assets on show. A view changed while assets load wins.
+ * @description Draws the current view's foundation as reference geometry: the entries the viewer shows, at the
+ *              opacity they chose. Catalogue assets load once each, when first shown; geometry is generated once per
+ *              view, so a change of look only restyles it. A view changed while assets load wins. Reports which
+ *              entries it drew, so only their credits are owed.
  */
 
-export const foundationControl = (renderer: Pick<SceneRenderer, 'setReference'>, onCredits: (credits: string[]) => void, load: LoadAsset = fetchAsset): FoundationControl => {
+export const foundationControl = (renderer: Pick<SceneRenderer, 'setReference'>, onDrawn: (ids: string[]) => void, load: LoadAsset = fetchAsset): FoundationControl => {
 
   const cache = new Map<string, Promise<unknown>>()
+  const generated = new Map<string, ReferenceItem[]>()
+  let view: ViewSpec | undefined
+  let look: FoundationLook = DEFAULT_LOOK(undefined)
   let generation = 0
 
   const asset = (id: string): Promise<unknown> => {
@@ -39,21 +67,35 @@ export const foundationControl = (renderer: Pick<SceneRenderer, 'setReference'>,
     return loading
   }
 
-  return {
-    setView: async (view: ViewSpec | undefined): Promise<void> => {
-      const mine = ++generation
-      const specs = (view?.foundation ?? []).filter((spec) => spec.visible !== false)
-      const loaded = await Promise.all(specs.map(async (spec) => {
-        if (!spec.asset) { return { spec, ok: true, data: undefined } }
-        try { return { spec, ok: true, data: await asset(spec.asset) } } catch (err) {
+  const draw = async (): Promise<void> => {
+    const mine = ++generation, current = view
+    const specs = (current?.foundation ?? []).filter((spec) => look.visible(spec.id))
+    await Promise.all(specs.filter((spec) => !generated.has(spec.id)).map(async (spec) => {
+      let data: unknown
+      if (spec.asset) {
+        try { data = await asset(spec.asset) } catch (err) {
           console.warn('EventsGraph | foundation asset not loaded', spec.asset, err)
-          return { spec, ok: false, data: undefined }
+          return
         }
-      }))
-      if (mine !== generation) { return }
-      const shown = loaded.filter((entry) => entry.ok)
-      renderer.setReference(view ? shown.flatMap(({ spec, data }) => generate(spec, view.space, data)) : [])
-      onCredits([...new Set(shown.flatMap(({ spec }) => spec.asset && CATALOGUE[spec.asset] ? [creditLine(CATALOGUE[spec.asset])] : []))])
+      }
+      if (current && view === current) { generated.set(spec.id, generate(spec, current.space, data)) }
+    }))
+    if (mine !== generation) { return }
+    const drawn = specs.filter((spec) => generated.has(spec.id))
+    renderer.setReference(drawn.flatMap((spec) => (generated.get(spec.id) ?? []).map((item) => restyle(item, look.opacity(spec.id)))), 'foundation')
+    onDrawn(drawn.map((spec) => spec.id))
+  }
+
+  return {
+    setView: (next: ViewSpec | undefined): Promise<void> => {
+      if (next !== view) { generated.clear() }
+      view = next
+      look = DEFAULT_LOOK(next)
+      return draw()
+    },
+    setLook: (next: FoundationLook): Promise<void> => {
+      look = next
+      return draw()
     },
   }
 }

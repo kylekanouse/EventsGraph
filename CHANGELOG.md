@@ -30,8 +30,18 @@ conventions.
   a home pose and a headset scale. The quakes context opens on a map table; `?view=globe` shows the globe.
 - **Foundations.** Views draw reference geometry that is not data: surfaces, graticules, depth shells and bands, axes,
   and catalogue lines and labels. The map table and globe show Natural Earth coastlines and PB2002 plate boundaries,
-  with depth bands at 70 and 300 km; on the globe, lines on the far side fade out. Catalogue assets are credited in
-  the Overview while shown. The scene port gains `setReference`; `npm run build:foundation` rebuilds the assets.
+  with depth bands at 70 and 300 km; on the globe, lines on the far side fade out. The scene port gains
+  `setReference`; `npm run build:foundation` rebuilds the assets.
+- **Layers and views.** A Layers tab in the context panel lists the data, derived and foundation layers: one per
+  kind and relation, the viewer's own overlay, and those a view declares. Quakes have sub-layers by agency (both,
+  EMSC only, USGS only), a magnitude minimum and drop lines from the surface to each hypocentre. Layers can be shown,
+  hidden, soloed (alt-click or *Solo*) and faded; the view and layer state are remembered per context. The panel's
+  footer credits every source and asset on show. A view switch and Home sit in the panel and over the scene, with a
+  compass and a depth key; the legend names mapped values (*EMSC only*). In a headset, a controller's menu button
+  opens a Layers page in the tabbed panel. `ViewFilter` keeps only isolation; `Layers` decides what is hidden, and
+  the scene port gains `setLinkHidden` and named reference groups.
+- **Operator menu.** With `?operator`, the status bar offers sign-in with the operator token, kept for the tab's
+  session, and then the operator's controls, such as disconnecting and reconnecting an agency.
 - **Navigation.** Views can orbit (drag), pan (right-drag) and zoom (wheel) on a desktop; contexts without a view fly
   as before. In a headset a view is a tabletop 1.5 m across: the grips move, turn and scale it, and the thumbstick
   teleports.

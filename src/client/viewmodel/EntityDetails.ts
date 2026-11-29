@@ -214,8 +214,8 @@ export const buildOverview = (inputs: DetailsInputs, limit: number = 5): Overvie
 }
 
 // The selection order for previous and next: visible nodes by title.
-export const nodeOrder = (inputs: Pick<DetailsInputs, 'reader' | 'semantics'>, visible: (kind: string | undefined) => boolean): EntityRef[] =>
-  [...inputs.reader.nodes()].filter((node) => visible(node.kind))
+export const nodeOrder = (inputs: Pick<DetailsInputs, 'reader' | 'semantics'>, visible: (node: { id: string, kind?: string }) => boolean): EntityRef[] =>
+  [...inputs.reader.nodes()].filter((node) => visible(node))
     .map((node) => ({ id: node.id, title: node.label || node.id }))
     .sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }))
     .map(({ id }) => ({ node: id }))

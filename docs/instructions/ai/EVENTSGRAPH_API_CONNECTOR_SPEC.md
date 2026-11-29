@@ -93,7 +93,7 @@ Every object is strict: an unknown key makes it invalid. Open-ended data belongs
 | :-- | :-- | :-- |
 | `id` | string, 1–256 characters | Required. Unique within the graph |
 | `label` | string | Shown as the node's text and panel title |
-| `kind` | string | What the node is (`service`, `user`, …). Encoding rules, type navigation and the kind filter key on it |
+| `kind` | string | What the node is (`service`, `user`, …). Encoding rules, type navigation and the viewer's layers key on it |
 | `group` | string or number | Colour group in the default encoding |
 | `val` | finite number | Size in the default encoding |
 | `color` | string (CSS colour) | Overrides the group colour |
@@ -228,7 +228,8 @@ and the encoding profile, and says so.
   value itself if it is already on the scale, or `unknown` if it is missing or unmapped. With no health field the
   viewer claims no health at all. The same function (`healthOf` in `semantics.ts`) runs on the server and the viewer.
 - **Kinds** give labels, plurals, relation phrases in both directions, and an activity kind's default outcome. A
-  node kind marked `hidden` starts hidden, with links to its nodes; the viewer can show it from the legend.
+  node kind marked `hidden` starts as a hidden layer, with links to its nodes; the viewer can show it from the Layers
+  panel or the legend.
 - **Rules.** A field key appears at most once per list, and a kind at most once per kind list.
 
 **Actions** (`src/contract/actions.ts`) say what a viewer can do with an entity beyond looking at it.
@@ -461,6 +462,11 @@ Params are checked against the control's schema (§4.7). One control runs at a t
 attempt writes one audit line (`audit: 'control'`) with the oracle, context, control, parameter keys and outcome.
 Without the token, the routes answer 404 and no control runs.
 
+In the browser, a page opened with `?operator` offers *Operator sign-in* in the status bar. The token is checked
+against `GET /api/operator/controls` and kept in that tab's session storage until sign-out; a token the server refuses
+is forgotten. The *Operator* menu then lists each control, one entry per value of a control whose only parameter is an
+enumeration (*Disconnect an agency: usgs*). Controls with other parameters are left to the HTTP API.
+
 ### 5.4 The feed boundary
 
 Every feed, from every kind of source, goes through the same checks (`src/server/sources/boundary.ts`):
@@ -501,8 +507,25 @@ force, and the other axes stay under the layout; or *spherical*, which pins node
 (depth) on a globe or on a map table. Nodes a space cannot place are left to the layout or drawn to a shell around
 it. A view's foundation draws reference geometry in its space that is not data and is never picked: generated
 surfaces, grids (a graticule on a sphere), depth shells, bands and axes, and coastlines or plate boundaries from a
-catalogue of local assets, each credited in the Overview while it is shown. Views are built into the viewer for now (`src/client/app/views.ts`: the quakes context has *Map table*, the
-default, and *Globe*); `?view=<id>` picks one. Sources and the operator will declare them in a later contract.
+catalogue of local assets. Views are built into the viewer for now (`src/client/app/views.ts`: the quakes context has
+*Map table*, the default, and *Globe*). The viewer switches views in the Layers panel or over the scene; `?view=<id>`
+picks one when the page opens.
+
+**Layers.** What the viewer sees is a set of layers, all viewer state with no effect on the server or other viewers:
+
+- one per node kind and relation kind, a kind declared `hidden` starting hidden;
+- one for the viewer's own overlay (nodes with the `overlay` attr, such as *Quakes nearby* answers);
+- those a view declares: sub-layers that narrow a kind by attribute values (*EMSC only*), a minimum on a numeric
+  attribute (*Magnitude at least*), and derived geometry (drop lines from a surface down to each shown node);
+- one per foundation entry, not clickable.
+
+The viewer shows and hides layers, solos one (only its nodes are drawn), raises a minimum and sets the opacity of
+derived and foundation layers. The view and layer state are remembered per context in browser storage when it is
+available. A view's layer with an automatic layer's id patches it. Every source and asset carries a credit; the
+panel's footer lists the credits of every data layer with something shown and every foundation layer drawn.
+
+On a desktop, keys over the scene show a compass where the space has a north, and a key to the radius axis (depth).
+In a headset, a controller's menu button (B or Y on Meta Touch, menu on others) opens the panel's Layers page.
 
 ### 6.2 Default encoding
 

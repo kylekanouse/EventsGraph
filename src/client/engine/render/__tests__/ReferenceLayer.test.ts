@@ -33,4 +33,18 @@ describe('ReferenceLayer', () => {
     layer.set([])
     expect(layer.group.children).toHaveLength(0)
   })
+
+  it('replaces one group at a time, keeping the buffers of items whose geometry is unchanged', () => {
+    const layer = new ReferenceLayer()
+    const coast = new Float32Array([0, 0, 0, 10, 0, 0])
+    layer.set([{ id: 'coast', kind: 'lines', segments: coast, color: [1, 1, 1], opacity: 0.5 }], 'foundation')
+    layer.set([{ id: 'drops', kind: 'lines', segments: new Float32Array([0, 0, 0, 0, -5, 0]), color: [1, 1, 1], opacity: 0.4 }], 'derived')
+    const drawn = layer.group.children.find((child) => child.type === 'LineSegments') as unknown as { material: { opacity: number } }
+    layer.set([{ id: 'coast', kind: 'lines', segments: coast, color: [1, 1, 1], opacity: 0.2 }], 'foundation')
+    expect(layer.group.children).toHaveLength(2)
+    expect(layer.group.children).toContain(drawn)
+    expect(drawn.material.opacity).toBe(0.2)
+    layer.set([], 'derived')
+    expect(layer.group.children).toEqual([drawn])
+  })
 })

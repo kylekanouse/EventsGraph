@@ -67,7 +67,7 @@ export default class LinkLayer {
     for (let slot = 0; slot < highWater; slot++) {
       const o = slot * 6
       const source = store.linkSource[slot], target = store.linkTarget[slot]
-      if (!store.linkLive[slot] || store.nodeState[source] === STATE_HIDDEN || store.nodeState[target] === STATE_HIDDEN) {
+      if (!store.linkLive[slot] || store.linkHidden[slot] || store.nodeState[source] === STATE_HIDDEN || store.nodeState[target] === STATE_HIDDEN) {
         out.fill(0, o, o + 6)
         continue
       }

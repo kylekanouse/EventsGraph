@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import OperatorConsole, { Answer, ControlListing, OperatorPort, TokenStore, choicesOf } from '../operator'
+
+const LISTING: ControlListing[] = [{
+  oracle: 'quakes', context: 'live', controls: [
+    { id: 'disconnect', label: 'Disconnect an agency', params: { properties: { agency: { type: 'string', enum: ['usgs', 'emsc'] } }, required: ['agency'] } },
+    { id: 'flush', label: 'Flush' },
+    { id: 'tune', label: 'Tune', params: { properties: { rate: { type: 'number' } } } },
+  ],
+}]
+
+const memoryTokens = (initial?: string): TokenStore & { token?: string } => {
+  const store: TokenStore & { token?: string } = { token: initial, load: () => store.token, save: (token) => { store.token = token } }
+  return store
+}
+
+const port = (good: string, calls: string[] = []): OperatorPort => ({
+  list: async (token): Promise<Answer<ControlListing[]>> => token === good ? { ok: true, value: LISTING } : { ok: false, status: 401, reason: 'operator token required' },
+  run: async (token, oracle, context, control, params): Promise<Answer<string>> => {
+    calls.push(`${oracle}/${context}/${control} ${JSON.stringify(params)}`)
+    return token === good ? { ok: true, value: 'Disconnected usgs' } : { ok: false, status: 401, reason: 'operator token required' }
+  },
+})
+
+describe('choicesOf', () => {
+
+  it('makes one choice per value of a lone enumerated parameter, one for no parameters, and none otherwise', () => {
+    expect(choicesOf(LISTING).map((choice) => [choice.label, choice.params])).toEqual([
+      ['Disconnect an agency: usgs', { agency: 'usgs' }],
+      ['Disconnect an agency: emsc', { agency: 'emsc' }],
+      ['Flush', {}],
+    ])
+  })
+})
+
+describe('OperatorConsole', () => {
+
+  it('is not offered to a viewer unless the page asks for it or a session token is kept', () => {
+    expect(new OperatorConsole(port('t'), memoryTokens(), false).state.offered).toBe(false)
+    expect(new OperatorConsole(port('t'), memoryTokens(), true).state.offered).toBe(true)
+    expect(new OperatorConsole(port('t'), memoryTokens('t'), false).state.offered).toBe(true)
+  })
+
+  it('keeps a token the server accepts, runs a control with it, and reports what it did', async () => {
+    const calls: string[] = [], tokens = memoryTokens()
+    const operator = new OperatorConsole(port('secret', calls), tokens, true)
+    expect(await operator.signIn('secret')).toBe(true)
+    expect([operator.state.signedIn, tokens.token, operator.state.choices.length]).toEqual([true, 'secret', 3])
+    await operator.run(operator.state.choices[0])
+    expect(calls).toEqual(['quakes/live/disconnect {"agency":"usgs"}'])
+    expect(operator.state.note).toEqual({ kind: 'info', text: 'Disconnected usgs' })
+  })
+
+  it('forgets a token the server refuses, at sign-in or later', async () => {
+    const tokens = memoryTokens()
+    const operator = new OperatorConsole(port('secret'), tokens, true)
+    expect(await operator.signIn('guess')).toBe(false)
+    expect([operator.state.signedIn, tokens.token, operator.state.note?.kind]).toEqual([false, undefined, 'error'])
+    await operator.signIn('secret')
+    tokens.token = 'rotated'
+    await operator.run(operator.state.choices[0])
+    expect([operator.state.signedIn, tokens.token]).toEqual([false, undefined])
+  })
+
+  it('signs in again from a token kept earlier in the session', async () => {
+    const operator = new OperatorConsole(port('secret'), memoryTokens('secret'), false)
+    await operator.resume()
+    expect(operator.state.signedIn).toBe(true)
+  })
+})

@@ -95,14 +95,18 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - No rendering limits (node counts, activity rates) have been measured; the benchmark is the place to record them.
 - The viewer protocol limits actions per connection, but not how often a connection opens and closes feeds (spec, §7).
 - Write actions are declared in the contract but never run.
-- Operator controls have an HTTP API only; the status bar does not offer them yet.
+- The operator's status-bar menu runs controls with no parameters or one enumerated parameter; others need the HTTP
+  API.
 - A viewer's *Quakes nearby* answers last until their feed closes; nothing clears them sooner.
-- Views are built into the viewer and switched with `?view=`; there is no view switch in the HUD yet.
+- Views and their layers are built into the viewer; sources and the operator cannot declare them yet.
+- The headset Layers page and its menu-button binding have not been tried on a headset.
+- The agencies' terms in the credits (USGS public domain, EMSC CC BY 4.0) have not been checked against the
+  agencies' own published terms.
 - Grabbing, turning, scaling and teleporting in a headset have not been tried on a headset, nor has how large nodes
   and labels read at tabletop scale.
 
 ## Licence
 
-MIT. Foundation assets in `public/assets/foundation/` keep their own terms and are credited in the Overview while
-shown: coastlines from Natural Earth (public domain), and plate boundaries from Peter Bird (2003), PB2002, converted by
+MIT. Foundation assets in `public/assets/foundation/` keep their own terms and are credited in the context panel's
+footer while shown: coastlines from Natural Earth (public domain), and plate boundaries from Peter Bird (2003), PB2002, converted by
 Hugo Ahlenius, Nordpil (ODC-By 1.0). `npm run build:foundation` rebuilds them from their sources.

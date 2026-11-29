@@ -35,6 +35,14 @@
   pointer-events: none;
 }
 
+.hud-keys {
+  position: fixed;
+  z-index: 1;
+  left: 16px;
+  bottom: 52px;
+  pointer-events: none;
+}
+
 .hud-bottom {
   position: fixed;
   z-index: 2;
@@ -109,6 +117,7 @@
 .events-graph-app[data-mode="hud"] #hud .hud-status,
 .events-graph-app[data-mode="hud"] #hud .hud-bottom,
 .events-graph-app[data-mode="hud"] #hud .eg-left-rail > *,
+.events-graph-app[data-mode="hud"] #hud .eg-scene-keys button,
 .events-graph-app[data-mode="hud"] #hud .eg-context-panel {
   pointer-events: auto;
 }

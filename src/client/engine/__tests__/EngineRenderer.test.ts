@@ -96,6 +96,23 @@ describe('EngineRenderer', () => {
     expect(segment().some((v) => v !== 0)).toBe(true)
   })
 
+  it('hides one link on its own, and keeps it hidden while the link is updated', async () => {
+    load()
+    await settle(renderer)
+
+    const lines = scene.getObjectByName('eg-link-layer') as any,
+          slot = renderer.store.link(linkKey('a', 'b'))!.slot,
+          segment = (): number[] => Array.from((lines.geometry.getAttribute('position').array as Float32Array).slice(slot * 6, slot * 6 + 6))
+
+    renderer.setLinkHidden('a', 'b', true)
+    expect(renderer.applyDelta({ seq: 2, upsertLinks: [{ source: 'a', target: 'b', label: 'renamed' }] } as never).ok).toBe(true)
+    renderer.tick(0, 16)
+    expect(segment()).toEqual([0, 0, 0, 0, 0, 0])
+    renderer.setLinkHidden('a', 'b', false)
+    renderer.tick(0, 16)
+    expect(segment().some((v) => v !== 0)).toBe(true)
+  })
+
   it('draws every node and link in a fixed number of draws', async () => {
     load()
     await settle(renderer)

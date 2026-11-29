@@ -1,5 +1,5 @@
 /// <reference path='../types/index.d.ts' />
-import { Scene, Camera, Group, Vector3 } from 'three'
+import { Scene, Camera, Group, Quaternion, Vector3 } from 'three'
 import { EncodingProfile, Message } from '../../contract'
 import Node from './Node'
 import ThreeMeshUI from 'three-mesh-ui'
@@ -38,6 +38,7 @@ import NodeFocusedObserved from './observers/NodeFocusedObserved'
 import { NodeFocusedMessage } from '../types/NodeFocusedMessage'
 import SelectionBridge, { LegacyFocus } from './SelectionBridge'
 import ViewFilter from '../viewmodel/ViewFilter'
+import Layers from '../viewmodel/Layers'
 import { EntityRef } from '../viewmodel/refs'
 
 /**
@@ -79,6 +80,10 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   private _feed                       : SceneFeed
 
   private _filter                     : ViewFilter                    = new ViewFilter()
+
+  private _layers                     : Layers                        = new Layers()
+
+  private _linksHidden                : boolean                       = false
 
   private _selected                   : () => EntityRef | undefined   = () => undefined
 
@@ -235,9 +240,10 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     // Defer until the scene canvas exists to avoid "cannot read 'canvas'" errors.
     camera.setAttribute('look-controls', 'pointerLockEnabled', 'true')
     const scene = document.querySelector('a-scene') as any
+    // An uninitialised component's handlers are not bound yet, and its own init registers them anyway.
     const forceReRegister = (): void => {
       const lc = camera.components?.['look-controls']
-      if (lc) {
+      if (lc?.initialized) {
         lc.removeEventListeners()
         lc.addEventListeners()
       }
@@ -283,11 +289,24 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
   // Re-applied after every change, so nodes that arrive later follow the filter too. Only changed states are sent.
   private _applyFilter(): void {
-    const states = this._filter.states(this._renderer, this._selected())
+    const states = this._filter.states(this._renderer, this._selected(), (id) => !this._layers.visibleNode(this._renderer.record(id) ?? {}))
     states.forEach((state, id) => {
       if ((this._drawn.get(id) ?? 'default') !== state) { this._renderer.setNodeState(id, state) }
     })
     this._drawn = states
+    this._applyLinks()
+  }
+
+  // Walks every link only while some relation is hidden, or once more to show them all again.
+  private _applyLinks(): void {
+    const any = this._layers.state.specs.some((spec) => spec.of === 'links' && !this._layers.isVisible(spec.id)) || Object.keys(this._layers.state.state.visible).some((id) => id.startsWith('relation:') && !this._layers.isVisible(id))
+    if (!any && !this._linksHidden) { return }
+    this._linksHidden = any
+    for (const node of this._renderer.nodes()) {
+      for (const { link, direction } of this._renderer.links(node.id)) {
+        if (direction === 'out') { this._renderer.setLinkHidden(link.source, link.target, !this._layers.visibleLink(link)) }
+      }
+    }
   }
 
   /**
@@ -367,6 +386,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     this._renderer.clear()
     this._filter.reset()
     this._drawn.clear()
+    this._linksHidden = false
 
     return this
   }
@@ -448,6 +468,24 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     return this
   }
 
+  home(): EventsGraph {
+    this._navigation().home()
+    return this
+  }
+
+  onMenuButton(cb: () => void): () => void { return this._host.onMenuButton(cb) }
+
+  // Where the camera is and looks, in the scene's own coordinates.
+  cameraPose(): { position: [number, number, number], forward: [number, number, number], up: [number, number, number] } | undefined {
+    const camera = this.camera
+    if (!camera) { return undefined }
+    const world = this._renderer.worldTransform, unturn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -world.yaw)
+    const position = camera.getWorldPosition(new Vector3()).sub(new Vector3(...world.position)).applyQuaternion(unturn).divideScalar(world.scale)
+    const forward = camera.getWorldDirection(new Vector3()).applyQuaternion(unturn)
+    const up = new Vector3(0, 1, 0).applyQuaternion(camera.getWorldQuaternion(new Quaternion())).applyQuaternion(unturn)
+    return { position: position.toArray() as [number, number, number], forward: forward.toArray() as [number, number, number], up: up.toArray() as [number, number, number] }
+  }
+
   private _navigation(): Navigation {
     return this._host.navigation({ set: (t: WorldTransform) => this._renderer.setWorldTransform(t), get: () => this._renderer.worldTransform })
   }
@@ -510,7 +548,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     if (!node) { return { ok: false, reason: `no node ${ref} in the scene` } }
 
     const handle = this._renderer.node(String(node.id))
-    if (this._filter.isHidden(handle?.kind)) { return { ok: false, reason: `node ${ref} is hidden by the kind filter` } }
+    if (!this._layers.visibleNode(this._renderer.record(String(node.id)) ?? {})) { return { ok: false, reason: `node ${ref} is hidden by the layers` } }
 
     this.focusEntity(node)
     return { ok: true, node: { id: String(node.id), label: handle?.label, kind: handle?.kind } }
@@ -542,11 +580,12 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   attachHeadset(headset: { update(): void } | undefined): EventsGraph { this._headset = headset; return this }
 
   // The filter and selection the scene draws; the HUD, Find and the agent all change these view models.
-  attachViewModels(filter: ViewFilter, selected: () => EntityRef | undefined, onChange: Array<(cb: () => void) => () => void>, bridge: SelectionBridge): EventsGraph {
+  attachViewModels(filter: ViewFilter, layers: Layers, selected: () => EntityRef | undefined, onChange: Array<(cb: () => void) => () => void>, bridge: SelectionBridge): EventsGraph {
     this._offFilter.forEach((off) => off())
     this._filter = filter
+    this._layers = layers
     this._selected = selected
-    this._offFilter = [filter.subscribe(() => this._applyFilter()), ...onChange.map((subscribe) => subscribe(() => this._applyFilter()))]
+    this._offFilter = [filter.subscribe(() => this._applyFilter()), layers.subscribe(() => this._applyFilter()), ...onChange.map((subscribe) => subscribe(() => this._applyFilter()))]
     this._interactionManager.setHandlers(bridge)
     this._applyFilter()
     return this
@@ -554,7 +593,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
   // No kinds shows every node again.
   setKindFilter(kinds?: string[] | null): { shown: number, hidden: number } {
-    this._filter.showOnly(kinds ?? null, new Set([...this._renderer.nodes()].map((node) => node.kind ?? '')))
+    this._layers.showOnlyKinds(kinds ?? null, new Set([...this._renderer.nodes()].map((node) => node.kind ?? '')))
     const hidden = [...this._drawn.values()].filter((state) => state === 'hidden').length
     return { shown: this._renderer.size - hidden, hidden }
   }
@@ -569,7 +608,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
       const kind = node.kind ?? '(none)'
       kinds[kind] = (kinds[kind] || 0) + 1
       if (listed.length < limit && (options.kind === undefined || node.kind === options.kind)) {
-        listed.push({ id: node.id, label: node.label, kind: node.kind, ...(this._filter.isHidden(node.kind) ? { hidden: true as const } : {}) })
+        listed.push({ id: node.id, label: node.label, kind: node.kind, ...(this._drawn.get(node.id) === 'hidden' ? { hidden: true as const } : {}) })
       }
     }
 
@@ -580,7 +619,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
       linkCount: stats.links,
       kinds,
       focused: focused ? { id: String(focused.id), label: focused.label, kind: focused.kind } : null,
-      filter: this._filter.state.hiddenKinds.size ? [...new Set([...this._renderer.nodes()].map((node) => node.kind ?? ''))].filter((kind) => !this._filter.isHidden(kind)) : null,
+      filter: [...this._renderer.nodes()].some((node) => this._layers.isKindHidden(node.kind)) ? [...new Set([...this._renderer.nodes()].map((node) => node.kind ?? ''))].filter((kind) => !this._layers.isKindHidden(kind)) : null,
       nodes: listed,
     }
   }

@@ -111,6 +111,14 @@ export default class AFrameSceneHost {
 
   get rig(): Group | undefined { return this._rig.object3D }
 
+  // B and Y on Meta Touch controllers, the menu button on others.
+  onMenuButton(cb: () => void): () => void {
+    const events = ['bbuttondown', 'ybuttondown', 'menudown']
+    const listener = (): void => cb()
+    this._parts.hands.forEach((hand) => events.forEach((event) => hand.addEventListener(event, listener)))
+    return (): void => { this._parts.hands.forEach((hand) => events.forEach((event) => hand.removeEventListener(event, listener))) }
+  }
+
   mounted(parent: Object3D): void {
     this._parent = parent
     if (this._root) { parent.add(this._root) }

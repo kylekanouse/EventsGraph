@@ -8,6 +8,7 @@ import { useStore } from '../hooks/useStore'
 import { EntityDetails } from '../../viewmodel/EntityDetails'
 import { sameRef } from '../../viewmodel/refs'
 import OverviewView from './OverviewView'
+import LayersView from './LayersView'
 import SelectionView from './SelectionView'
 import DetailsView from './DetailsView'
 import { SwatchDot } from './parts'
@@ -18,8 +19,8 @@ const WIDTH = 340, WIDE = 600
 /**
  * ContextPanel
  *
- * @description The right-hand panel: an overview of the scene when nothing is selected, the selected entity when
- *              something is, and the full details view, wider, on request.
+ * @description The right-hand panel: an overview of the scene, the layers and views, and the selected entity, with
+ *              the full details view, wider, on request. Every credit owed by what is on show sits at its foot.
  */
 
 const ContextPanel = ({ viewer }: { viewer: Viewer }) => {
@@ -29,10 +30,11 @@ const ContextPanel = ({ viewer }: { viewer: Viewer }) => {
   useStore(viewer.log.store)
   useStore(viewer.semantics)
   const filter = useStore(viewer.filter.store)
-  const [tab, setTab] = useState<'overview' | 'selection'>('overview')
+  const [tab, setTab] = useState<'overview' | 'layers' | 'selection'>('overview')
+  const credits = useStore(viewer.credits)
   const last = useRef<EntityDetails | undefined>(undefined)
 
-  useEffect(() => { setTab(selection.selected ? 'selection' : 'overview') }, [selection.selected])
+  useEffect(() => { setTab((current) => selection.selected ? 'selection' : current === 'selection' ? 'overview' : current) }, [selection.selected])
 
   const ref = selection.selected
   const details = ref ? viewer.inspector.details(ref, last.current && sameRef(last.current.ref, ref) ? last.current : undefined) : undefined
@@ -42,12 +44,14 @@ const ContextPanel = ({ viewer }: { viewer: Viewer }) => {
 
   return (
     <Box className="eg-context-panel" role="complementary" aria-label="Context" sx={{ width: wide ? WIDE : WIDTH, maxWidth: 'calc(100vw - 80px)', maxHeight: '100%', display: 'flex', flexDirection: 'column', bgcolor: 'background.paper', borderLeft: 1, borderBottom: 1, borderColor: 'divider', borderBottomLeftRadius: 8, transition: 'width .2s ease' }}>
-      <Tabs value={ref ? tab : 'overview'} onChange={(_e, value) => setTab(value)} variant="fullWidth" sx={{ minHeight: 36, borderBottom: 1, borderColor: 'divider', '& .MuiTab-root': { minHeight: 36, py: 0 } }}>
+      <Tabs value={tab === 'selection' && !ref ? 'overview' : tab} onChange={(_e, value) => setTab(value)} variant="fullWidth" sx={{ minHeight: 36, borderBottom: 1, borderColor: 'divider', '& .MuiTab-root': { minHeight: 36, py: 0 } }}>
         <Tab value="overview" label="Overview" />
+        <Tab value="layers" label="Layers" />
         <Tab value="selection" label="Selection" disabled={!ref} />
       </Tabs>
-      <Box sx={{ overflowY: 'auto', p: 2, pt: 1.5 }}>
-        {(tab === 'overview' || !details) && <OverviewView viewer={viewer} />}
+      <Box sx={{ overflowY: 'auto', p: 2, pt: 1.5, flex: 1, minHeight: 0 }}>
+        {(tab === 'overview' || (tab === 'selection' && !details)) && <OverviewView viewer={viewer} />}
+        {tab === 'layers' && <LayersView viewer={viewer} />}
         {tab === 'selection' && details && (
           <>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
@@ -78,6 +82,11 @@ const ContextPanel = ({ viewer }: { viewer: Viewer }) => {
           </>
         )}
       </Box>
+      {credits.length > 0 && (
+        <Box className="eg-credits" component="footer" aria-label="Credits" sx={{ px: 2, py: 1, borderTop: 1, borderColor: 'divider' }}>
+          <Typography variant="caption" component="div" sx={{ color: 'text.secondary', lineHeight: 1.5 }}>Credits: {credits.join(' · ')}</Typography>
+        </Box>
+      )}
     </Box>
   )
 }

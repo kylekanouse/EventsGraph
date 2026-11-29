@@ -13,8 +13,12 @@ import EventLog from '../viewmodel/EventLog'
 import { find } from '../viewmodel/find'
 import { createStore, createThrottle } from '../viewmodel/store'
 import ViewFilter from '../viewmodel/ViewFilter'
+import Layers, { LayerSetup, LayerState, creditsOf } from '../viewmodel/Layers'
+import OperatorConsole from '../viewmodel/operator'
+import { NO_VIEWS, ViewsState } from '../viewmodel/views'
 import Semantics from '../viewmodel/Semantics'
 import { fieldChanges } from '../viewmodel/EventLog'
+import { layerRows } from '../viewmodel/paging'
 import { DetailsInputs, buildDetails, buildHoverSummary, buildOverview, nodeOrder } from '../viewmodel/EntityDetails'
 import { legendFromEncoding } from '../viewmodel/legend'
 import ActionClient, { availableActions, canDescribe } from '../viewmodel/actions'
@@ -24,7 +28,11 @@ import { createDefaultEncoding } from '../engine/render/defaultEncoding'
 import InteractionModeManager from '../lib/InteractionModeManager'
 import FocusManager from '../lib/FocusManager'
 import { parseBenchParams } from '../bench/fixtures'
-import { foundationControl } from './foundation/foundationControl'
+import { foundationControl, foundationLayers } from './foundation/foundationControl'
+import { derivedGeometry } from './derived'
+import { browserMemory } from './remember'
+import { operatorHttp, sessionTokens } from './operatorHttp'
+import { axisKeyOf, northBearing } from './space/keys'
 import { spaceControl } from './space/spaceControl'
 import { desktopHome, headsetTransform } from './space/systems'
 import { ViewSpec } from './space/view'
@@ -58,13 +66,24 @@ const findContext = (manifests: Manifest[], request: OpenFeedRequest): ManifestC
 
 const LOG_TICK_MS: number = 1000
 
+const BEARING_MS: number = 100
+
 export const compose = ({ element, socket, search = window.location.search, onAgentRequest }: ComposeOptions): ComposedViewer => {
 
   const scene = new EventsGraphRenderer('events-graph', element)
   const renderer = scene.renderer
   const space = spaceControl(renderer)
   const credits = createStore<string[]>([])
-  const foundation = foundationControl(renderer, (lines) => credits.set(lines))
+  const layers = new Layers()
+  const views = createStore<ViewsState>(NO_VIEWS)
+  const bearing = createStore<number | undefined>(undefined)
+  const memory = browserMemory()
+  const operator = new OperatorConsole(operatorHttp, sessionTokens(), new URLSearchParams(search).has('operator'))
+  let drawnFoundation = new Set<string>()
+  const foundation = foundationControl(renderer, (ids) => {
+    drawnFoundation = new Set(ids)
+    refreshCredits()
+  })
   const selection = new Selection()
   const bridge = new SelectionBridge(selection, scene.legacyFocus())
   const room = new RoomClient(socket)
@@ -124,11 +143,17 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const offScene = [renderer.on('loaded', onScene), renderer.on('changed', onScene)]
 
   let lastSelected: EntityRef | undefined
-  scene.attachViewModels(filter, () => selection.state.selected, [(cb) => selection.subscribe((state) => {
+  scene.attachViewModels(filter, layers, () => selection.state.selected, [(cb) => selection.subscribe((state) => {
     if (sameRef(state.selected, lastSelected)) { return }
     lastSelected = state.selected
     cb()
   })], bridge)
+
+  const records = () => [...renderer.nodes()].flatMap((handle) => {
+    const record = renderer.record(handle.id)
+    return record ? [record] : []
+  })
+  const links = () => [...renderer.nodes()].flatMap((handle) => [...renderer.links(handle.id)].flatMap(({ link, direction }) => direction === 'out' ? [link] : []))
 
   // The same encoding the scene draws with, so swatches match what is on screen.
   let encoding: SceneEncoding = createDefaultEncoding()
@@ -174,9 +199,9 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   // Whole-scene summaries are rebuilt once per change of the scene, the log or the meaning, however many panels
   // render them.
   const summaries = new Map<string, { version: string, value: unknown }>()
-  let meaningVersion = 0
+  let meaningVersion = 0, layersVersion = 0
   const remember = <T>(name: string, build: () => T, readsLog: boolean = true): T => {
-    const version = `${counts.get().version}:${readsLog ? log.store.get().version : '-'}:${meaningVersion}`
+    const version = `${counts.get().version}:${readsLog ? log.store.get().version : '-'}:${meaningVersion}:${layersVersion}`
     const cached = summaries.get(name)
     if (cached && cached.version === version && cached.value !== undefined) { return cached.value as T }
     const value = build()
@@ -189,20 +214,48 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     overview: () => remember('overview', () => buildOverview(inputs())),
     legend: () => remember('legend', () => {
       const meaning = semantics.get()
-      const records = [...renderer.nodes()].flatMap((handle) => {
-        const record = renderer.record(handle.id)
-        return record ? [record] : []
-      })
       const health = meaning.declaresHealth ? buildOverview(inputs()).health : undefined
       const errorsDeclared = (meaning.context?.kinds?.activity || []).some((kind) => kind.outcome === 'error')
-      return legendFromEncoding(meaning.profile, records, swatch, health, errorsDeclared).map((section) => section.title !== 'Kinds' ? section : {
+      return legendFromEncoding(meaning.profile, records(), swatch, health, errorsDeclared, currentView?.valueLabels).map((section) => section.title !== 'Kinds' ? section : {
         ...section,
         rows: section.rows.map((row) => ({ ...row, label: meaning.kindLabel(row.kind || undefined, row.count !== 1) })),
       })
     }, false),
-    step: (by) => selection.step(nodeOrder(inputs(), (kind) => !filter.isHidden(kind)), by),
+    layers: () => remember('layers', () => layers.rows({
+      nodes: records(),
+      links: links(),
+      kindLabel: (kind) => semantics.get().kindLabel(kind || undefined, true),
+      swatch: (node) => swatch(node as Parameters<SceneEncoding['node']>[0]),
+    }), false),
+    step: (by) => selection.step(nodeOrder(inputs(), (node) => layers.visibleNode(renderer.record(node.id) ?? {})), by),
     title: titleOf,
   }
+
+  const refreshCredits = (): void => {
+    const next = creditsOf(inspector.layers().filter((row) => row.band !== 'foundation' || drawnFoundation.has(row.id)))
+    if (next.join('\n') !== credits.get().join('\n')) { credits.set(next) }
+  }
+  const refreshDerived = (): void => {
+    renderer.setReference(derivedGeometry(currentView?.space, layers.derived(), records(), (node) => layers.visibleNode(node)), 'derived')
+  }
+  const look = { visible: (id: string) => layers.isVisible(id), opacity: (id: string) => layers.opacity(id) }
+  const saveThrottle = createThrottle(() => { if (contextKey) { memory.save(contextKey, { view: currentView?.id, layers: layers.state.state }) } }, 300)
+  const offLayers = layers.subscribe(() => {
+    layersVersion++
+    void foundation.setLook(look)
+    refreshDerived()
+    refreshCredits()
+    saveThrottle.mark()
+  })
+  const offCounts = counts.subscribe(() => {
+    refreshDerived()
+    refreshCredits()
+  })
+  const bearingTimer = setInterval(() => {
+    const pose = views.get().compass && currentView ? scene.cameraPose() : undefined
+    const north = pose && currentView ? northBearing(currentView.space, pose) : undefined
+    bearing.set(north === undefined ? undefined : Math.round(north))
+  }, BEARING_MS)
   const offRoom = room.onChange((state) => presence.set({ room: state.room, people: state.room ? state.participants.length + 1 : 0 }))
   const logTimer = setInterval(() => log.tick(), LOG_TICK_MS)
 
@@ -216,20 +269,46 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     return context
   }
 
-  const useView = (view: ViewSpec | undefined): void => {
+  let currentView: ViewSpec | undefined
+  let viewList: ViewSpec[] = []
+  let contextKey: string | undefined
+
+  const setupFor = (context: ManifestContext | undefined, meaning: Semantics, view: ViewSpec | undefined): LayerSetup => ({
+    nodeKinds: (context?.kinds?.node ?? []).map((k) => ({ kind: k.kind, label: meaning.kindLabel(k.kind, true), hidden: k.hidden })),
+    linkKinds: (context?.kinds?.link ?? []).map((k) => ({ kind: k.kind, label: k.label ?? k.kind })),
+    layers: view?.layers,
+    foundation: foundationLayers(view),
+  })
+
+  const useView = (view: ViewSpec | undefined, state?: LayerState): void => {
+    currentView = view
+    layers.configure(setupFor(semantics.get().context, semantics.get(), view), state)
     space.setView(view)
     void foundation.setView(view)
+    void foundation.setLook(look)
+    refreshDerived()
+    views.set({ options: viewList.map(({ id, label }) => ({ id, label })), current: view?.id, compass: view?.space.system === 'spherical', scale: axisKeyOf(view) })
     scene.setNavigation(view
       ? { desktop: view.navigation?.desktop ?? 'fly', home: desktopHome(view), headset: view.navigation?.headset ?? 'fly', frame: headsetTransform(view) }
       : { desktop: 'fly', headset: 'fly' })
+    meaningVersion++
+  }
+
+  const switchView = (id: string): void => {
+    const view = viewList.find((candidate) => candidate.id === id)
+    if (!view || view === currentView) { return }
+    useView(view)
+    saveThrottle.mark()
   }
 
   const useContext = (context: ManifestContext | undefined, request?: OpenFeedRequest): void => {
     const meaning = new Semantics(context)
     encoding = scene.setEncoding(context?.encoding, meaning)
-    useView(request ? chooseView(viewsFor(request.oracle, request.context), search) : undefined)
-    meaning.initiallyHidden.forEach((kind) => filter.setHidden(kind, true))
+    contextKey = request ? `${request.oracle.toLowerCase()}/${request.context}` : undefined
+    viewList = request ? viewsFor(request.oracle, request.context) : []
+    const saved = contextKey ? memory.load(contextKey) : {}
     semantics.set(meaning)
+    useView(chooseView(viewList, search, saved.view), saved.layers ?? { visible: {}, opacity: {}, min: {} })
     meaningVersion++
     log.setErrorTest((activity) => meaning.outcomeOf(activity) === 'error')
     countThrottle.mark()
@@ -288,6 +367,21 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     camera: () => scene.camera,
     rig: () => scene.cameraGroup,
     world: () => scene.scene,
+    layers: {
+      rows: () => layerRows(inspector.layers(), views.get(), credits.get()),
+      run: (command) => {
+        if (command.kind === 'show') { layers.setVisible(command.id, command.visible) }
+        if (command.kind === 'solo') { layers.solo(command.id ?? layers.state.state.solo) }
+        if (command.kind === 'minimum') { layers.setMinimum(command.id, command.value) }
+        if (command.kind === 'view') { switchView(command.id) }
+        if (command.kind === 'home') { scene.home() }
+      },
+      subscribe: (listener) => {
+        const offs = [layers.subscribe(listener), views.subscribe(listener), credits.subscribe(listener)]
+        return () => offs.forEach((off) => off())
+      },
+    },
+    onMenu: (listener) => scene.onMenuButton(listener),
   })
   scene.attachHeadset(headset)
 
@@ -303,13 +397,17 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const roomName = query.get('room')
   if (roomName) { void room.join(roomName, query.get('name') || undefined) }
 
+  void operator.resume()
+
   const benchParams = parseBenchParams(search)
   if (benchParams) { startBenchmark(scene, benchParams) }
 
   return {
-    scene, feeds, room, selection, filter, semantics, inspector, actions, status, log, counts, presence, credits, agentAllowed, open,
+    scene, feeds, room, selection, filter, layers, views, bearing, operator, semantics, inspector, actions, status, log, counts, presence, credits, agentAllowed, open,
     navigate,
     retry: (): void => { if (lastRequest) { void open(lastRequest) } },
+    chooseView: switchView,
+    home: (): void => { scene.home() },
     find: (query) => find(renderer, query),
     useHud: (): void => { InteractionModeManager.enterHudMode() },
     hudActive: (): boolean => InteractionModeManager.mode === 'hud',
@@ -319,6 +417,10 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     },
     dispose: (): void => {
       clearInterval(logTimer)
+      clearInterval(bearingTimer)
+      offLayers()
+      offCounts()
+      saveThrottle.dispose()
       scene.attachHeadset(undefined)
       headset.dispose()
       countThrottle.dispose()

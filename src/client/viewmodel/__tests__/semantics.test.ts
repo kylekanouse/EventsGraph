@@ -34,11 +34,6 @@ describe('Semantics (declared)', () => {
     expect([latency.label, latency.unit, latency.display]).toEqual(['Latency', 'ms', '143'])
   })
 
-  it('lists the node kinds the source says start hidden', () => {
-    expect(new Semantics({ ...declared, kinds: { node: [{ kind: 'service' }, { kind: 'feed', hidden: true }] } }).initiallyHidden).toEqual(['feed'])
-    expect(new Semantics(undefined).initiallyHidden).toEqual([])
-  })
-
   it('derives health only when declared, and reads relations, kinds and outcomes from declarations', () => {
     const semantics = new Semantics(declared)
     expect(semantics.healthOf({ attrs: { status: 'degraded' } })).toBe('warning')

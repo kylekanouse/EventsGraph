@@ -7,6 +7,7 @@ import { cameraYawOf, placePanel } from '../../viewmodel/placement'
 import { EntityRef, isNodeRef, sameRef } from '../../viewmodel/refs'
 import { Store } from '../../viewmodel/store'
 import { ActionsState } from '../../viewmodel/actions'
+import { LayerCommand, PanelRow } from '../../viewmodel/paging'
 import DetailsPanel from './DetailsPanel'
 import HoverTag from './HoverTag'
 
@@ -26,14 +27,17 @@ export interface HeadsetDeps {
   // The panel rides on the camera rig, so moving the viewer to a node does not leave it behind.
   rig(): Object3D | undefined
   world(): Object3D | undefined
+  layers: { rows(): PanelRow[], run(command: LayerCommand): void, subscribe(listener: () => void): () => void }
+  onMenu(listener: () => void): () => void
 }
 
 /**
  * HeadsetController
  *
  * @description The headset renderer's driver: in an immersive session the trigger's selection opens the details
- *              panel by the node, hover shows a tag, and values update in place as the scene changes. Outside one it
- *              shows nothing; the desktop HUD covers that case.
+ *              panel by the node, hover shows a tag, and values update in place as the scene changes. A controller's
+ *              menu button opens the panel's Layers page, and closes it again. Outside a session it shows nothing;
+ *              the desktop HUD covers that case.
  */
 
 export default class HeadsetController {
@@ -65,11 +69,14 @@ export default class HeadsetController {
         const ref = deps.selection.state.selected
         return ref ? deps.actions.run(action, ref) : Promise.resolve(undefined)
       },
+      layers: (command) => deps.layers.run(command),
     })
     this._off = [
       deps.selection.subscribe(() => this._sync()),
       deps.changes.subscribe(() => this._refresh()),
       deps.actions.store.subscribe(() => this._refresh()),
+      deps.layers.subscribe(() => this._refreshLayers()),
+      deps.onMenu(() => this._menu()),
     ]
   }
 
@@ -128,7 +135,26 @@ export default class HeadsetController {
 
   private _refresh(): void {
     const selected = this._deps.selection.state.selected
+    this._refreshLayers()
     if (this._panel.isOpen && selected) { this._panel.show(this._deps.details(selected), this._extra(selected)) }
+  }
+
+  private _refreshLayers(): void {
+    if (this._panel.isOpen) { this._panel.setLayers(this._deps.layers.rows()) }
+  }
+
+  // Opens the Layers page in front of the viewer, or turns an open panel to it; on the Layers page, closes.
+  private _menu(): void {
+    if (!this._deps.isImmersive()) { return }
+    this._attach()
+    if (this._panel.onLayers) { this._panel.close(); return }
+    this._panel.setLayers(this._deps.layers.rows())
+    const camera = this._deps.camera(), cameraWorld = this._cameraPosition()
+    if (!camera || !cameraWorld) { return }
+    const direction = camera.getWorldDirection(new Vector3())
+    const cameraAt = this._onRig(cameraWorld), ahead = this._onRig(cameraWorld.clone().add(direction)).sub(cameraAt)
+    const front = this._onRig(cameraWorld.clone().addScaledVector(direction, 1.2).add(new Vector3(0, -0.3, 0)))
+    this._panel.openLayers(placePanel(cameraAt, cameraYawOf(ahead), front, 0))
   }
 
   // Called every frame: only the panel's yaw follows the viewer; leaving the immersive session closes everything.

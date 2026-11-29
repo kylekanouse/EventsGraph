@@ -1,3 +1,5 @@
+import type { LayerSpec } from '../../viewmodel/Layers'
+
 // The view specification, held by the client until the contract carries it.
 
 export interface AxisSpec {
@@ -10,6 +12,7 @@ export interface AxisSpec {
   // pin holds the axis at the value; pull draws it there with a positioning force.
   constraint?: 'pin' | 'pull'
   label?: string
+  unit?: string
 }
 
 export type SpaceSpec =
@@ -41,6 +44,8 @@ export interface FoundationStyle {
 // asset by catalogue id.
 export interface FoundationSpec {
   id: string
+  label?: string
+  hint?: string
   primitive: 'axis' | 'grid' | 'shells' | 'bands' | 'surface' | 'lines' | 'labels'
   asset?: string
   // step: grid spacing (degrees on a sphere). values: where shells, bands or ticks go, in the axis's own units.
@@ -60,5 +65,8 @@ export interface ViewSpec {
   // What happens to nodes the space cannot place: left to the layout, or drawn to a shell around the space.
   unplaced?: 'free' | 'shell'
   foundation?: FoundationSpec[]
+  layers?: LayerSpec[]
+  // Names for the values of a property, shown in the legend in place of the raw value.
+  valueLabels?: Record<string, Record<string, string>>
   navigation?: { desktop?: DesktopNavigation, headset?: HeadsetNavigation }
 }

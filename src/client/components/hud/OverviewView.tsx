@@ -10,19 +10,17 @@ import { HEALTH_LOOK } from '../../viewmodel/Semantics'
 /**
  * OverviewView
  *
- * @description The panel when nothing is selected: the feed, error rate, the worst entities, and the legend with the
- *              kind filter.
+ * @description The feed, error rate, the worst entities, and the legend, whose kind rows show and hide kinds.
  */
 
 const OverviewView = ({ viewer }: { viewer: Viewer }) => {
 
   useStore(viewer.counts)
-  const { hiddenKinds } = useStore(viewer.filter.store)
+  const layers = useStore(viewer.layers.store)
   useStore(viewer.semantics)
   const log = useStore(viewer.log.store)
   const status = useStore(viewer.status.store)
   const overview = viewer.inspector.overview()
-  const credits = useStore(viewer.credits)
 
   if (status.phase === 'idle') {
     return <Typography variant="body2" sx={{ color: 'text.secondary' }}>Pick a source and context in the panel on the left to load a graph.</Typography>
@@ -47,13 +45,7 @@ const OverviewView = ({ viewer }: { viewer: Viewer }) => {
           })}
         </>
       )}
-      <Legend sections={viewer.inspector.legend()} filter={viewer.filter} hidden={hiddenKinds} />
-      {credits.length > 0 && (
-        <>
-          <SectionTitle>Credits</SectionTitle>
-          {credits.map((line) => <Typography key={line} variant="caption" component="div" sx={{ color: 'text.secondary' }}>{line}</Typography>)}
-        </>
-      )}
+      <Legend sections={viewer.inspector.legend()} layers={viewer.layers} state={layers} />
     </Box>
   )
 }

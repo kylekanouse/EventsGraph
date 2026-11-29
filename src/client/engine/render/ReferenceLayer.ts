@@ -37,6 +37,31 @@ const centreOf = (positions: Float32Array): Vector3 => {
   return n ? c.divideScalar(n) : c
 }
 
+const sameGeometry = (a: ReferenceItem, b: ReferenceItem): boolean => {
+  if (a.kind === 'lines' && b.kind === 'lines') { return a.segments === b.segments && String(a.facing) === String(b.facing) }
+  if (a.kind === 'surface' && b.kind === 'surface') { return a.shape === b.shape && String(a.centre) === String(b.centre) && String(a.size) === String(b.size) }
+  return a.kind === 'labels' && b.kind === 'labels' && a.labels === b.labels && a.color === b.color
+}
+
+const restyle = (built: Built, item: ReferenceItem): void => {
+  built.item = item
+  if (item.kind === 'labels') { return }
+  const material = (built.object as Object3D & { material?: LineBasicMaterial | MeshBasicMaterial }).material
+  if (!material) { return }
+  material.color.copy(colorOf(item.color))
+  material.opacity = item.opacity
+}
+
+const dispose = ({ object }: Built): void => {
+  object.removeFromParent()
+  object.traverse((o) => {
+    const disposable = o as Object3D & { geometry?: { dispose(): void }, material?: { dispose(): void, map?: { dispose(): void } } }
+    disposable.geometry?.dispose()
+    disposable.material?.map?.dispose()
+    disposable.material?.dispose()
+  })
+}
+
 /**
  * ReferenceLayer
  *
@@ -48,18 +73,32 @@ export default class ReferenceLayer {
 
   readonly group          : Group                   = new Group()
 
-  private _built          : Built[]                 = []
+  private _groups         : Map<string, Built[]>    = new Map()
 
   constructor() {
     this.group.name = 'eg-reference-layer'
   }
 
+  private get _built(): Built[] { return [...this._groups.values()].flat() }
+
   get drawCalls(): number { return this._built.filter((b) => b.object.visible).length }
 
-  set(items: ReferenceItem[]): void {
-    this.clear()
-    this._built = items.map((item) => this._build(item))
-    this._built.forEach((built) => this.group.add(built.object))
+  // An item that keeps its id and geometry keeps its buffers; only its look changes.
+  set(items: ReferenceItem[], group: string = 'default'): void {
+    const before = new Map((this._groups.get(group) ?? []).map((built) => [built.item.id, built]))
+    const next = items.map((item) => {
+      const kept = before.get(item.id)
+      if (kept && sameGeometry(kept.item, item)) {
+        before.delete(item.id)
+        restyle(kept, item)
+        return kept
+      }
+      const built = this._build(item)
+      this.group.add(built.object)
+      return built
+    })
+    before.forEach(dispose)
+    this._groups.set(group, next)
   }
 
   private _build(item: ReferenceItem): Built {
@@ -110,16 +149,8 @@ export default class ReferenceLayer {
   }
 
   clear(): void {
-    this._built.forEach(({ object }) => {
-      object.removeFromParent()
-      object.traverse((o) => {
-        const disposable = o as Object3D & { geometry?: { dispose(): void }, material?: { dispose(): void, map?: { dispose(): void } } }
-        disposable.geometry?.dispose()
-        disposable.material?.map?.dispose()
-        disposable.material?.dispose()
-      })
-    })
-    this._built = []
+    this._built.forEach(dispose)
+    this._groups.clear()
   }
 
   dispose(): void {

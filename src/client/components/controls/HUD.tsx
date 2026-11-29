@@ -7,14 +7,16 @@ import ContextPanel from '../hud/ContextPanel'
 import HoverCard from '../hud/HoverCard'
 import EventDock from '../hud/EventDock'
 import LeftRail, { RailPanel } from '../hud/LeftRail'
+import SceneKeys from '../hud/SceneKeys'
 import { typing } from '../hud/hudKeys'
 
 /**
  * HUD
  *
  * @description The desktop renderer: status bar, sources and room on the left, the context panel on the right,
- *              the event dock along the bottom, the hover card and failure toasts. <kbd>`</kbd> hides and shows the
- *              panels, Enter opens details for the selection, and Esc in the HUD closes details, then the selection.
+ *              keys to the view over the scene, the event dock along the bottom, the hover card and failure toasts.
+ *              <kbd>`</kbd> hides and shows the panels, Enter opens details for the selection, and Esc in the HUD
+ *              closes details, then the selection.
  */
 
 const HUD = ({ onRequestControlsUpdate, room, selectedRequest, viewer }: IHUDProps) => {
@@ -54,6 +56,7 @@ const HUD = ({ onRequestControlsUpdate, room, selectedRequest, viewer }: IHUDPro
         </div>
       )}
       {viewer && panels && <div className='hud-right'><ContextPanel viewer={viewer} /></div>}
+      {viewer && <div className='hud-keys'><SceneKeys viewer={viewer} /></div>}
       {viewer && (
         <Box className='hud-bottom'>
           <EventDock viewer={viewer} open={dock} onOpen={setDock} errorsOnly={errorsOnly} onErrorsOnly={setErrorsOnly} />

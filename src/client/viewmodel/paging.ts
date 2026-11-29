@@ -2,21 +2,31 @@ import { DetailsDocument } from '../../contract'
 import { AvailableAction, EntityDetails } from './EntityDetails'
 import { formatValue, plural } from './format'
 import { EntityRef } from './refs'
+import type { LayerRow } from './Layers'
+import type { ViewsState } from './views'
 
 export const ROWS_PER_PAGE: number = 6
 
-export type HeadsetTab = 'summary' | 'fields' | 'links' | 'activity' | 'actions'
+export type HeadsetTab = 'summary' | 'fields' | 'links' | 'activity' | 'actions' | 'layers'
 
-export const HEADSET_TABS: HeadsetTab[] = ['summary', 'fields', 'links', 'activity', 'actions']
+export const HEADSET_TABS: HeadsetTab[] = ['summary', 'fields', 'links', 'activity', 'actions', 'layers']
 
-export const TAB_LABELS: Record<HeadsetTab, string> = { summary: 'Summary', fields: 'Fields', links: 'Links', activity: 'Activity', actions: 'Actions' }
+export const TAB_LABELS: Record<HeadsetTab, string> = { summary: 'Summary', fields: 'Fields', links: 'Links', activity: 'Activity', actions: 'Actions', layers: 'Layers' }
 
-// A row is text, and may do something when chosen: select an entity or run an action.
+export type LayerCommand =
+  | { kind: 'show', id: string, visible: boolean }
+  | { kind: 'solo', id: string | undefined }
+  | { kind: 'minimum', id: string, value: number }
+  | { kind: 'view', id: string }
+  | { kind: 'home' }
+
+// A row is text, and may do something when chosen: select an entity, run an action, or change the layers.
 export interface PanelRow {
   label: string
   value: string
   select?: EntityRef
   action?: AvailableAction
+  command?: LayerCommand
 }
 
 export type HeadsetPages = Record<HeadsetTab, PanelRow[][]>
@@ -43,7 +53,8 @@ export const documentRows = (document: DetailsDocument): PanelRow[] => document.
  *              panel never reflows when values change and text stays at a readable size.
  */
 
-export const pagesOf = (details: EntityDetails, extra: DetailsDocument | undefined): HeadsetPages => {
+export const pagesOf = (details: EntityDetails | undefined, extra: DetailsDocument | undefined, layers: PanelRow[] = []): HeadsetPages => {
+  if (!details) { return { summary: [[]], fields: [[]], links: [[]], activity: [[]], actions: [[]], layers: chunk(layers) } }
   const summary: PanelRow[] = [
     ...(details.header.kindLabel ? [{ label: 'Kind', value: details.header.kindLabel }] : []),
     ...details.summary.map(fieldRow),
@@ -62,8 +73,41 @@ export const pagesOf = (details: EntityDetails, extra: DetailsDocument | undefin
       ...details.actions.map((action) => ({ label: action.label, value: action.effect === 'navigate' ? 'opens in the browser' : 'asks the source', action })),
       ...(extra ? documentRows(extra) : []),
     ]),
+    layers: chunk(layers),
   }
 }
 
 export const tabsWithContent = (pages: HeadsetPages): HeadsetTab[] =>
-  (Object.keys(pages) as HeadsetTab[]).filter((tab) => tab === 'summary' || pages[tab].some((page) => page.length > 0))
+  (Object.keys(pages) as HeadsetTab[]).filter((tab) => pages[tab].some((page) => page.length > 0))
+
+const HEADSET_STEP: number = 0.5
+
+// The next minimum a headset row offers: up a step, and back to the lowest past the highest.
+const nextMinimum = (filter: NonNullable<LayerRow['filter']>): number => {
+  const next = Math.round((filter.value + HEADSET_STEP) * 10) / 10
+  return next > filter.domain[1] ? filter.domain[0] : next
+}
+
+/**
+ * layerRows
+ *
+ * @description The Layers page for the headset: the view and home, then each layer with its show or hide, the
+ *              filters a step at a time, solo for source sub-layers, and the credits owed.
+ */
+
+export const layerRows = (rows: LayerRow[], views: ViewsState, credits: string[]): PanelRow[] => {
+  const current = views.options.find((option) => option.id === views.current)
+  const out: PanelRow[] = views.options.filter((option) => option.id !== views.current)
+    .map((option): PanelRow => ({ label: `View: ${current?.label ?? 'none'}`, value: `switch to ${option.label}`, command: { kind: 'view', id: option.id } }))
+  if (views.options.length) { out.push({ label: 'Home', value: 'back to where the view starts', command: { kind: 'home' } }) }
+  const soloed = rows.find((row) => row.soloed)
+  if (soloed) { out.push({ label: `Solo: ${soloed.label}`, value: 'end the solo', command: { kind: 'solo', id: undefined } }) }
+  rows.forEach((row) => {
+    const band = row.band === 'derived' ? 'Derived: ' : row.band === 'foundation' ? 'Foundation: ' : row.depth ? '- ' : ''
+    out.push({ label: `${band}${row.label}`, value: `${row.visible ? 'shown' : 'hidden'}${row.count !== undefined ? `, ${row.count}` : ''}`, command: { kind: 'show', id: row.id, visible: !row.visible } })
+    if (row.filter) { out.push({ label: `- ${row.filter.label}`, value: `${row.filter.value.toFixed(1)}, raise`, command: { kind: 'minimum', id: row.id, value: nextMinimum(row.filter) } }) }
+    if (row.soloable && row.depth === 1 && !row.soloed) { out.push({ label: `- Solo ${row.label}`, value: 'show only these', command: { kind: 'solo', id: row.id } }) }
+  })
+  credits.forEach((credit) => out.push({ label: 'Credit', value: credit }))
+  return out
+}

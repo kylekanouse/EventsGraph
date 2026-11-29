@@ -6,7 +6,7 @@ import { SPHERE_RADIUS, place } from '../../space/systems'
 import { SpaceSpec } from '../../space/view'
 import { viewsFor } from '../../views'
 import { CATALOGUE } from '../catalogue'
-import { foundationControl } from '../foundationControl'
+import { foundationControl, foundationLayers } from '../foundationControl'
 import { generate } from '../generate'
 
 const depth = { property: 'depthKm', domain: [0, 700] as [number, number], range: [1, 0.6] as [number, number] }
@@ -87,22 +87,32 @@ describe('foundationControl', () => {
 
   const view = viewsFor('quakes', 'live')[0]
 
-  it('loads each asset once, draws the foundation, and credits what is on show', async () => {
-    const drawn: ReferenceItem[][] = [], credits: string[][] = [], loads: string[] = []
-    const control = foundationControl({ setReference: (items) => drawn.push(items) }, (lines) => credits.push(lines), async (url) => { loads.push(url); return { lines: [[0, 0, 10, 10]] } })
+  it('loads each asset once, draws the foundation, and reports what it drew', async () => {
+    const drawn: ReferenceItem[][] = [], reported: string[][] = [], loads: string[] = []
+    const control = foundationControl({ setReference: (items) => drawn.push(items) }, (ids) => reported.push(ids), async (url) => { loads.push(url); return { lines: [[0, 0, 10, 10]] } })
     await control.setView(view)
     await control.setView(view)
     expect(loads).toHaveLength(2)
     expect(drawn[0].map((item) => item.id)).toEqual(expect.arrayContaining(['surface', 'graticule', 'coastlines', 'plates', 'depths']))
-    expect(credits[0]).toEqual(['Coastlines: Natural Earth (public domain)', expect.stringMatching(/^Plate boundaries: Peter Bird.*\(ODC-By 1\.0\)$/)])
+    expect(reported[0]).toEqual(['plates', 'coastlines', 'graticule', 'surface', 'depths'])
     await control.setView(undefined)
     expect(drawn[2]).toEqual([])
-    expect(credits[2]).toEqual([])
+    expect(reported[2]).toEqual([])
   })
 
-  it('leaves out an asset that fails to load, with its credit, and lets a later view win', async () => {
-    const drawn: ReferenceItem[][] = [], credits: string[][] = []
-    const control = foundationControl({ setReference: (items) => drawn.push(items) }, (lines) => credits.push(lines), async (url) => {
+  it('applies the viewer\'s look without generating the geometry again', async () => {
+    const drawn: ReferenceItem[][] = []
+    const control = foundationControl({ setReference: (items) => drawn.push(items) }, () => {}, async () => ({ lines: [[0, 0, 10, 10]] }))
+    await control.setView(view)
+    await control.setLook({ visible: (id) => id !== 'surface', opacity: (id) => id === 'coastlines' ? 0.5 : 1 })
+    const before = drawn[0].find((item) => item.id === 'coastlines'), after = drawn[1].find((item) => item.id === 'coastlines')
+    expect(drawn[1].map((item) => item.id)).not.toContain('surface')
+    expect(before?.kind === 'lines' && after?.kind === 'lines' && [after.segments === before.segments, after.opacity / before.opacity]).toEqual([true, 0.5])
+  })
+
+  it('leaves out an asset that fails to load, and lets a later view win', async () => {
+    const drawn: ReferenceItem[][] = [], reported: string[][] = []
+    const control = foundationControl({ setReference: (items) => drawn.push(items) }, (ids) => reported.push(ids), async (url) => {
       if (url.includes('pb2002')) { throw new Error('404') }
       return { lines: [] }
     })
@@ -112,6 +122,15 @@ describe('foundationControl', () => {
     expect(drawn).toEqual([[]])
     await control.setView(view)
     expect(drawn[1].map((item) => item.id)).not.toContain('plates')
-    expect(credits[1]).toEqual(['Coastlines: Natural Earth (public domain)'])
+    expect(reported[1]).not.toContain('plates')
+  })
+})
+
+describe('foundationLayers', () => {
+
+  it('lists a view\'s foundation entries with their labels and the credits of their assets', () => {
+    const layers = foundationLayers(viewsFor('quakes', 'live')[0])
+    expect(layers.find((layer) => layer.id === 'plates')).toMatchObject({ label: 'Plate boundaries', credit: expect.stringMatching(/^Plate boundaries: Peter Bird/) })
+    expect(layers.find((layer) => layer.id === 'graticule')?.credit).toBeUndefined()
   })
 })

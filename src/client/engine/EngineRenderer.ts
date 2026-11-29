@@ -423,7 +423,7 @@ export default class EngineRenderer implements SceneRenderer {
     let best: PickResult = null
 
     for (const slot of store.linkSlots()) {
-      if (this._hiddenSlot(store.linkSource[slot]) || this._hiddenSlot(store.linkTarget[slot])) { continue }
+      if (store.linkHidden[slot] || this._hiddenSlot(store.linkSource[slot]) || this._hiddenSlot(store.linkTarget[slot])) { continue }
       const s = store.linkSource[slot] * 3, t = store.linkTarget[slot] * 3
       start.set(p[s], p[s + 1], p[s + 2])
       end.set(p[t], p[t + 1], p[t + 2])
@@ -443,6 +443,13 @@ export default class EngineRenderer implements SceneRenderer {
       this._colorsDirty = true
       this._positionsDirty = true
       this._labelLayer.invalidate()
+    }
+  }
+
+  setLinkHidden(source: Id, target: Id, hidden: boolean): void {
+    if (this.store.setLinkHidden(linkKey(source, target), hidden)) {
+      this._positionsDirty = true
+      this._colorsDirty = true
     }
   }
 
@@ -508,7 +515,7 @@ export default class EngineRenderer implements SceneRenderer {
 
   setForces(forces: LayoutForces): void { this._layout.setForces(forces) }
 
-  setReference(items: ReferenceItem[]): void { this._reference.set(items) }
+  setReference(items: ReferenceItem[], group?: string): void { this._reference.set(items, group) }
 
   get worldTransform(): WorldTransform { return this._transform }
 

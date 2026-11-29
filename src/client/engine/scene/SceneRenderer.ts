@@ -179,6 +179,8 @@ export interface SceneRenderer {
   pick(ray: Ray): PickResult
 
   setNodeState(id: Id, state: NodeState): void
+  // A hidden link is neither drawn nor picked; a link to a hidden node is hidden regardless.
+  setLinkHidden(source: Id, target: Id, hidden: boolean): void
   setHover(target: PickTarget | null): void
   // A pinned node keeps its current position while the layout runs.
   pin(id: Id): void
@@ -188,7 +190,8 @@ export interface SceneRenderer {
   // Draws a node towards a target with the layout's positioning forces; undefined stops.
   pull(id: Id, target: PullTarget | undefined): void
   setForces(forces: LayoutForces): void
-  setReference(items: ReferenceItem[]): void
+  // Each group is replaced on its own, so geometry that follows the data need not rebuild the rest.
+  setReference(items: ReferenceItem[], group?: string): void
   setWorldTransform(transform: WorldTransform): void
   readonly worldTransform: WorldTransform
   setEncoding(encoding: SceneEncoding): void

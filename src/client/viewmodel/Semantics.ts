@@ -148,11 +148,6 @@ export default class Semantics {
     return this.context?.kinds?.activity?.find((k) => k.kind === kind)?.label ?? kind
   }
 
-  // Node kinds the source says start hidden.
-  get initiallyHidden(): string[] {
-    return (this.context?.kinds?.node ?? []).filter((k) => k.hidden).map((k) => k.kind)
-  }
-
   kindLabel(kind: string | undefined, plural: boolean = false): string {
     if (!kind) { return plural ? 'Nodes without a kind' : 'No kind' }
     const declared = this.context?.kinds?.node?.find((k) => k.kind === kind)
