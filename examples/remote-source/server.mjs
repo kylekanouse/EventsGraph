@@ -2,6 +2,7 @@
 //   GET  /eventsgraph/v2/manifest
 //   POST /eventsgraph/v2/contexts/{contextId}/query          (body: params JSON)   -> a snapshot message
 //   GET  /eventsgraph/v2/contexts/{contextId}/feed?params=..   -> text/event-stream of messages
+//   POST /eventsgraph/v2/contexts/topology/actions/{id}    (body: { target, params })  -> an action result
 //   GET  /eventsgraph/v2/health
 // Run: node server.mjs [--port 8070]. Set EXAMPLE_REMOTE_TOKEN to require "Authorization: Bearer <token>".
 
@@ -45,6 +46,12 @@ const manifest = {
         link: [{ kind: 'calls', label: 'calls', inverseLabel: 'called by' }, { kind: 'reads', label: 'reads from', inverseLabel: 'read by' }],
         activity: [{ kind: 'request', label: 'Request' }, { kind: 'error', label: 'Error', outcome: 'error' }],
       },
+      actions: [
+        { id: 'describe', label: 'Describe', target: 'node', match: { kind: 'service' }, effect: 'read', result: 'details' },
+        { id: 'expand', label: 'Show dependencies', description: 'Adds the service\'s downstream dependencies to the scene', target: 'node', match: { kind: 'service' }, effect: 'read', result: 'delta' },
+        // A placeholder: example.com is reserved for documentation, so the link goes nowhere real.
+        { id: 'dashboard', label: 'Open dashboard', target: 'node', match: { kind: 'service' }, effect: 'navigate', url: 'https://dashboards.example.com/services/{id}?owner={attrs.owner}' },
+      ],
       encoding: {
         nodes: [
           { match: { kind: 'gateway' }, color: '#58a6ff', size: 9 },
@@ -95,6 +102,32 @@ const inventory = (region) => ({
   nodes: Array.from({ length: 6 }, (_, i) => ({ id: `${region}-host-${i + 1}`, label: `${region} host ${i + 1}`, kind: 'host', group: region })),
   links: Array.from({ length: 5 }, (_, i) => ({ source: `${region}-host-1`, target: `${region}-host-${i + 2}`, kind: 'rack' })),
 })
+
+// Answers for the topology context's actions, keyed by action id.
+let dependencies = 0
+const actions = {
+  describe: (node) => ({
+    type: 'details',
+    details: {
+      sections: [
+        { title: 'Service', fields: [{ label: 'Uptime', value: Math.round(9000 + Math.random() * 999) / 100, unit: '%' }, { label: 'Replicas', value: 1 + Math.floor(Math.random() * 5) }] },
+        { title: 'Recent deploys', table: { columns: ['When', 'Version'], rows: [['2 h ago', 'v1.4.2'], ['1 d ago', 'v1.4.1']] } },
+        { title: 'Elsewhere', links: [{ title: 'Runbook', url: `https://runbooks.example.com/${encodeURIComponent(node)}` }] },
+      ],
+    },
+  }),
+  expand: (node) => {
+    const added = [1, 2].map(() => `${node}-dep-${++dependencies}`)
+    return {
+      type: 'delta',
+      at: new Date().toISOString(),
+      delta: {
+        upsertNodes: added.map((id) => ({ id, label: `Dependency ${id.split('-').pop()}`, kind: 'service', attrs: { status: 'ok', weight: 1, owner: 'team-deps' } })),
+        upsertLinks: added.map((id) => ({ source: node, target: id, kind: 'calls' })),
+      },
+    }
+  },
+}
 
 const authorised = (req) => !TOKEN || req.headers.authorization === `Bearer ${TOKEN}`
 
@@ -190,6 +223,19 @@ const server = http.createServer(async (req, res) => {
   if (!authorised(req)) { return json(res, 401, { error: 'unauthorised' }) }
 
   if (req.method === 'GET' && url.pathname === '/eventsgraph/v2/manifest') { return json(res, 200, manifest) }
+
+  const actionPath = url.pathname.match(/^\/eventsgraph\/v2\/contexts\/topology\/actions\/([^/]+)$/)
+  if (actionPath && req.method === 'POST') {
+    try {
+      const { target } = JSON.parse((await readBody(req)) || '{}')
+      const answer = Object.hasOwn(actions, actionPath[1]) ? actions[actionPath[1]] : undefined
+      if (!answer) { return json(res, 404, { error: 'unknown action' }) }
+      if (typeof target?.node !== 'string') { return json(res, 400, { error: 'a node target is required' }) }
+      return json(res, 200, answer(target.node))
+    } catch {
+      return json(res, 400, { error: 'invalid body' })
+    }
+  }
 
   const match = url.pathname.match(/^\/eventsgraph\/v2\/contexts\/([^/]+)\/(query|feed)$/)
   if (!match) { return json(res, 404, { error: 'not found' }) }

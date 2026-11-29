@@ -10,6 +10,7 @@ export const policyFor = (config: RemoteSourceConfig | McpSourceConfig): SourceP
   ...DEFAULT_POLICY,
   limits: DEFAULT_LIMITS,
   fieldPolicy: config.fieldPolicy,
+  actions: { allow: config.actions.allow, write: config.actions.write },
   maxPayloadsPerSecond: config.adapter === 'http-sse' ? config.maxMessagesPerSecond : DEFAULT_POLICY.maxPayloadsPerSecond,
 })
 

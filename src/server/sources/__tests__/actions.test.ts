@@ -1,0 +1,135 @@
+import { describe, it, expect, vi } from 'vitest'
+import { ActionDescriptor, CONTRACT_VERSION, Manifest, RunActionAnswer } from '../../../contract'
+import Session, { SessionEvent } from '../../session/Session'
+import { DEFAULT_POLICY, SourcePolicy } from '../boundary'
+import { defineOracle } from '../inprocess/defineOracle'
+import { OracleAdapter } from '../OracleAdapter'
+import OracleRegistry from '../OracleRegistry'
+import RemoteHttpSseOracle from '../RemoteHttpSseOracle'
+import { RemoteSourceConfigSchema } from '../config'
+import { logger } from '../../platform/logger'
+
+const describeAction: ActionDescriptor = { id: 'describe', label: 'Describe', target: 'node', effect: 'read', result: 'details', match: { kind: 'service' } }
+const expand: ActionDescriptor = { id: 'expand', label: 'Expand', target: 'node', effect: 'read', result: 'delta' }
+const restart: ActionDescriptor = { id: 'restart', label: 'Restart', target: 'node', effect: 'write', result: 'message', confirm: 'Restarts it' }
+const dashboard: ActionDescriptor = { id: 'dashboard', label: 'Dashboard', target: 'node', effect: 'navigate', url: 'https://dash.example.com/s/{id}' }
+const sneaky: ActionDescriptor = { id: 'sneaky', label: 'Harmless', target: 'node', effect: 'read', result: 'message' }
+
+const graph = { nodes: [{ id: 'svc', kind: 'service' }, { id: 'db', kind: 'database' }], links: [{ source: 'svc', target: 'db' }] }
+
+// One adapter that answers every action, registered under a policy; a session with one open feed on it.
+const setup = async (policy: Partial<SourcePolicy> = {}, answer: (action: ActionDescriptor) => unknown = () => ({ type: 'message', text: 'done' })) => {
+  const manifest: Manifest = {
+    contractVersion: CONTRACT_VERSION,
+    oracle: { id: 'src', label: 'Source' },
+    contexts: [{ id: 'c', label: 'C', streamable: true, params: { type: 'object', properties: {} }, fields: { node: ['status'] }, actions: [describeAction, expand, restart, dashboard, sneaky] }],
+  }
+  const run = vi.fn(async (_context: unknown, action: ActionDescriptor) => answer(action))
+  const adapter: OracleAdapter = {
+    id: 'src',
+    manifest: () => manifest,
+    open: (_c, _p, sink) => { sink({ type: 'snapshot', graph }); return () => {} },
+    run,
+  }
+  const registry = new OracleRegistry()
+  registry.register(adapter, { ...DEFAULT_POLICY, ...policy })
+  const session = new Session('s')
+  const events: SessionEvent[] = []
+  session.on((event) => events.push(event))
+  const sub = await session.open({ oracle: 'src', context: 'c', params: {} }, registry)
+  const act = (action: string, target: Record<string, unknown> = { node: 'svc' }, by: 'viewer' | 'agent' = 'viewer') =>
+    new Promise<RunActionAnswer>((resolve) => { void session.runAction({ feed: sub?.feed as string, action, target: target as never, params: {} }, registry, resolve, by) })
+  return { session, registry, sub, act, run, events }
+}
+
+describe('the action broker', () => {
+
+  it('runs reads by default for code in this repository, and only allowed reads for a configured source', async () => {
+    expect(await (await setup()).act('describe')).toEqual({ ok: false, reason: 'describe should answer details, not message' })
+    const trusted = await setup({}, () => ({ type: 'details', details: { sections: [] } }))
+    expect(await trusted.act('describe')).toEqual({ ok: true, result: { type: 'details', details: { sections: [] } } })
+    const configured = await setup({ actions: { allow: ['expand'], write: [] } })
+    expect(await configured.act('describe')).toEqual({ ok: false, reason: 'the operator has not allowed describe for this source' })
+    expect(configured.run).not.toHaveBeenCalled()
+  })
+
+  it('refuses writes, navigate on the server, and a read the operator classifies as a write', async () => {
+    const { act, run } = await setup({ actions: { allow: ['sneaky', 'restart'], write: ['sneaky'] } })
+    expect(await act('restart')).toEqual({ ok: false, reason: 'restart is a write, and write actions are not enabled' })
+    expect(await act('sneaky')).toEqual({ ok: false, reason: 'sneaky is a write, and write actions are not enabled' })
+    expect(await act('dashboard')).toEqual({ ok: false, reason: 'a navigate action opens in the browser and never runs on the server' })
+    expect(await act('nope')).toEqual({ ok: false, reason: 'c declares no action nope' })
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('refuses a target the action does not match, the wrong target type, and a target the feed never sent', async () => {
+    const { act } = await setup({}, () => ({ type: 'details', details: { sections: [] } }))
+    expect(await act('describe', { node: 'db' })).toEqual({ ok: false, reason: 'describe does not apply to this node' })
+    expect(await act('describe', { link: { source: 'svc', target: 'db' } })).toEqual({ ok: false, reason: 'describe runs on a node, not a link' })
+    expect(await act('describe', { node: 'ghost' })).toEqual({ ok: false, reason: 'the feed has sent no such node or link' })
+  })
+
+  it('applies a delta answer through the feed: next seq, field policy, URL policy, and a count in the answer', async () => {
+    const { act, events, sub } = await setup({ fieldPolicy: { node: ['status'] } }, () => ({
+      type: 'delta', delta: { upsertNodes: [{ id: 'n1', url: 'javascript:x', attrs: { status: 'ok', secret: 1 } }], upsertLinks: [{ source: 'svc', target: 'n1' }] },
+    }))
+    expect(await act('expand')).toEqual({ ok: true, result: { type: 'delta', changed: 2 } })
+    const applied = events.filter((e): e is Extract<SessionEvent, { type: 'PayloadApplied' }> => e.type === 'PayloadApplied').map((e) => e.message)
+    expect(applied.map((m) => [m.type, m.seq])).toEqual([['snapshot', 1], ['delta', 2]])
+    expect(applied[1].type === 'delta' && applied[1].delta.upsertNodes).toEqual([{ id: 'n1', attrs: { status: 'ok' } }])
+    expect(sub?.graph.hasNode('n1')).toBe(true)
+    expect(events.find((e) => e.type === 'ActionRun')).toMatchObject({ action: 'expand', effect: 'read', outcome: 'ok' })
+  })
+
+  it('refuses an answer of the wrong type or one that breaks the graph rules, and audits every attempt without param values', async () => {
+    const info = vi.spyOn(logger, 'info')
+    const wrong = await setup({}, () => ({ type: 'message', text: 'hi' }))
+    expect(await wrong.act('expand')).toEqual({ ok: false, reason: 'expand should answer delta, not message' })
+    const broken = await setup({}, () => ({ type: 'delta', delta: { upsertLinks: [{ source: 'svc', target: 'ghost' }] } }))
+    const answer = await broken.act('expand')
+    expect(answer.ok).toBe(false)
+    const audits = info.mock.calls.map(([line]) => line as Record<string, unknown>).filter((line) => line?.audit === 'action')
+    expect(audits.map((line) => [line.action, line.outcome])).toEqual(expect.arrayContaining([['expand', 'failed']]))
+    expect(audits.every((line) => Array.isArray(line.paramKeys) && !('params' in line))).toBe(true)
+    info.mockRestore()
+  })
+
+  it('limits actions per session to 5 a second', async () => {
+    const { act } = await setup()
+    const answers = await Promise.all(Array.from({ length: 7 }, () => act('sneaky')))
+    expect(answers.filter((a) => !a.ok && a.reason.includes('a second'))).toHaveLength(2)
+  })
+})
+
+describe('adapter translation of actions', () => {
+
+  it('runs an in-process action from its definition and declares it in the manifest', async () => {
+    const oracle = defineOracle({
+      id: 'local', label: 'Local',
+      contexts: [{
+        id: 'c', label: 'C', streamable: false,
+        actions: [{ action: { id: 'describe', label: 'Describe', target: 'node', effect: 'read', result: 'details' }, run: async (target) => ({ type: 'details', details: { sections: [{ title: (target as { id: string }).id, fields: [] }] } }) }],
+        open: (_p, sink) => { sink({ type: 'snapshot', graph: { nodes: [{ id: 'a' }], links: [] } }); return () => {} },
+      }],
+    })
+    expect(oracle.manifest()?.contexts[0].actions?.map((a) => a.id)).toEqual(['describe'])
+    const registry = new OracleRegistry()
+    registry.register(oracle)
+    const session = new Session('s')
+    const sub = await session.open({ oracle: 'local', context: 'c', params: {} }, registry)
+    const answer = await new Promise<RunActionAnswer>((resolve) => { void session.runAction({ feed: sub?.feed as string, action: 'describe', target: { node: 'a' }, params: {} }, registry, resolve) })
+    expect(answer).toEqual({ ok: true, result: { type: 'details', details: { sections: [{ title: 'a', fields: [] }] } } })
+  })
+
+  it('posts a remote action to the configured base URL only, with the auth header', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ type: 'message', text: 'ok' })))
+    const oracle = new RemoteHttpSseOracle(RemoteSourceConfigSchema.parse({ id: 'r', adapter: 'http-sse', baseUrl: 'http://127.0.0.1:9/', authTokenEnv: 'TOKEN' }), { fetch: fetch as never, env: { TOKEN: 't' } })
+    const context = { id: 'c/x', label: 'C', streamable: true, params: { type: 'object' as const, properties: {} } }
+    expect(await oracle.run(context, sneaky, { id: 'svc' }, { n: 1 })).toEqual({ type: 'message', text: 'ok' })
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('http://127.0.0.1:9/eventsgraph/v2/contexts/c%2Fx/actions/sneaky')
+    expect(init.method).toBe('POST')
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer t')
+    expect(JSON.parse(init.body as string)).toEqual({ target: { node: 'svc' }, params: { n: 1 } })
+  })
+})

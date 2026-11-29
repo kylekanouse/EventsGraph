@@ -16,6 +16,7 @@ import Semantics from '../viewmodel/Semantics'
 import { fieldChanges } from '../viewmodel/EventLog'
 import { DetailsInputs, buildDetails, buildHoverSummary, buildOverview, nodeOrder } from '../viewmodel/EntityDetails'
 import { legendFromEncoding } from '../viewmodel/legend'
+import ActionClient, { availableActions, canDescribe } from '../viewmodel/actions'
 import { EntityRef, isNodeRef, sameRef } from '../viewmodel/refs'
 import { Rgb, SceneEncoding } from '../engine/scene/SceneRenderer'
 import { createDefaultEncoding } from '../engine/render/defaultEncoding'
@@ -23,7 +24,7 @@ import InteractionModeManager from '../lib/InteractionModeManager'
 import FocusManager from '../lib/FocusManager'
 import { parseBenchParams } from '../bench/fixtures'
 import { startBenchmark } from '../bench/BenchmarkRunner'
-import { Inspector, Presence, SceneCounts, Viewer } from './Viewer'
+import { Inspector, Presence, SceneCounts, Viewer, ViewerActions } from './Viewer'
 
 export interface ComposedViewer extends Viewer {
   scene: EventsGraphRenderer
@@ -122,12 +123,35 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   // The same encoding the scene draws with, so swatches match what is on screen.
   let encoding: SceneEncoding = createDefaultEncoding()
   const swatch = (node: Parameters<SceneEncoding['node']>[0]): Rgb => encoding.node(node).color
+  const actionClient = new ActionClient((request) => feeds.runAction(request))
+  const recordOf = (ref: EntityRef) => isNodeRef(ref) ? renderer.record(ref.node) : renderer.linkRecord(ref.link.source, ref.link.target)
+  const actions: ViewerActions = {
+    store: actionClient.store,
+    canDescribe: (ref) => {
+      const record = recordOf(ref)
+      return !!record && canDescribe(semantics.get().context?.actions, ref, record)
+    },
+    describe: (ref) => {
+      const record = recordOf(ref), feed = feeds.current
+      if (record && feed && canDescribe(semantics.get().context?.actions, ref, record)) { actionClient.describe(feed, ref, record) }
+    },
+    run: async (action, ref) => {
+      const feed = feeds.current
+      if (!feed) { status.notify('warning', 'No feed is open'); return undefined }
+      const outcome = await actionClient.run(feed, action, ref)
+      if (!outcome.ok) { status.notify('error', `${action}: ${outcome.reason}`); return undefined }
+      if (outcome.text) { status.notify('info', outcome.text) }
+      return outcome.details
+    },
+  }
+
   const inputs = (): DetailsInputs => ({
     reader: renderer,
     log,
     semantics: semantics.get(),
     source: status.state.title,
     swatch,
+    actions: (ref, record) => availableActions(semantics.get().context?.actions, ref, record),
     withheld: (entity) => {
       const request = status.state.request
       return request ? withheld[request.oracle]?.[request.context]?.[entity] : undefined
@@ -205,6 +229,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     selection.reset()
     filter.reset()
     log.reset()
+    actionClient.reset()
     scene.clear().showLoader()
     const answer = await feeds.open(request)
     if (lastRequest === request) { status.opened(answer) }
@@ -228,7 +253,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   if (benchParams) { startBenchmark(scene, benchParams) }
 
   return {
-    scene, feeds, room, selection, filter, semantics, inspector, status, log, counts, presence, agentAllowed, open,
+    scene, feeds, room, selection, filter, semantics, inspector, actions, status, log, counts, presence, agentAllowed, open,
     navigate: (url: string): void => {
       if (!/^https?:\/\//i.test(url)) { return }
       window.open(url, '_blank', 'noopener,noreferrer')

@@ -1,0 +1,129 @@
+import { z } from 'zod'
+import { MatchSchema } from './encoding'
+import { ParamsSchemaSchema } from './params'
+import { DEFAULT_LIMITS, DeltaSchema } from './schemas'
+
+const Id = z.string().min(1).max(256)
+
+const Key = z.string().min(1).max(100)
+
+const Label = z.string().min(1).max(200)
+
+const Text = z.string().max(DEFAULT_LIMITS.maxTextLength)
+
+export const HttpUrlSchema = z.string().max(2000).regex(/^https?:\/\/[^\s]+$/i, 'an http or https URL')
+
+// RFC 6570 level 1 only, with the scheme and authority literal, so expanded values can never move the request to
+// another host or scheme.
+const TEMPLATE_ORIGIN = /^https?:\/\/[^/{}?#\s]+/i
+const TEMPLATE_EXPRESSION = /\{([^{}]*)\}/g
+const TEMPLATE_VARIABLE = /^(id|kind|label|source|target|attrs\.[A-Za-z0-9_-]{1,100})$/
+
+export const UriTemplateSchema = z.string().max(2000).superRefine((template, ctx) => {
+  if (!TEMPLATE_ORIGIN.test(template)) { ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'a template must start with a literal http(s) scheme and host' }); return }
+  const origin = (template.match(TEMPLATE_ORIGIN) as RegExpMatchArray)[0]
+  const rest = template.slice(origin.length)
+  if (rest && !/^[/?#]/.test(rest)) { ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'the host must be literal' }) }
+  for (const match of rest.matchAll(TEMPLATE_EXPRESSION)) {
+    if (!TEMPLATE_VARIABLE.test(match[1])) { ctx.addIssue({ code: z.ZodIssueCode.custom, message: `{${match[1]}} is not a level 1 expression of id, kind, label, source, target or attrs.<key>` }) }
+  }
+  if (rest.replace(TEMPLATE_EXPRESSION, '').match(/[{}]/)) { ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'unbalanced braces' }) }
+})
+
+export const ActionDescriptorSchema = z.object({
+  id: Key,
+  label: Label,
+  description: Text.optional(),
+  target: z.enum(['node', 'link', 'scene']),
+  match: MatchSchema.optional(),
+  effect: z.enum(['navigate', 'read', 'write']),
+  url: UriTemplateSchema.optional(),
+  params: ParamsSchemaSchema.optional(),
+  result: z.enum(['details', 'delta', 'message']).optional(),
+  confirm: Text.optional(),
+}).strict().superRefine((action, ctx) => {
+  const issue = (message: string): void => { ctx.addIssue({ code: z.ZodIssueCode.custom, message }) }
+  if (action.effect === 'navigate') {
+    if (!action.url) { issue('a navigate action needs a url') }
+    if (action.params || action.result) { issue('a navigate action runs in the browser, so it takes neither params nor result') }
+  } else {
+    if (action.url) { issue('only a navigate action has a url') }
+    if (!action.result) { issue('a read or write action says what comes back in result') }
+  }
+  if (action.effect === 'write' && !action.confirm) { issue('a write action says what the viewer agrees to in confirm') }
+  if (action.id === 'describe' && (action.effect !== 'read' || action.result !== 'details' || action.target === 'scene')) {
+    issue('describe is reserved: a read on a node or link whose result is details')
+  }
+})
+
+const Value = z.union([Text, z.number().finite(), z.boolean()])
+
+const Title = z.string().min(1).max(200)
+
+export const DetailsSectionSchema = z.union([
+  z.object({ title: Title, fields: z.array(z.object({ label: Title, value: Value, unit: z.string().max(20).optional() }).strict()).max(50) }).strict(),
+  z.object({ title: Title, table: z.object({ columns: z.array(Title).min(1).max(20), rows: z.array(z.array(Value).max(20)).max(200) }).strict() }).strict(),
+  z.object({ title: Title, links: z.array(z.object({ title: Title, url: HttpUrlSchema }).strict()).max(20) }).strict(),
+])
+
+export const DetailsDocumentSchema = z.object({ sections: z.array(DetailsSectionSchema).max(12) }).strict()
+
+export const ActionTargetSchema = z.union([
+  z.object({ node: Id }).strict(),
+  z.object({ link: z.object({ source: Id, target: Id }).strict() }).strict(),
+  z.object({ scene: z.literal(true) }).strict(),
+])
+
+export const RunActionRequestSchema = z.object({
+  feed: Id,
+  action: Key,
+  target: ActionTargetSchema,
+  params: z.record(z.unknown()).optional().default({}),
+}).strict()
+
+// What a source answers: checked by the broker before anything reaches the session or a viewer.
+export const ActionResultSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('details'), details: DetailsDocumentSchema }).strict(),
+  z.object({ type: z.literal('delta'), delta: DeltaSchema, at: z.string().datetime({ offset: true }).optional() }).strict(),
+  z.object({ type: z.literal('message'), text: z.string().min(1).max(DEFAULT_LIMITS.maxTextLength) }).strict(),
+])
+
+export type ActionDescriptor = z.infer<typeof ActionDescriptorSchema>
+export type DetailsSection = z.infer<typeof DetailsSectionSchema>
+export type DetailsDocument = z.infer<typeof DetailsDocumentSchema>
+export type ActionTarget = z.infer<typeof ActionTargetSchema>
+export type RunActionRequest = z.infer<typeof RunActionRequestSchema>
+export type ActionResult = z.infer<typeof ActionResultSchema>
+
+export type RunActionAnswer =
+  | { ok: true, result: { type: 'details', details: DetailsDocument } | { type: 'delta', changed: number } | { type: 'message', text: string } }
+  | { ok: false, reason: string }
+
+export type TemplateVars = Record<string, string | number | boolean | undefined>
+
+// Level 1 simple string expansion: every character outside RFC 3986's unreserved set is percent-encoded.
+const encode = (value: string): string => encodeURIComponent(value).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())
+
+export const expandTemplate = (template: string, vars: TemplateVars): string =>
+  template.replace(TEMPLATE_EXPRESSION, (_match, name: string) => {
+    const value = vars[name]
+    return value === undefined ? '' : encode(String(value))
+  })
+
+export const templateOrigin = (template: string): string | undefined => template.match(TEMPLATE_ORIGIN)?.[0].toLowerCase()
+
+// An expansion is safe when it stays on the template's literal origin.
+export const expandsSafely = (template: string, vars: TemplateVars): string | undefined => {
+  const expanded = expandTemplate(template, vars)
+  const origin = templateOrigin(template)
+  return origin && expanded.toLowerCase().startsWith(origin) && /^[/?#]|^$/.test(expanded.slice(origin.length)) ? expanded : undefined
+}
+
+// The variables a template may use, from what the viewer already holds.
+export const templateVars = (entity: { id?: string, kind?: string, label?: string, source?: string, target?: string, attrs?: Record<string, unknown> }): TemplateVars => {
+  const vars: TemplateVars = { id: entity.id, kind: entity.kind, label: entity.label, source: entity.source, target: entity.target }
+  Object.entries(entity.attrs || {}).forEach(([key, value]) => {
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') { vars['attrs.' + key] = value }
+  })
+  return vars
+}

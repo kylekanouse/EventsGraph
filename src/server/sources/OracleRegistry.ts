@@ -1,4 +1,5 @@
-import { Manifest, ManifestSchema, OpenFeedRequest, Payload, checkParams } from '../../contract'
+import { Link, Manifest, ManifestSchema, Node, OpenFeedRequest, Payload, RunActionRequest, checkParams } from '../../contract'
+import { PreparedAction, prepareAction } from './actions'
 import { logger } from '../platform/logger'
 import { BoundaryReport, DEFAULT_POLICY, SourcePolicy, openThroughBoundary } from './boundary'
 import { Withheld, effectiveManifest, withheldFields } from './effectiveManifest'
@@ -105,6 +106,21 @@ export default class OracleRegistry {
     if (!params.ok) { throw new Error(params.reason) }
 
     return { start: (sink, report) => openThroughBoundary(id, entry.adapter, context, params.params, entry.policy, sink, report) }
+  }
+
+  // The session's ActionRunner port: resolves the oracle and its served context, then hands over to the broker.
+  async prepareAction(
+    context: { oracleId: string, contextId: string },
+    request: RunActionRequest,
+    target: Node | Link | undefined,
+    caller: { session: string, by: 'viewer' | 'agent' },
+  ): Promise<PreparedAction> {
+    const id = context.oracleId.toLowerCase()
+    const entry = this._entries.get(id)
+    if (!entry) { throw new Error(`Unable to find oracle ${id}`) }
+    const served = this.listManifests().find((m) => m.oracle.id === entry.adapter.id)?.contexts.find((c) => c.id === context.contextId)
+    if (!served) { throw new Error(`${id} has no context ${context.contextId}`) }
+    return prepareAction({ oracleId: id, adapter: entry.adapter, policy: entry.policy, context: served, request, target, caller })
   }
 
   async open(request: OpenFeedRequest, sink: (payload: Payload) => void): Promise<Close> {

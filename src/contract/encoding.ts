@@ -26,7 +26,9 @@ const ColorChannel = z.union([
 ])
 
 // Every key must equal the entity's value: `kind`, `group`, or `attrs.<key>`.
-const Match = z.record(z.string().max(100), z.union([z.string().max(200), z.number(), z.boolean()]))
+export const MatchSchema = z.record(z.string().max(100), z.union([z.string().max(200), z.number(), z.boolean()]))
+
+const Match = MatchSchema
 
 export const NodeRuleSchema = z.object({
   match: Match.optional(),

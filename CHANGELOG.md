@@ -20,6 +20,15 @@ conventions.
   means of numeric activity fields, "updated at the source" times, and how many declared fields the server withholds
   (`withheld` in `GET /api/oracles`).
 - **MCP contexts can declare `fields` and `kinds`** in `sources.json`.
+- **Actions.** Contexts can declare actions: `navigate` (a link template opened in the browser, its origin fixed),
+  `read` (answered by the source with details, a delta or a message) and `write` (declared, not run yet). The
+  inspector shows the source's `describe` answer as *More from the source*, and its action buttons run reads; a delta
+  answer arrives through the feed like any other. Viewers send `runAction`; remote sources answer
+  `POST /eventsgraph/v2/contexts/{context}/actions/{action}`; MCP contexts map actions to tools; built-in oracles
+  answer in code; agents get a `run_action` tool for reads.
+- **Action policy and audit.** A configured source's reads run only if listed in `actions.allow`; `actions.write`
+  reclassifies an action as a write. Every attempt leaves an audit line in the server log, with parameter keys and
+  never their values. Sessions may run at most 4 actions at once and start 5 a second.
 
 - **A status bar** across the top of the HUD: feed state (opening, loading with progress, live, loaded, failed,
   closed), source and context, node and link counts, activities per second, a warning count, Find, room and agent

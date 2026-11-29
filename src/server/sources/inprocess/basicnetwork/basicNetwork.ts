@@ -22,6 +22,21 @@ export const basicNetwork = defineOracle({
       link: [{ kind: 'calls', label: 'calls', inverseLabel: 'called by' }],
       activity: [{ kind: 'request', label: 'Request' }, { kind: 'error', label: 'Error', outcome: 'error' }],
     },
+    actions: [{
+      action: { id: 'describe', label: 'Describe', target: 'node', match: { kind: 'service' }, effect: 'read', result: 'details' },
+      run: async (target) => {
+        const attrs = (target as { attrs?: Record<string, string | number | boolean> } | undefined)?.attrs || {}
+        return {
+          type: 'details',
+          details: {
+            sections: [
+              { title: 'Now', fields: Object.entries(attrs).map(([label, value]) => ({ label, value })) },
+              { title: 'Mock network', fields: [{ label: 'Note', value: 'Generated in process; values change while the feed streams' }] },
+            ],
+          },
+        }
+      },
+    }],
     open: (_params, sink) => {
       const feed = new BasicNetworkLiveFeed(sink).start()
       return (): void => { feed.close() }

@@ -87,6 +87,19 @@ const createMcpServer = (control: SceneControl): McpServer => {
     },
   }, async (input) => result(await control.describeScene(input)))
 
+  server.registerTool('run_action', {
+    title: 'Run a read action',
+    description: 'Runs an action a context declares (list_oracles shows them) on a node, a link or the scene, and returns its answer. Only reads the operator allows run; a delta answer is applied to the viewer\'s scene',
+    inputSchema: {
+      action: z.string().max(100).describe('Action id from the context\'s actions'),
+      node: z.string().max(256).optional().describe('Node id, for a node action'),
+      link: z.object({ source: z.string().max(256), target: z.string().max(256) }).optional().describe('Link ends, for a link action'),
+      params: z.record(z.unknown()).optional().describe('Parameters, per the action\'s params schema'),
+      feed: z.string().max(256).optional().describe('Feed id, when the session has several open'),
+      session,
+    },
+  }, async (input) => result(await control.runAction(input)))
+
   return server
 }
 

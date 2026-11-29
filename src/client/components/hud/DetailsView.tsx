@@ -7,6 +7,7 @@ import { clockTime, formatValue } from '../../viewmodel/format'
 import { ActivitySummary } from './SelectionView'
 import { FieldRow, SectionTitle } from './parts'
 import ActionMenu from './ActionMenu'
+import SourceDetails from './SourceDetails'
 import Semantics from '../../viewmodel/Semantics'
 
 const describeEntry = (entry: LogEntry, title: (id: string) => string, semantics?: Semantics): string => {
@@ -42,7 +43,8 @@ const DetailsView = ({ viewer, details }: { viewer: Viewer, details: EntityDetai
 
   return (
     <Box>
-      <ActionMenu viewer={viewer} actions={details.actions} />
+      <ActionMenu viewer={viewer} actions={details.actions} entity={details.ref} />
+      <SourceDetails viewer={viewer} entity={details.ref} />
       <SectionTitle>Fields</SectionTitle>
       {[...details.summary, ...details.fields].map((field) => <FieldRow key={field.key} field={field} />)}
       {details.summary.length + details.fields.length === 0 && <Typography variant="body2" sx={{ color: 'text.secondary' }}>This source sends no fields for it</Typography>}

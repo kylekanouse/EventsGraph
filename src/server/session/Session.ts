@@ -1,6 +1,8 @@
-import { CONTRACT_VERSION, FeedHealth, Message, OpenFeedAnswer, OpenFeedRequest, Payload } from '../../contract'
+import {
+  ActionResult, CONTRACT_VERSION, FeedHealth, Link, Message, Node, OpenFeedAnswer, OpenFeedRequest, Payload, RunActionAnswer, RunActionRequest,
+} from '../../contract'
 import { logger } from '../platform/logger'
-import FeedSubscription from './FeedSubscription'
+import FeedSubscription, { ContextRef } from './FeedSubscription'
 import GraphState, { GraphCheck, GraphLimits } from './GraphState'
 import { BoundaryEvent } from './FeedHealth'
 
@@ -15,12 +17,24 @@ export interface FeedOpener {
   prepare(request: OpenFeedRequest): Promise<{ start(sink: (payload: Payload) => void, report?: (event: BoundaryEvent) => void): Promise<() => void> }>
 }
 
+export type ActionCaller = 'viewer' | 'agent'
+
+// The port actions run through, satisfied structurally by source integration: preparing checks the action against
+// the operator's policy and the source's declaration, and refuses by throwing; nothing runs until `run`.
+export interface ActionRunner {
+  prepareAction(context: ContextRef, request: RunActionRequest, target: Node | Link | undefined, caller: { session: string, by: ActionCaller }):
+    Promise<{ effect: 'read' | 'write', run(): Promise<ActionResult> }>
+}
+
+export const ACTION_LIMITS = { inFlight: 4, writesInFlight: 1, perSecond: 5 }
+
 export type SessionEvent =
   | { type: 'FeedOpened', feed: string, oracle: string, context: string, params: Record<string, unknown> }
   | { type: 'PayloadApplied', feed: string, message: Message }
   | { type: 'PayloadRejected', feed: string, messageType: Message['type'], reason: string }
   | { type: 'FeedEnded', feed: string, status: 'completed' | 'failed' | 'closed', reason?: string }
   | { type: 'FeedHealthChanged', feed: string, health: FeedHealth }
+  | { type: 'ActionRun', feed: string, action: string, effect: 'read' | 'write', outcome: 'ok' | 'refused' | 'failed', ms: number }
 
 export type SessionListener = (event: SessionEvent) => void
 
@@ -54,6 +68,14 @@ export default class Session {
   private _agentControl   : boolean                         = false
 
   private _healthTimers   : Map<string, ReturnType<typeof setTimeout>> = new Map()
+
+  private _actionsInFlight: number                          = 0
+
+  private _writesInFlight : number                          = 0
+
+  private _actionTokens   : number                          = ACTION_LIMITS.perSecond
+
+  private _actionRefill   : number                          = Date.now()
 
   constructor(id: string, options: SessionOptions = {}) {
     this.id       = id
@@ -110,6 +132,99 @@ export default class Session {
     }
   }
 
+  // Every payload reaches the viewer this way, from the source or from an action: graph rules, seq, health.
+  private _deliver(sub: FeedSubscription, payload: Payload): GraphCheck {
+    if (!sub.isOpen) { return { ok: false, reason: 'the feed is closed' } }
+    let message = { ...payload, contractVersion: CONTRACT_VERSION, feed: sub.feed, seq: sub.seq + 1 } as Message
+    const applied = Session._apply(sub.graph, message)
+    // Backlog activities naming nothing in the snapshot are dropped one by one; the snapshot still stands.
+    if (applied.ok && message.type === 'snapshot' && message.activities) {
+      const kept = message.activities.filter((activity) => sub.graph.checkActivity(activity).ok)
+      for (let i = kept.length; i < message.activities.length; i++) { sub.health.boundary({ type: 'invalid', at: Date.now() }) }
+      message = { ...message, activities: kept }
+    }
+    sub.health.outcome(applied.ok, (message as { at?: string }).at)
+    this._healthChanged(sub)
+    if (!applied.ok) {
+      logger.warn({ feed: sub.feed, type: message.type, reason: applied.reason }, 'Session: a feed message was rejected')
+      this._emit({ type: 'PayloadRejected', feed: sub.feed, messageType: message.type, reason: applied.reason })
+      return applied
+    }
+    sub.nextSeq()
+    sub.status = 'live'
+    this._emit({ type: 'PayloadApplied', feed: sub.feed, message })
+    if (message.type === 'complete') { this._end(sub, 'completed') }
+    if (message.type === 'error') { this._end(sub, 'failed', message.message) }
+    return applied
+  }
+
+  private _admitAction(): boolean {
+    const now = Date.now()
+    this._actionTokens = Math.min(ACTION_LIMITS.perSecond, this._actionTokens + (now - this._actionRefill) * ACTION_LIMITS.perSecond / 1000)
+    this._actionRefill = now
+    if (this._actionTokens < 1) { return false }
+    this._actionTokens -= 1
+    return true
+  }
+
+  /**
+   * runAction
+   *
+   * @description Runs one action for this session's viewer (or its agent) on an entity of an open feed. The target
+   *              must be one the feed has sent, so nobody can probe ids a source never showed. A delta result goes
+   *              through the same path as a feed payload, so the scene and this session's copy stay the same.
+   */
+
+  async runAction(request: RunActionRequest, runner: ActionRunner, answer: (result: RunActionAnswer) => void = () => {}, by: ActionCaller = 'viewer'): Promise<void> {
+
+    const started = Date.now()
+    const sub = this._feeds.get(request.feed)
+    const refuse = (reason: string): void => { answer({ ok: false, reason }) }
+
+    if (!sub || !sub.isOpen) { refuse('that feed is not open in this session'); return }
+
+    const target = 'node' in request.target ? sub.graph.node(request.target.node)
+      : 'link' in request.target ? sub.graph.link(request.target.link.source, request.target.link.target) : undefined
+    if (!('scene' in request.target) && !target) { refuse('the feed has sent no such node or link'); return }
+
+    if (this._actionsInFlight >= ACTION_LIMITS.inFlight) { refuse(`at most ${ACTION_LIMITS.inFlight} actions at a time`); return }
+    if (!this._admitAction()) { refuse(`at most ${ACTION_LIMITS.perSecond} actions a second`); return }
+
+    let prepared: Awaited<ReturnType<ActionRunner['prepareAction']>>
+    try {
+      prepared = await runner.prepareAction(sub.context, request, target, { session: this.id, by })
+    } catch (err) {
+      this._emit({ type: 'ActionRun', feed: sub.feed, action: request.action, effect: 'read', outcome: 'refused', ms: Date.now() - started })
+      refuse((err as Error).message)
+      return
+    }
+
+    if (prepared.effect === 'write' && this._writesInFlight >= ACTION_LIMITS.writesInFlight) { refuse('another write is still running'); return }
+
+    this._actionsInFlight++
+    if (prepared.effect === 'write') { this._writesInFlight++ }
+    let outcome: 'ok' | 'failed' = 'failed'
+    try {
+      const result = await prepared.run()
+      if (result.type === 'delta') {
+        const applied = this._deliver(sub, { type: 'delta', delta: result.delta, ...(result.at ? { at: result.at } : {}) })
+        if (!applied.ok) { refuse(`the source's answer broke the graph rules: ${applied.reason}`); return }
+        const d = result.delta
+        const changed = (d.upsertNodes?.length ?? 0) + (d.removeNodes?.length ?? 0) + (d.upsertLinks?.length ?? 0) + (d.removeLinks?.length ?? 0)
+        answer({ ok: true, result: { type: 'delta', changed } })
+      } else {
+        answer({ ok: true, result })
+      }
+      outcome = 'ok'
+    } catch (err) {
+      refuse((err as Error).message)
+    } finally {
+      this._actionsInFlight--
+      if (prepared.effect === 'write') { this._writesInFlight-- }
+      this._emit({ type: 'ActionRun', feed: sub.feed, action: request.action, effect: prepared.effect, outcome, ms: Date.now() - started })
+    }
+  }
+
   // `answer` is called once: with a refusal, or with the feed id once the subscription exists and before the source
   // is started, so a transport can acknowledge the open before the feed's first message.
   // The session owns feed ids and seqs. A rejected payload changes neither the feed's graph nor its seq.
@@ -133,29 +248,7 @@ export default class Session {
     answer({ ok: true, feed: sub.feed })
     this._emit({ type: 'FeedOpened', feed: sub.feed, oracle: request.oracle, context: request.context, params: request.params })
 
-    const sink = (payload: Payload): void => {
-      if (!sub.isOpen) { return }
-      let message = { ...payload, contractVersion: CONTRACT_VERSION, feed: sub.feed, seq: sub.seq + 1 } as Message
-      const applied = Session._apply(sub.graph, message)
-      // Backlog activities naming nothing in the snapshot are dropped one by one; the snapshot still stands.
-      if (applied.ok && message.type === 'snapshot' && message.activities) {
-        const kept = message.activities.filter((activity) => sub.graph.checkActivity(activity).ok)
-        for (let i = kept.length; i < message.activities.length; i++) { sub.health.boundary({ type: 'invalid', at: Date.now() }) }
-        message = { ...message, activities: kept }
-      }
-      sub.health.outcome(applied.ok, (message as { at?: string }).at)
-      this._healthChanged(sub)
-      if (!applied.ok) {
-        logger.warn({ feed: sub.feed, type: message.type, reason: applied.reason }, 'Session: a feed message was rejected')
-        this._emit({ type: 'PayloadRejected', feed: sub.feed, messageType: message.type, reason: applied.reason })
-        return
-      }
-      sub.nextSeq()
-      sub.status = 'live'
-      this._emit({ type: 'PayloadApplied', feed: sub.feed, message })
-      if (message.type === 'complete') { this._end(sub, 'completed') }
-      if (message.type === 'error') { this._end(sub, 'failed', message.message) }
-    }
+    const sink = (payload: Payload): void => { this._deliver(sub, payload) }
 
     try {
       const report = (event: BoundaryEvent): void => {

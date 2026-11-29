@@ -1,18 +1,26 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { Alert, Box, Button } from '@mui/material'
 import { Viewer } from '../../app/Viewer'
 import { useStore } from '../hooks/useStore'
 
+const NOTE_MS = 5000
+
 /**
  * Toasts
  *
- * @description Feed failures, newest last, until the viewer dismisses them. Only failures are toasts; the status bar
- *              carries everything else.
+ * @description Feed failures, newest last, until the viewer dismisses them, and short notes such as what an action
+ *              did, which go by themselves.
  */
 
 const Toasts = ({ viewer }: { viewer: Viewer }) => {
 
   const { toasts } = useStore(viewer.status.store)
+
+  // Notes go away by themselves; failures stay until dismissed.
+  useEffect(() => {
+    const timers = toasts.filter((toast) => toast.severity === 'info').map((toast) => setTimeout(() => viewer.status.dismiss(toast.id), NOTE_MS))
+    return () => timers.forEach(clearTimeout)
+  }, [toasts])
 
   if (!toasts.length) { return null }
 

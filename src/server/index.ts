@@ -68,6 +68,7 @@ if (process.env.EVENTSGRAPH_CONTROL_PORT) {
   const control = new SceneControl({
     sessions,
     manifests: () => registry.manifests(),
+    actions: registry,
   })
   startControlServer({ control, port: Number(process.env.EVENTSGRAPH_CONTROL_PORT), token: process.env.EVENTSGRAPH_CONTROL_TOKEN || undefined })
     .catch((err) => logger.error({ err }, 'agent control: could not start'))

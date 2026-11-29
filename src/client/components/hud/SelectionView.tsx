@@ -4,6 +4,8 @@ import { Viewer } from '../../app/Viewer'
 import { EntityDetails } from '../../viewmodel/EntityDetails'
 import { formatValue, plural, relativeTime } from '../../viewmodel/format'
 import { FieldRow, SectionTitle } from './parts'
+import ActionMenu from './ActionMenu'
+import SourceDetails from './SourceDetails'
 
 const CONNECTIONS: number = 8
 
@@ -49,6 +51,7 @@ const SelectionView = ({ viewer, details, now }: { viewer: Viewer, details: Enti
   return (
     <Box>
       {details.summary.map((field) => <FieldRow key={field.key} field={field} />)}
+      <ActionMenu viewer={viewer} actions={details.actions} entity={details.ref} />
       {details.description && <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary', whiteSpace: 'pre-wrap' }}>{details.description}</Typography>}
       {details.fields.length > 0 && (
         <>
@@ -72,6 +75,7 @@ const SelectionView = ({ viewer, details, now }: { viewer: Viewer, details: Enti
       )}
       <SectionTitle>Activity (last 60 s)</SectionTitle>
       <ActivitySummary details={details} />
+      <SourceDetails viewer={viewer} entity={details.ref} />
       {details.header.updated && (
         <Typography variant="caption" component="p" sx={{ color: 'text.secondary', mt: 1.5 }}>
           {details.header.updated.basis === 'source' ? 'Updated at the source' : 'Received'} {relativeTime(details.header.updated.at, now)}

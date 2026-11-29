@@ -1,4 +1,4 @@
-import { Manifest, ManifestContext } from '../../contract'
+import { ActionDescriptor, Link, Manifest, ManifestContext, Node } from '../../contract'
 
 // Payloads arrive unchecked: deciding what is valid is the feed boundary's job, not the adapter's.
 export type PayloadSink = (payload: unknown) => void
@@ -18,4 +18,6 @@ export interface OracleAdapter {
   manifest(): Manifest | undefined
   refresh?(): Promise<boolean>
   open(context: ManifestContext, params: Record<string, unknown>, sink: PayloadSink): Close | Promise<Close>
+  // Runs a declared action and answers unchecked, as a sink receives payloads; the action broker checks the answer.
+  run?(context: ManifestContext, action: ActionDescriptor, target: Node | Link | undefined, params: Record<string, unknown>): Promise<unknown>
 }

@@ -3,8 +3,9 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import { ResourceUpdatedNotificationSchema, Tool } from '@modelcontextprotocol/sdk/types.js'
+import { search } from 'jmespath'
 import {
-  CONTRACT_VERSION, EMPTY_PARAMS_SCHEMA, Link, Manifest, ManifestContext, ManifestSchema, Node, PayloadSchema,
+  ActionDescriptor, CONTRACT_VERSION, EMPTY_PARAMS_SCHEMA, Link, Manifest, ManifestContext, ManifestSchema, Node, PayloadSchema,
   SnapshotPayload, validateSnapshot,
 } from '../../contract'
 import { logger } from '../platform/logger'
@@ -157,6 +158,7 @@ export default class McpOracle implements OracleAdapter {
       encoding: context.encoding,
       ...(context.fields ? { fields: context.fields } : {}),
       ...(context.kinds ? { kinds: context.kinds } : {}),
+      ...(context.actions?.length ? { actions: context.actions } : {}),
     }
 
     if (context.tool !== undefined) {
@@ -207,19 +209,37 @@ export default class McpOracle implements OracleAdapter {
     return JSON.parse(text)
   }
 
+  private async _callTool(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
+    const client = await this._connect()
+    const result = await client.callTool({ name, arguments: args }, undefined, this._options(signal))
+    const content = Array.isArray(result.content) ? result.content : []
+    const text = content.find((item): item is { type: 'text', text: string } => item?.type === 'text')?.text
+    if (result.isError) { throw new Error(`tool ${name} failed: ${(text || 'no message').slice(0, 500)}`) }
+    if (result.structuredContent !== undefined) { return this._parse(JSON.stringify(result.structuredContent)) }
+    if (text === undefined) { throw new Error(`tool ${name} answered with no text`) }
+    return this._parse(text)
+  }
+
+  // Tool names and mappings come from the configuration only; the answer is checked by the action broker.
+  async run(context: ManifestContext, action: ActionDescriptor, target: Node | Link | undefined, params: Record<string, unknown>): Promise<unknown> {
+    const config = this.config.contexts.find((candidate) => candidate.id === context.id)?.actionTools?.[action.id]
+    if (!config) { throw new Error(`${this.id} has no tool for ${action.id}`) }
+    const args = config.arguments ? search({ target: target ?? null, params }, config.arguments) : params
+    if (!args || typeof args !== 'object' || Array.isArray(args)) { throw new Error(`the arguments for ${action.id} are not an object`) }
+    const answer = await this._callTool(config.tool, args as Record<string, unknown>)
+    if (config.result?.details) { return { type: 'details', details: search(answer, config.result.details) } }
+    if (config.result?.nodes) {
+      const links = config.result.links ? search(answer, config.result.links) : undefined
+      return { type: 'delta', delta: { upsertNodes: search(answer, config.result.nodes) ?? [], ...(links ? { upsertLinks: links } : {}) } }
+    }
+    return answer
+  }
+
   private async _read(context: McpContextConfig, params: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
 
     const client = await this._connect()
 
-    if (context.tool !== undefined) {
-      const result = await client.callTool({ name: context.tool, arguments: params }, undefined, this._options(signal))
-      const content = Array.isArray(result.content) ? result.content : []
-      const text = content.find((item): item is { type: 'text', text: string } => item?.type === 'text')?.text
-      if (result.isError) { throw new Error(`tool ${context.tool} failed: ${(text || 'no message').slice(0, 500)}`) }
-      if (result.structuredContent !== undefined) { return this._parse(JSON.stringify(result.structuredContent)) }
-      if (text === undefined) { throw new Error(`tool ${context.tool} answered with no text`) }
-      return this._parse(text)
-    }
+    if (context.tool !== undefined) { return this._callTool(context.tool, params, signal) }
 
     const result = await client.readResource({ uri: context.resource as string }, this._options(signal))
     const item = result.contents.find((entry) => 'text' in entry && typeof entry.text === 'string')

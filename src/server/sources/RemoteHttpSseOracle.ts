@@ -1,4 +1,4 @@
-import { Manifest, ManifestContext, ManifestSchema } from '../../contract'
+import { ActionDescriptor, Link, Manifest, ManifestContext, ManifestSchema, Node } from '../../contract'
 import { logger } from '../platform/logger'
 import { RemoteSourceConfig } from './config'
 import { Close, OracleAdapter, PayloadSink } from './OracleAdapter'
@@ -103,6 +103,19 @@ export default class RemoteHttpSseOracle implements OracleAdapter {
 
     sink(payload)
     sink({ type: 'complete' })
+  }
+
+  // POST {baseUrl}/eventsgraph/v2/contexts/{context}/actions/{action}; the path is built from configuration and ids
+  // only, never from a URL a browser supplied.
+  async run(context: ManifestContext, action: ActionDescriptor, target: Node | Link | undefined, params: Record<string, unknown>): Promise<unknown> {
+    const ref = target === undefined ? { scene: true } : 'id' in target ? { node: target.id } : { link: { source: target.source, target: target.target } }
+    const response = await this._fetch(`/eventsgraph/v2/contexts/${encodeURIComponent(context.id)}/actions/${encodeURIComponent(action.id)}`, {
+      method: 'POST',
+      headers: this._headers({ 'Content-Type': 'application/json', Accept: 'application/json' }),
+      body: JSON.stringify({ target: ref, params }),
+    })
+    if (!response.ok) { throw new Error(`${action.id} answered ${response.status}`) }
+    return JSON.parse(await readText(response, this.config.maxMessageBytes))
   }
 
   private _feed(contextId: string, params: Record<string, unknown>, sink: PayloadSink): Close {

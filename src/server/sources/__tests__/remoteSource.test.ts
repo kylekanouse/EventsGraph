@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { spawn, ChildProcess } from 'child_process'
 import path from 'path'
-import { OpenFeedRequest, ManifestSchema, MessageSchema, Payload, PayloadSchema, checkParams } from '../../../contract'
+import { ActionResultSchema, OpenFeedRequest, ManifestSchema, MessageSchema, Payload, PayloadSchema, checkParams } from '../../../contract'
 import RemoteHttpSseOracle, { RemoteDeps } from '../RemoteHttpSseOracle'
 import { RemoteSourceConfigSchema } from '../config'
 import { SseParser } from '../sse'
@@ -54,6 +54,18 @@ describe('remote source protocol: the example source', () => {
   })
 
   afterAll(() => { child?.kill() })
+
+  it('answers its declared actions within the contract', async () => {
+    const manifest = ManifestSchema.parse(await (await fetch(`${base}/eventsgraph/v2/manifest`)).json())
+    expect(manifest.contexts.find((c) => c.id === 'topology')?.actions?.map((a) => a.id)).toEqual(['describe', 'expand', 'dashboard'])
+    const post = async (action: string) => ActionResultSchema.parse(await (await fetch(`${base}/eventsgraph/v2/contexts/topology/actions/${action}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: { node: 'svc-1' }, params: {} }),
+    })).json())
+    expect((await post('describe')).type).toBe('details')
+    const expanded = await post('expand')
+    expect(expanded.type === 'delta' && expanded.delta.upsertLinks?.every((l) => l.source === 'svc-1')).toBe(true)
+    expect((await fetch(`${base}/eventsgraph/v2/contexts/topology/actions/toString`, { method: 'POST', body: '{"target":{"node":"a"}}' })).status).toBe(404)
+  })
 
   it('serves a manifest within the contract, and reports health', async () => {
     const manifest = await (await fetch(`${base}/eventsgraph/v2/manifest`)).json()

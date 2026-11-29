@@ -1,5 +1,5 @@
-import { Manifest } from '../../contract'
-import Session, { SessionEvent } from '../session/Session'
+import { Manifest, RunActionAnswer, RunActionRequestSchema } from '../../contract'
+import Session, { ActionRunner, SessionEvent } from '../session/Session'
 import SessionRegistry from '../session/SessionRegistry'
 
 export const AGENT_COMMAND_EVENT: string = 'agentCommand'
@@ -7,6 +7,8 @@ export const AGENT_COMMAND_EVENT: string = 'agentCommand'
 export interface SceneControlDeps {
   sessions: SessionRegistry
   manifests(): Promise<Manifest[]>
+  // Without one, agents cannot run actions.
+  actions?: ActionRunner
   timeoutMs?: number
 }
 
@@ -39,7 +41,10 @@ export default class SceneControl {
 
   private _timeoutMs      : number
 
+  private _actions        : ActionRunner | undefined
+
   constructor(deps: SceneControlDeps) {
+    this._actions   = deps.actions
     this._sessions  = deps.sessions
     this._manifests = deps.manifests
     this._timeoutMs = deps.timeoutMs ?? 10000
@@ -86,6 +91,7 @@ export default class SceneControl {
       label: manifest.oracle.label,
       contexts: manifest.contexts.map((context) => ({
         id: context.id, label: context.label, streamable: context.streamable, params: context.params,
+        ...(context.actions?.length ? { actions: context.actions.filter((action) => action.effect === 'read').map(({ id, label, target, params, result }) => ({ id, label, target, params, result })) } : {}),
       })),
     }))
   }
@@ -150,6 +156,21 @@ export default class SceneControl {
   async filterKinds(input: { session?: string, kinds?: string[] }): Promise<Record<string, unknown>> {
     const session = this._resolve(input.session)
     return { session: session.id, ...await this._ask(session, { command: 'filterKinds', kinds: input.kinds ?? null }) }
+  }
+
+  // Read actions only: the broker refuses writes, and refuses reads the operator has not allowed for the source.
+  async runAction(input: { session?: string, feed?: string, action: string, node?: string, link?: { source: string, target: string }, params?: Record<string, unknown> }): Promise<Record<string, unknown>> {
+    const session = this._resolve(input.session)
+    if (!this._actions) { return { session: session.id, ok: false, reason: 'this server does not run actions' } }
+    const feed = input.feed ?? (session.openFeeds.length === 1 ? session.openFeeds[0].feed : undefined)
+    if (!feed) { return { session: session.id, ok: false, reason: 'name the feed: the session has none or several open' } }
+    const parsed = RunActionRequestSchema.safeParse({
+      feed, action: input.action, params: input.params ?? {},
+      target: input.node !== undefined ? { node: input.node } : input.link ? { link: input.link } : { scene: true },
+    })
+    if (!parsed.success) { return { session: session.id, ok: false, reason: parsed.error.issues.map((issue) => issue.message).join('; ') } }
+    const answer = await new Promise<RunActionAnswer>((resolve) => { void session.runAction(parsed.data, this._actions as ActionRunner, resolve, 'agent') })
+    return { session: session.id, ...answer }
   }
 
   async describeScene(input: { session?: string, kind?: string, limit?: number }): Promise<Record<string, unknown>> {

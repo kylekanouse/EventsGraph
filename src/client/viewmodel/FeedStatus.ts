@@ -5,7 +5,7 @@ export type FeedPhase = 'idle' | 'opening' | 'loading' | 'live' | 'loaded' | 'fa
 
 export interface Toast {
   id: number
-  severity: 'error' | 'warning'
+  severity: 'error' | 'warning' | 'info'
   text: string
   // Offers to open the last request again.
   retry?: boolean
@@ -41,7 +41,7 @@ const IDLE: FeedStatusState = { phase: 'idle', local: 0, warnings: 0, toasts: []
  * FeedStatus
  *
  * @description What is loaded and whether it is healthy: the feed's lifecycle from open to end, its progress, the
- *              server's health counts, and failures to tell the viewer about. Lifecycle changes publish at once;
+ *              server's health counts, and failures and notes to tell the viewer about. Lifecycle changes publish at once;
  *              progress and health at most four times a second.
  */
 
@@ -122,6 +122,13 @@ export default class FeedStatus {
     if (ended.status === 'closed') { this._change({ phase: 'closed' }, true); return }
     const reason = ended.reason ?? this._state.reason ?? 'the source stopped'
     this._change({ phase: 'failed', reason, toasts: this._toast('error', `The feed failed: ${reason}`, true) }, true)
+  }
+
+  // A short-lived note, such as what an action did; failures of the feed itself use the lifecycle methods.
+  notify(severity: Toast['severity'], text: string): number {
+    const toasts = this._toast(severity, text, false)
+    this._change({ toasts }, true)
+    return toasts[toasts.length - 1].id
   }
 
   dismiss(id: number): void {

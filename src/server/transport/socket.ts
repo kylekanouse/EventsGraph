@@ -1,8 +1,8 @@
 import { Server, Socket } from 'socket.io'
-import { FeedEnded, FeedRejected, OpenFeedAnswer, OpenFeedRequestSchema } from '../../contract'
+import { FeedEnded, FeedRejected, OpenFeedAnswer, OpenFeedRequestSchema, RunActionAnswer, RunActionRequestSchema } from '../../contract'
 import { logger } from '../platform/logger'
 import SessionRegistry from '../session/SessionRegistry'
-import Session, { FeedOpener, SessionEvent } from '../session/Session'
+import Session, { ActionRunner, FeedOpener, SessionEvent } from '../session/Session'
 import RoomRegistry from '../room/RoomRegistry'
 import { registerRoomHandlers } from '../room/roomHandlers'
 
@@ -27,7 +27,7 @@ const forward = (socket: Socket) => (event: SessionEvent): void => {
  *              messages never reach another viewer.
  */
 
-export default (io: Server, opener: FeedOpener, sessions: SessionRegistry = new SessionRegistry(), rooms: RoomRegistry = new RoomRegistry()): SessionRegistry => {
+export default (io: Server, opener: FeedOpener & ActionRunner, sessions: SessionRegistry = new SessionRegistry(), rooms: RoomRegistry = new RoomRegistry()): SessionRegistry => {
 
   io.on('connection', (socket: Socket) => {
 
@@ -41,6 +41,15 @@ export default (io: Server, opener: FeedOpener, sessions: SessionRegistry = new 
         return
       }
       void session.open(parsed.data, opener, (answer) => acknowledge(ack, answer))
+    })
+
+    socket.on('runAction', (raw: unknown, ack?: unknown): void => {
+      const parsed = RunActionRequestSchema.safeParse(raw)
+      if (!parsed.success) {
+        acknowledge<RunActionAnswer>(ack, { ok: false, reason: 'Invalid request: ' + parsed.error.issues.map((issue) => `${issue.path.join('.') || 'request'} ${issue.message}`).join('; ') })
+        return
+      }
+      void session.runAction(parsed.data, opener, (answer) => acknowledge(ack, answer))
     })
 
     socket.on('closeFeed', (payload: { feed?: unknown } | undefined, ack?: unknown): void => {

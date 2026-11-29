@@ -9,6 +9,8 @@ import { EntityDetails, HoverSummary, Overview } from '../viewmodel/EntityDetail
 import { LegendSection } from '../viewmodel/legend'
 import { EntityRef } from '../viewmodel/refs'
 import { FindResult } from '../viewmodel/find'
+import { ActionsState } from '../viewmodel/actions'
+import { DetailsDocument } from '../../contract'
 import { Store } from '../viewmodel/store'
 
 export interface SceneCounts {
@@ -29,6 +31,15 @@ export interface Inspector {
   title(ref: EntityRef): string
 }
 
+export interface ViewerActions {
+  store: Store<ActionsState>
+  // Fetches the source's describe answer for an entity, if it declares one; cached per entity.
+  describe(ref: EntityRef): void
+  canDescribe(ref: EntityRef): boolean
+  // Runs a read action; a details answer is returned, other answers become a note.
+  run(action: string, ref: EntityRef): Promise<DetailsDocument | undefined>
+}
+
 export interface Presence {
   room?: string
   // Including the viewer.
@@ -43,6 +54,7 @@ export interface Viewer {
   filter: ViewFilter
   semantics: Store<Semantics>
   inspector: Inspector
+  actions: ViewerActions
   counts: Store<SceneCounts>
   presence: Store<Presence>
   room: RoomClient

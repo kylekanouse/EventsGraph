@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { EncodingProfileSchema } from './encoding'
 import { EMPTY_PARAMS_SCHEMA, ParamsSchemaSchema } from './params'
+import { ActionDescriptorSchema } from './actions'
 import { ActivityKindSchema, FieldRef, FieldRefSchema, LinkKindSchema, NodeKindSchema, describeField } from './semantics'
 
 const Id = z.string().min(1).max(100)
@@ -50,9 +51,16 @@ export const ManifestContextSchema = z.object({
     link: z.array(LinkKindSchema).max(200).optional(),
     activity: z.array(ActivityKindSchema).max(200).optional(),
   }).strict().optional(),
+  // What a viewer can do with the context's entities beyond looking at them.
+  actions: z.array(ActionDescriptorSchema).max(50).optional(),
 }).strict().superRefine((context, ctx) => {
   checkFields(context.fields, ctx)
   checkKinds(context.kinds, ctx)
+  const ids = new Set<string>()
+  ;(context.actions || []).forEach(({ id }, i) => {
+    if (ids.has(id)) { ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['actions', i], message: `action ${id} appears twice` }) }
+    ids.add(id)
+  })
 })
 
 // A v2 manifest is a valid v3 manifest: every v3 key is optional.

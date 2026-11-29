@@ -1,7 +1,7 @@
 import fs from 'fs'
 import { search } from 'jmespath'
 import { z } from 'zod'
-import { EncodingProfileSchema, ManifestContextSchema } from '../../contract'
+import { ActionDescriptorSchema, EncodingProfileSchema, ManifestContextSchema } from '../../contract'
 import { logger } from '../platform/logger'
 
 const Keys = z.array(z.string().min(1).max(100)).max(100)
@@ -11,6 +11,9 @@ const SourceId = z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9._-]*$/, 'low
 const EnvName = z.string().regex(/^[A-Z_][A-Z0-9_]*$/)
 
 const FieldPolicy = z.object({ node: Keys.optional(), link: Keys.optional(), activity: Keys.optional() }).strict().default({})
+
+// Read actions this source may run, and actions to treat as writes. Nothing by default.
+const ActionPolicy = z.object({ allow: Keys.default([]), write: Keys.default([]) }).strict().default({})
 
 // Events Graph calls only the base URLs listed here, never one a browser supplies.
 export const RemoteSourceConfigSchema = z.object({
@@ -26,6 +29,7 @@ export const RemoteSourceConfigSchema = z.object({
   maxReconnects: z.number().int().nonnegative().max(100).default(5),
   // attrs keys that may reach the browser; every other attrs key is dropped. None by default.
   fieldPolicy: FieldPolicy,
+  actions: ActionPolicy,
 }).strict()
 
 const JmesPath = z.string().min(1).max(2000).refine((expression) => {
@@ -44,10 +48,19 @@ const McpContextSchema = z.object({
   // What the fields and kinds mean, said by the operator since an MCP server cannot say it.
   fields: ManifestContextSchema.innerType().shape.fields,
   kinds: ManifestContextSchema.innerType().shape.kinds,
+  actions: z.array(ActionDescriptorSchema).max(50).optional(),
+  // The tool each action that runs on the server calls. `arguments` is evaluated over { target, params }; `result`
+  // maps the tool's answer to details or to nodes and links to add. Without `result` the tool answers in the contract.
+  actionTools: z.record(z.string().min(1).max(100), z.object({
+    tool: z.string().min(1).max(200),
+    arguments: JmesPath.optional(),
+    result: z.object({ details: JmesPath.optional(), nodes: JmesPath.optional(), links: JmesPath.optional() }).strict().optional(),
+  }).strict()).optional(),
 }).strict()
   .refine((c) => (c.tool === undefined) !== (c.resource === undefined), 'a context names either a tool or a resource')
   .refine((c) => !c.subscribe || c.resource !== undefined, 'only a resource can be subscribed to')
-  .refine((c) => ManifestContextSchema.safeParse({ id: c.id, label: '', streamable: false, fields: c.fields, kinds: c.kinds }).success, 'fields or kinds break the manifest rules')
+  .refine((c) => ManifestContextSchema.safeParse({ id: c.id, label: '', streamable: false, fields: c.fields, kinds: c.kinds, actions: c.actions }).success, 'fields, kinds or actions break the manifest rules')
+  .refine((c) => (c.actions || []).every((action) => action.effect === 'navigate' || c.actionTools?.[action.id] !== undefined), 'every action that runs on the server needs an actionTools entry')
 
 const McpTransportSchema = z.discriminatedUnion('type', [
   z.object({
@@ -77,6 +90,7 @@ export const McpSourceConfigSchema = z.object({
   // A subscribed resource is re-read at most this often, however often it reports a change.
   minReadIntervalMs: z.number().int().nonnegative().max(60000).default(250),
   fieldPolicy: FieldPolicy,
+  actions: ActionPolicy,
 }).strict()
 
 export const SourcesConfigSchema = z.object({

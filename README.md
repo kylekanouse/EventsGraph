@@ -77,7 +77,8 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - The audio files in `public/assets/audio/` have no recorded licence.
 - Hand poses in rooms rely on A-Frame's `tracked-controls` and have not been tried on a headset.
 - No rendering limits (node counts, activity rates) have been measured; the benchmark is the place to record them.
-- The viewer protocol has no per-connection request rate limit (spec, §7).
+- The viewer protocol limits actions per connection, but not how often a connection opens and closes feeds (spec, §7).
+- Write actions are declared in the contract but never run.
 
 ## Licence
 

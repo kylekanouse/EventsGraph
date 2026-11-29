@@ -42,6 +42,10 @@ export default class GraphState {
 
   hasLink(source: string, target: string): boolean { return this._links.has(linkKey(source, target)) }
 
+  node(id: string): Node | undefined { return this._nodes.get(id) }
+
+  link(source: string, target: string): Link | undefined { return this._links.get(linkKey(source, target)) }
+
   toGraph(): { nodes: Node[], links: Link[] } {
     return { nodes: [...this._nodes.values()], links: [...this._links.values()] }
   }

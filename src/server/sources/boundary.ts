@@ -13,9 +13,17 @@ export interface BoundaryEvent {
 
 export type BoundaryReport = (event: BoundaryEvent) => void
 
+// Which declared actions may run. `allow` lists reads; `write` lists actions treated as writes whatever the source
+// declares. Without one, the source is code in this repository and its reads may run.
+export interface ActionPolicy {
+  allow: string[]
+  write: string[]
+}
+
 export interface SourcePolicy {
   // Attrs keys allowed through. Without one, the context's declared manifest fields are the policy.
   fieldPolicy?: FieldPolicy
+  actions?: ActionPolicy
   limits: ContractLimits
   maxPayloadsPerSecond: number
   // A source that keeps sending invalid payloads is given up on rather than logged forever.
@@ -26,7 +34,7 @@ export const DEFAULT_POLICY: SourcePolicy = { limits: DEFAULT_LIMITS, maxPayload
 
 const schemasFor = new Map<ContractLimits, ReturnType<typeof createSchemas>['Payload']>()
 
-const payloadSchema = (limits: ContractLimits) => {
+export const payloadSchema = (limits: ContractLimits) => {
   let schema = schemasFor.get(limits)
   if (!schema) { schema = createSchemas(limits).Payload; schemasFor.set(limits, schema) }
   return schema

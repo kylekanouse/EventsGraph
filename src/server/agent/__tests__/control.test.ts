@@ -80,7 +80,7 @@ describe('agent control over MCP', () => {
 
   it('offers the scene commands as tools', async () => {
     const tools = (await client.listTools()).tools.map((tool) => tool.name).sort()
-    expect(tools).toEqual(['close_feed', 'describe_scene', 'filter_kinds', 'focus_node', 'list_oracles', 'list_sessions', 'open_feed'])
+    expect(tools).toEqual(['close_feed', 'describe_scene', 'filter_kinds', 'focus_node', 'list_oracles', 'list_sessions', 'open_feed', 'run_action'])
   })
 
   it('acts on no session whose viewer has not allowed it', async () => {
@@ -159,7 +159,7 @@ describe('agent control with a token', () => {
 
       const withToken = new Client({ name: 'token', version: '1.0.0' })
       await withToken.connect(new StreamableHTTPClientTransport(new URL(control.url), { requestInit: { headers: { Authorization: 'Bearer s3cret' } } }))
-      expect((await withToken.listTools()).tools.length).toBe(7)
+      expect((await withToken.listTools()).tools.length).toBe(8)
       await withToken.close()
     } finally {
       await control.close()
@@ -183,7 +183,7 @@ describe('agent control sessions', () => {
       await wait(150)
       const late = new Client({ name: 'late', version: '1.0.0' })
       await late.connect(new StreamableHTTPClientTransport(new URL(control.url)))
-      expect((await late.listTools()).tools.length).toBe(7)
+      expect((await late.listTools()).tools.length).toBe(8)
       await late.close()
     } finally {
       await control.close()

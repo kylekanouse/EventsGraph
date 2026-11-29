@@ -194,6 +194,7 @@ type Manifest = {
     encoding?: EncodingProfile   // §6.3
     fields?: { node?: FieldRef[], link?: FieldRef[], activity?: FieldRef[] }   // attrs keys the context sends
     kinds?: { node?: NodeKind[], link?: LinkKind[], activity?: ActivityKind[] }
+    actions?: ActionDescriptor[]   // at most 50, unique ids
   }>
 }
 
@@ -228,6 +229,36 @@ and the encoding profile, and says so.
   viewer claims no health at all. The same function (`healthOf` in `semantics.ts`) runs on the server and the viewer.
 - **Kinds** give labels, plurals, relation phrases in both directions, and an activity kind's default outcome.
 - **Rules.** A field key appears at most once per list, and a kind at most once per kind list.
+
+**Actions** (`src/contract/actions.ts`) say what a viewer can do with an entity beyond looking at it.
+
+```ts
+type ActionDescriptor = {
+  id: string, label: string, description?: string
+  target: 'node' | 'link' | 'scene'
+  match?: Record<string, string | number | boolean>   // as in encoding rules: kind, group, attrs.<key>
+  effect: 'navigate' | 'read' | 'write'
+  url?: string                   // navigate only: an RFC 6570 level 1 template
+  params?: ParamsSchema          // §4.7
+  result?: 'details' | 'delta' | 'message'            // read and write: what comes back
+  confirm?: string               // write: what the viewer agrees to
+}
+```
+
+- **`navigate`** opens a link in the viewer's browser; nothing runs on the server. `url` must start with a literal
+  `http://` or `https://` scheme and host, and may use `{id}`, `{kind}`, `{label}`, `{source}`, `{target}` and
+  `{attrs.<key>}`. Values are percent-encoded, so an attribute cannot change the host or the scheme.
+- **`read`** runs on the source and answers `details` (a document for the inspector), `delta` (applied to the scene
+  like any feed delta, with the next `seq`) or `message` (a line of text).
+- **`describe`** is a reserved id: a read of `details` on a node or link, which the inspector asks for when it opens.
+- **`write`** is declared but Events Graph does not run writes yet.
+- **Details document:** at most 12 sections, each `{ title, fields: [{ label, value, unit? }] }` (at most 50),
+  `{ title, table: { columns, rows } }` (at most 20 columns and 200 rows), or `{ title, links: [{ title, url }] }` (at
+  most 20, http(s) only).
+- **Who decides.** For a configured source, a read runs only if the operator lists it in `actions.allow` in
+  `sources.json`; an action listed in `actions.write` is treated as a write whatever the source declares. Built-in
+  oracles' reads run. Every attempt writes one audit line to the server log (session, oracle, context, feed, action,
+  effect, target, parameter keys but not values, outcome, time).
 
 ### 4.7 Parameters
 
@@ -269,6 +300,7 @@ added.
 | `GET /eventsgraph/v2/manifest` | A manifest (§4.6) |
 | `POST /eventsgraph/v2/contexts/{contextId}/query` | A snapshot message for the params in the JSON body. Used for contexts that do not stream |
 | `GET /eventsgraph/v2/contexts/{contextId}/feed?params=<url-encoded JSON>` | `text/event-stream`. Each event's `event:` is the message `type`, `id:` its `seq`, `data:` the message JSON. Starts with a snapshot |
+| `POST /eventsgraph/v2/contexts/{contextId}/actions/{actionId}` | For a context that declares read actions: body `{ target: { node } \| { link: { source, target } } \| { scene: true }, params }`, answer `{ type: 'details', details }`, `{ type: 'delta', delta, at? }` or `{ type: 'message', text }`. Same auth, timeout and size limit as a query |
 | `GET /eventsgraph/v2/health` | `{ "ok": true }`. Events Graph does not call it; it is for the operator's monitoring |
 
 The source side uses server-sent events rather than WebSockets because the flow is one-way, SSE is plain HTTP with a
@@ -309,6 +341,7 @@ browser supplies.
 | `maxMessagesPerSecond` | Payload rate limit (§5.4) | 200 |
 | `maxReconnects` | Reconnects before the feed fails with `source-unavailable` | 5 |
 | `fieldPolicy` | `attrs` keys allowed through, per node, link and activity | none |
+| `actions` | `{ allow: [ids], write: [ids] }`: reads that may run, and actions to treat as writes | none |
 
 A source that is down when Events Graph starts is retried, at most every 10 seconds, when the oracles are next
 listed.
@@ -347,11 +380,17 @@ tools and resources named in its configuration as contexts.
 | Field | Meaning | Default |
 | :-- | :-- | :-- |
 | `transport` | `{ "type": "stdio", command, args?, cwd?, passEnv? }` or `{ "type": "http", url, authTokenEnv? }`. A stdio server gets a minimal environment plus only the variables in `passEnv` | — |
-| `contexts[]` | Each names a `tool` or a `resource`, with optional `label`, `mapping`, `encoding` and `subscribe` (resources only) | — |
+| `contexts[]` | Each names a `tool` or a `resource`, with optional `label`, `mapping`, `encoding`, `subscribe` (resources only), `fields`, `kinds`, `actions` and `actionTools` | — |
 | `timeoutMs` | Connect and request timeout | 10000 |
 | `maxMessageBytes` | Largest answer | 1 MiB |
 | `minReadIntervalMs` | A subscribed resource is re-read at most this often; updates during a read cause one more read, not one each | 250 |
 | `fieldPolicy` | As for remote sources | none |
+| `actions` | As for remote sources | none |
+
+A context's `actions` are descriptors (§4.6). Each one that runs on the server needs an `actionTools` entry naming
+the `tool` to call, optional `arguments` (a JMESPath expression over `{ target, params }`), and an optional `result`
+mapping: `details` (JMESPath to a details document) or `nodes` and `links` (JMESPath to nodes and links to add). Without
+`result` the tool must answer in the contract.
 
 A mapped field the input lacks is left out rather than sent as null. Each answer must be a valid snapshot (unique
 ids, no dangling links) or the feed ends with an `error`. A context whose tool is missing, or whose resource cannot
@@ -385,6 +424,10 @@ export const example = defineOracle({
     streamable: true,
     params: { type: 'object', properties: { rate: { type: 'integer', minimum: 1, maximum: 20, default: 5 } } },
     fields: { node: ['status'] },        // attrs keys this context sends; others are dropped
+    actions: [{                          // optional: each declared action with the code that answers it
+      action: { id: 'describe', label: 'Describe', target: 'node', effect: 'read', result: 'details' },
+      run: async (target) => ({ type: 'details', details: { sections: [{ title: 'Facts', fields: [{ label: 'Id', value: (target as { id: string }).id }] }] } }),
+    }],
     open: (params, sink) => {
       sink({ type: 'snapshot', graph: { nodes: [{ id: 'a', kind: 'service', attrs: { status: 'ok' } }], links: [] } })
       const timer = setInterval(() => sink({ type: 'activity', activity: { id: String(Date.now()), at: new Date().toISOString(), kind: 'ping', node: 'a' } }), 1000)
@@ -518,6 +561,7 @@ Socket.IO on the Events Graph server. Requests are objects, answered through Soc
 | server → viewer | `feedMessage` | a message (§4.4) | — |
 | server → viewer | `feedRejected` | `{ feed, type, reason }` | — |
 | server → viewer | `feedEnded` | `{ feed, status: 'completed' \| 'failed' \| 'closed', reason? }` | — |
+| viewer → server | `runAction` | `{ feed, action, target, params? }` | `{ ok: true, result: { type: 'details', details } \| { type: 'delta', changed } \| { type: 'message', text } }` or `{ ok: false, reason }` |
 | server → viewer | `feedHealth` | `{ feed, received, applied, invalid, rateLimited, rejected, lastPayloadAt?, sourceAt? }` | — |
 | server → viewer | `agentCommand` | a command (§8) | the page's answer |
 
@@ -531,9 +575,13 @@ Socket.IO on the Events Graph server. Requests are objects, answered through Soc
   `applied` (accepted by the session), `invalid` (outside the contract, or a link removed), `rateLimited` and
   `rejected` (refused by the graph rules). It is sent at most once a second per feed, only after a count changed.
   Shapes: `src/contract/viewer.ts`.
+- **Actions.** `runAction` runs a declared action (§4.6) on a node or link the feed has sent, or on the scene. A
+  target the feed never sent is refused, so a viewer cannot probe ids. A `delta` answer arrives as an ordinary
+  `feedMessage` with the next `seq`; the acknowledgement says how many changes it carried. A session may have at
+  most 4 actions running and start at most 5 a second.
 - **Isolation.** Each connection is its own session. One viewer's feeds and messages never reach another.
-- **No inbound rate limit.** Requests are validated, and a viewer may hold at most 4 feeds, but how often a connection
-  sends requests is not limited. Put Events Graph behind something that limits it before exposing it beyond trusted
+- **No inbound rate limit for feeds.** Requests are validated, and a viewer may hold at most 4 feeds, but how often a
+  connection opens and closes feeds is not limited (actions are). Put Events Graph behind something that limits it before exposing it beyond trusted
   viewers.
 
 **HTTP.** `GET /api/oracles` answers `{ oracles: Manifest[] }`: every oracle that can be reached, with a valid
@@ -554,12 +602,13 @@ control on". With one such session, tools act on it; with several, they need its
 | Tool | Does |
 | :-- | :-- |
 | `list_sessions` | Sessions that allow agent control, with their open feeds (`feed`, `oracle`, `context`, `status`) |
-| `list_oracles` | Oracles, their contexts and each context's params |
+| `list_oracles` | Oracles, their contexts, each context's params and its read actions |
 | `open_feed` | `{ oracle, context, params? }`. The viewer's page opens the feed the way the HUD does, so it is checked and encoded the same way, and the HUD shows the context with the agent's params. Answers with the feed id and `receiving`, `completed`, `failed` (with the reason) or `waiting` |
 | `close_feed` | Closes the session's feeds; the scene keeps what it shows |
 | `focus_node` | `{ node }`, an id or an exact label. Selects the node and moves the camera to it |
 | `filter_kinds` | `{ kinds? }`. Shows only nodes of those kinds; no kinds shows all. Opening another context clears it |
 | `describe_scene` | `{ kind?, limit? }`. Node and link counts, counts by kind, the selected node, the filter, the open feeds and a list of nodes |
+| `run_action` | `{ action, node? \| link?, params?, feed? }`. Runs a read action the context declares (`list_oracles` lists them), under the same policy as a viewer's; a delta answer is applied to the viewer's scene |
 
 ## 9. Rooms and presence
 

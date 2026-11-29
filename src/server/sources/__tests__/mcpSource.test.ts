@@ -270,3 +270,46 @@ describe('McpOracle over streamable HTTP', () => {
     expect(feed[0].type).toBe('snapshot')
   }, 10000)
 })
+
+describe('McpOracle actions, against the example MCP server', () => {
+
+  let oracle: McpOracle
+
+  const params = { type: 'object', properties: { region: { type: 'string', enum: ['north', 'south'], default: 'south' } } }
+
+  beforeAll(async () => {
+    oracle = new McpOracle(stdioConfig({
+      contexts: [{
+        ...CONTEXTS[1],
+        actions: [
+          { id: 'describe', label: 'Region', target: 'node', effect: 'read', result: 'details' },
+          { id: 'neighbours', label: 'Other region', target: 'node', effect: 'read', result: 'delta', params },
+        ],
+        actionTools: {
+          describe: { tool: 'list_hosts', arguments: '{region: `north`}', result: { details: '{sections: [{title: region, table: {columns: [`host`, `load`], rows: hosts[].[name, load]}}]}' } },
+          neighbours: { tool: 'list_hosts', arguments: '{region: params.region}', result: { nodes: 'hosts[].{id: name, kind: role}', links: 'cables[].{source: from, target: to}' } },
+        },
+      }],
+    }))
+    expect(await oracle.refresh()).toBe(true)
+  })
+
+  afterAll(async () => { await oracle?.close() })
+
+  it('declares the configured actions and maps tool answers to details and deltas', async () => {
+    const context = oracle.manifest()?.contexts.find((c) => c.id === 'hosts')
+    expect(context?.actions?.map((a) => a.id)).toEqual(['describe', 'neighbours'])
+    const details = await oracle.run(context as never, context?.actions?.[0] as never, { id: 'north-host-1' }, {}) as { type: string, details: { sections: Array<{ title: string, table: { rows: unknown[][] } }> } }
+    expect(details.type).toBe('details')
+    expect(details.details.sections[0].title).toBe('north')
+    expect(details.details.sections[0].table.rows[0]).toEqual(['north-host-1', 17])
+    const delta = await oracle.run(context as never, context?.actions?.[1] as never, { id: 'north-host-1' }, { region: 'south' }) as { delta: { upsertNodes: Array<{ id: string }>, upsertLinks: unknown[] } }
+    expect(delta.delta.upsertNodes.map((n) => n.id)).toContain('south-host-2')
+    expect(delta.delta.upsertLinks).toHaveLength(4)
+  })
+
+  it('refuses a config whose server-side action has no tool', () => {
+    expect(McpSourceConfigSchema.safeParse({ id: 'm', adapter: 'mcp', transport: { type: 'stdio', command: 'node' }, contexts: [{ id: 'c', tool: 't', actions: [{ id: 'x', label: 'X', target: 'node', effect: 'read', result: 'message' }] }] }).success).toBe(false)
+  })
+})
+

@@ -1,8 +1,10 @@
 import { Socket } from 'socket.io-client'
-import { FeedEnded, FeedHealth, FeedRejected, Manifest, Message, OpenFeedAnswer, OpenFeedRequest } from '../../contract'
+import { FeedEnded, FeedHealth, FeedRejected, Manifest, Message, OpenFeedAnswer, OpenFeedRequest, RunActionAnswer, RunActionRequest } from '../../contract'
 import { Withheld, fetchManifests, fetchOracles } from '../lib/manifests'
 
 const OPEN_TIMEOUT_MS: number = 10000
+
+const ACTION_TIMEOUT_MS: number = 20000
 
 /**
  * FeedClient
@@ -66,6 +68,14 @@ export default class FeedClient {
         }
         if (answer.ok) { this._current = answer.feed }
         resolve(answer)
+      })
+    })
+  }
+
+  runAction(request: RunActionRequest): Promise<RunActionAnswer> {
+    return new Promise((resolve) => {
+      this._socket.timeout(ACTION_TIMEOUT_MS).emit('runAction', request, (err: Error | null, answer: RunActionAnswer): void => {
+        resolve(err ? { ok: false, reason: 'the server did not answer' } : answer)
       })
     })
   }

@@ -61,6 +61,8 @@ export interface DetailsInputs {
   source?: { oracle: string, context: string }
   swatch?: (node: Readonly<Node>) => Rgb | undefined
   withheld?: (entity: 'node' | 'link') => number | undefined
+  // The source's declared actions that apply to an entity.
+  actions?: (ref: EntityRef, record: Readonly<Node> | Readonly<Link>) => AvailableAction[]
 }
 
 const SUMMARY_PRIMARY: number = 2
@@ -134,7 +136,7 @@ export const buildNodeDetails = (id: string, inputs: DetailsInputs, previous?: E
     connections,
     activity: activityOf(inputs, refKey(ref)),
     record: { ...node },
-    actions: nodeActions(node),
+    actions: [...nodeActions(node), ...(inputs.actions?.(ref, node) ?? [])],
   }
 }
 
@@ -164,7 +166,7 @@ export const buildLinkDetails = (link: { source: string, target: string }, input
     ],
     activity: activityOf(inputs, refKey(ref)),
     record: { ...record },
-    actions: [],
+    actions: inputs.actions?.(ref, record) ?? [],
   }
 }
 
