@@ -1,9 +1,10 @@
-import { Asset, Link, Manifest, ManifestSchema, Node, OpenFeedRequest, Payload, RunActionRequest, checkParams } from '../../contract'
+import { Asset, Link, Manifest, ManifestSchema, Node, Ontology, OpenFeedRequest, Payload, RunActionRequest, checkParams, retained } from '../../contract'
+import { effectiveOntology } from '../../compose/ontology'
 import { PreparedAction, prepareAction } from './actions'
 import ControlGate, { ControlCaller } from './controls'
 import { logger } from '../platform/logger'
 import { BoundaryReport, DEFAULT_POLICY, SourcePolicy, openThroughBoundary } from './boundary'
-import { ViewConfig, Withheld, effectiveManifest, withViews, withheldFields } from './effectiveManifest'
+import { ViewConfig, Withheld, effectiveManifest, withOntology, withViews, withheldFields } from './effectiveManifest'
 import { catalogueOf } from './catalogue'
 import { Close, ControlDescriptor, OracleAdapter, Subscriber } from './OracleAdapter'
 
@@ -34,8 +35,11 @@ export default class OracleRegistry {
 
   private _reported: Set<string> = new Set()
 
-  constructor(views: ViewConfig = { overlays: {}, assets: catalogueOf() }) {
+  private _operatorOntology: Ontology | undefined
+
+  constructor(views: ViewConfig = { overlays: {}, assets: catalogueOf() }, operatorOntology?: Ontology) {
     this._views = views
+    this._operatorOntology = operatorOntology
   }
 
   // The asset catalogue views may name.
@@ -80,8 +84,8 @@ export default class OracleRegistry {
   }
 
   // Sources that cannot be reached, and manifests outside the contract, are left out. Each lists only the fields
-  // its field policy lets through.
-  listManifests(): Manifest[] {
+  // its field policy lets through, and the views that survive merging.
+  private _sourceManifests(): Manifest[] {
     return [...this._entries.values()].flatMap(({ adapter, policy }) => {
       const manifest = adapter.manifest()
       if (!manifest) { return [] }
@@ -92,6 +96,16 @@ export default class OracleRegistry {
       }
       return [withViews(effectiveManifest(checked.data, policy.fieldPolicy), this._views, (where, problems) => this._report(where, problems))]
     })
+  }
+
+  // The deployment's ontology over every source, with the operator's on top.
+  ontology(): Ontology { return effectiveOntology(this._sourceManifests(), this._operatorOntology) }
+
+  // What viewers read: each source's manifest with the effective ontology's labels, layer defaults and looks.
+  listManifests(): Manifest[] {
+    const manifests = this._sourceManifests()
+    const ontology = effectiveOntology(manifests, this._operatorOntology)
+    return manifests.map((manifest) => withOntology(manifest, ontology))
   }
 
   async manifests(): Promise<Manifest[]> {
@@ -128,7 +142,12 @@ export default class OracleRegistry {
     const params = checkParams(context.params, request.params || {})
     if (!params.ok) { throw new Error(params.reason) }
 
-    return { start: (sink, report, subscriber) => openThroughBoundary(id, entry.adapter, context, params.params, entry.policy, sink, report, subscriber) }
+    const ontology = this.ontology()
+    // A snapshot's backlog keeps only what its occurrence types retain.
+    const retaining = (sink: (payload: Payload) => void) => (payload: Payload): void => sink(payload.type === 'snapshot' && payload.activities
+      ? { ...payload, activities: retained(payload.activities, ontology, Date.now(), (activity) => ({ kind: activity.kind, at: Date.parse(activity.at) })) }
+      : payload)
+    return { start: (sink, report, subscriber) => openThroughBoundary(id, entry.adapter, context, params.params, entry.policy, retaining(sink), report, subscriber) }
   }
 
   // The session's ActionRunner port: resolves the oracle and its served context, then hands over to the broker.

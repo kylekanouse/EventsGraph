@@ -11,7 +11,7 @@ let server: Server | undefined
 
 const serve = async (token: string | undefined, ontology?: Ontology): Promise<{ base: string, connected: () => boolean }> => {
   let connected = true
-  const registry = new OracleRegistry()
+  const registry = new OracleRegistry(undefined, ontology)
   registry.register(defineOracle({
     id: 'demo',
     label: 'Demo',
@@ -23,7 +23,7 @@ const serve = async (token: string | undefined, ontology?: Ontology): Promise<{ 
   }))
   const app = express()
   app.use(express.json())
-  app.use('/api', createApiRouter(registry, token, ontology))
+  app.use('/api', createApiRouter(registry, token))
   server = app.listen(0)
   await new Promise((resolve) => server?.once('listening', resolve))
   return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`, connected: () => connected }

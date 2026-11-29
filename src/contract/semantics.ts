@@ -10,16 +10,23 @@ export const HealthSchema = z.enum(['ok', 'warning', 'critical', 'unknown', 'ina
 
 export const OutcomeSchema = z.enum(['ok', 'warning', 'error'])
 
-export const FieldDescriptorSchema = z.object({
+// group: entities sharing the value belong together. position: the value places the entity in a space.
+export const ROLES = ['health', 'primary', 'secondary', 'group', 'detail', 'position', 'identifier', 'hidden'] as const
+
+export const FieldShape = {
   key: Key,
   label: z.string().max(100).optional(),
   type: z.enum(['string', 'number', 'boolean', 'time']).optional(),
   unit: z.string().max(20).optional(),
   format: z.enum(['number', 'percent', 'duration', 'bytes', 'time']).optional(),
-  role: z.enum(['health', 'primary', 'secondary', 'detail', 'identifier', 'hidden']).optional(),
+  role: z.enum(ROLES).optional(),
   // Maps the field's values to the health scale.
   health: z.record(z.string().max(200), HealthSchema).optional(),
-}).strict().refine((field) => field.health === undefined || field.role === 'health', { message: 'a health map needs role "health"' })
+}
+
+export const healthNeedsRole = (field: { health?: unknown, role?: string }): boolean => field.health === undefined || field.role === 'health'
+
+export const FieldDescriptorSchema = z.object(FieldShape).strict().refine(healthNeedsRole, { message: 'a health map needs role "health"' })
 
 // A field is named by its key alone, or described.
 export const FieldRefSchema = z.union([Key, FieldDescriptorSchema])

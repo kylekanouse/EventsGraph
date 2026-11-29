@@ -1,5 +1,5 @@
 import { Socket } from 'socket.io-client'
-import { Asset, Manifest, ManifestContext, Message, Ontology, OpenFeedAnswer, OpenFeedRequest } from '../../contract'
+import { Asset, Manifest, ManifestContext, Message, Ontology, OpenFeedAnswer, OpenFeedRequest, entityType, relationType } from '../../contract'
 import EventsGraphRenderer from '../lib/EventsGraph'
 import FeedClient from '../feed/FeedClient'
 import { ContractMismatch, Withheld } from '../lib/manifests'
@@ -223,7 +223,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       const meaning = semantics.get()
       const health = meaning.declaresHealth ? buildOverview(inputs()).health : undefined
       const errorsDeclared = (meaning.context?.kinds?.activity || []).some((kind) => kind.outcome === 'error')
-      return legendFromEncoding(meaning.profile, records(), swatch, health, errorsDeclared).map((section) => section.title !== 'Kinds' ? section : {
+      return legendFromEncoding(meaning.profile, records(), swatch, health, errorsDeclared, (key, value, kind) => meaning.valueLabel(key, value, kind)).map((section) => section.title !== 'Kinds' ? section : {
         ...section,
         rows: section.rows.map((row) => ({ ...row, label: meaning.kindLabel(row.kind || undefined, row.count !== 1) })),
       })
@@ -283,8 +283,11 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   let contextKey: string | undefined
 
   const setupFor = (context: ManifestContext | undefined, meaning: Semantics, view: ViewSpec | undefined): LayerSetup => ({
-    nodeKinds: (context?.kinds?.node ?? []).map((k) => ({ kind: k.kind, label: meaning.kindLabel(k.kind, true), hidden: k.hidden })),
-    linkKinds: (context?.kinds?.link ?? []).map((k) => ({ kind: k.kind, label: k.label ?? k.kind })),
+    nodeKinds: (context?.kinds?.node ?? []).map((k) => {
+      const type = entityType(meaning.ontology, k.kind)
+      return { kind: k.kind, label: type?.layer?.label ?? meaning.kindLabel(k.kind, true), hidden: type?.layer?.hidden ?? k.hidden }
+    }),
+    linkKinds: (context?.kinds?.link ?? []).map((k) => ({ kind: k.kind, label: k.label ?? k.kind, hidden: relationType(meaning.ontology, k.kind)?.display === 'never' })),
     layers: view?.layers,
     foundation: foundationLayers(view, catalogue),
   })
@@ -320,6 +323,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     useView(chooseView(viewList, search, saved.view), saved.layers ?? { visible: {}, opacity: {}, min: {} })
     meaningVersion++
     log.setErrorTest((activity) => meaning.outcomeOf(activity) === 'error')
+    log.setRetention(ontology)
     countThrottle.mark()
   }
 

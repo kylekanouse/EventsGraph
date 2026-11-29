@@ -58,7 +58,7 @@ const io = require("socket.io")(server, {
 
 // Every oracle: the in-process ones and those configured in the sources file. Remote manifests are read in the
 // background; one that is down is retried when the oracles are listed.
-const registry = buildRegistry(loadSourcesConfig())
+const registry = buildRegistry(loadSourcesConfig(), {}, loadOperatorOntology())
 void registry.refreshAll()
 
 // Setup socket
@@ -82,7 +82,7 @@ app.get('/', (req:Request, res:Response) => {
     res.sendFile('/dist/index.html')
 })
 
-app.use('/api', createApiRouter(registry, process.env.EVENTSGRAPH_OPERATOR_TOKEN || undefined, loadOperatorOntology()))
+app.use('/api', createApiRouter(registry, process.env.EVENTSGRAPH_OPERATOR_TOKEN || undefined))
 
 app.get('*', function(req, res) {
   logger.warn({ path: req.path }, 'Unknown route')

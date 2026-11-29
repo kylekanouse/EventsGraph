@@ -1,6 +1,8 @@
 import { Activity, DetailsDocument, Link, Node, Payload } from '../../../../contract'
 import World from '../../../../compose/World'
 import { deliverable } from '../../../../compose/IdentityTable'
+import { mergeRulesOf } from '../../../../compose/ontology'
+import { QUAKE_TYPE } from './ontology'
 import { diffGraphs, isEmptyDelta } from '../../mcpMapping'
 import { EventIdAnswer, QuakeApis } from './apis'
 import { Identity, recordRef, resolveIdentity } from './identity'
@@ -63,7 +65,7 @@ const emptyFeed = (connected: boolean): FeedState => ({ status: connected ? 'loa
 
 const emptyRecords = (): Record<Agency, Map<string, QuakeRecord>> => ({ usgs: new Map(), emsc: new Map() })
 
-const RULES = { precedence: ['usgs', 'emsc'], tolerance: { magnitude: 0.2, depthKm: 15 } }
+const RULES = mergeRulesOf([QUAKE_TYPE], ['usgs', 'emsc'])
 
 const mergedInto = (events: ReturnType<World['takeEvents']>): Map<string, string[]> => {
   const into = new Map<string, string[]>()

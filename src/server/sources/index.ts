@@ -1,4 +1,4 @@
-import { DEFAULT_LIMITS } from '../../contract'
+import { DEFAULT_LIMITS, Ontology } from '../../contract'
 import { DEFAULT_POLICY, SourcePolicy } from './boundary'
 import { McpSourceConfig, RemoteSourceConfig, SourcesConfig } from './config'
 import { inProcessOracles } from './inprocess'
@@ -21,8 +21,8 @@ export interface RegistryDeps {
 }
 
 // The in-process oracles, then the configured sources in file order; a configured id already taken is ignored.
-export const buildRegistry = (config: SourcesConfig = { oracles: [], assets: [], views: {} }, deps: RegistryDeps = {}): OracleRegistry => {
-  const registry = new OracleRegistry({ overlays: config.views, assets: catalogueOf(config.assets) })
+export const buildRegistry = (config: SourcesConfig = { oracles: [], assets: [], views: {} }, deps: RegistryDeps = {}, ontology?: Ontology): OracleRegistry => {
+  const registry = new OracleRegistry({ overlays: config.views, assets: catalogueOf(config.assets) }, ontology)
   inProcessOracles().forEach((oracle) => registry.register(oracle))
   config.oracles.forEach((source) => {
     const adapter = source.adapter === 'mcp' ? new McpOracle(source, deps.mcp) : new RemoteHttpSseOracle(source, deps.remote)

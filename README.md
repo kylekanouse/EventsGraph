@@ -45,8 +45,8 @@ Sources declare views (spaces, foundations, layers) in their manifests. The oper
 and patches, adds or reorders any context's views with `assets` and `views` in `sources.json` (spec, §6.1).
 
 Every source's kinds and fields are its implicit ontology. A deployment can name and describe its types once, for
-every source, in `src/server/ontology.json` (template: `src/server/ontology.example.json`); its labels and
-properties win over each source's own.
+every source, in `src/server/ontology.json` (template: `src/server/ontology.example.json`): labels, layer defaults, looks, value
+labels, merge rules and retention per type, which win over each source's own.
 
 To build a source, read [`docs/instructions/ai/EVENTSGRAPH_API_CONNECTOR_SPEC.md`](docs/instructions/ai/EVENTSGRAPH_API_CONNECTOR_SPEC.md):
 the graph contract, the source protocols, encoding profiles, the viewer protocol, agent control and rooms.
@@ -105,7 +105,9 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - The operator's status-bar menu runs controls with no parameters or one enumerated parameter; others need the HTTP
   API.
 - A viewer's *Quakes nearby* answers last until their feed closes; nothing clears them sooner.
-- The operator's view overlays and assets are read once at startup; changing them needs a restart.
+- The operator's view overlays, assets and ontology are read once at startup; changing them needs a restart.
+- Ontology intents are declared and served, but actions still do the running.
+- There is no entity cap per composite context yet; a feed's graph is bounded by the session's size limits.
 - The headset Layers page and its menu-button binding have not been tried on a headset.
 - An implicit ontology gives every type all of its context's node fields, since contract fields are per context,
   not per kind; a quake's panel can list a region's empty fields.

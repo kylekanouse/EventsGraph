@@ -1,4 +1,4 @@
-import { Activity, Node } from '../../contract'
+import { Activity, Node, Ontology, retained } from '../../contract'
 import { Scheduler, Store, createStore, createThrottle, realScheduler } from './store'
 
 export interface FieldChange {
@@ -132,6 +132,8 @@ export default class EventLog {
 
   private _updated: Map<string, Updated> = new Map()
 
+  private _ontology: Ontology | undefined
+
   constructor(options: { scheduler?: Scheduler, isError?: (activity: Activity) => boolean } = {}) {
     this._scheduler = options.scheduler || realScheduler
     this._isError = options.isError || ((activity) => activity.kind.toLowerCase() === 'error')
@@ -158,7 +160,20 @@ export default class EventLog {
   private _push(entry: LogEntry): void {
     this._ring.push(entry)
     if (this._ring.length > LOG_SIZE) { this._ring.shift() }
+    this._prune()
     this._throttle.mark()
+  }
+
+  // Activities beyond what their occurrence types retain leave the log; nothing else does.
+  private _prune(): void {
+    if (!this._ontology?.occurrences?.some((type) => type.retain)) { return }
+    const kept = retained(this._ring, this._ontology, this._scheduler.now(), (entry) => entry.type === 'activity' ? { kind: entry.activity.kind, at: entry.at } : undefined)
+    if (kept.length !== this._ring.length) { this._ring = kept; this._throttle.mark() }
+  }
+
+  setRetention(ontology: Ontology | undefined): void {
+    this._ontology = ontology
+    this._prune()
   }
 
   // When each node last changed: the source's time when the payload carried one, else when the viewer received it.
@@ -267,7 +282,10 @@ export default class EventLog {
   }
 
   // Recomputes rates as time passes even when nothing arrives.
-  tick(): void { this._throttle.mark() }
+  tick(): void {
+    this._prune()
+    this._throttle.mark()
+  }
 
   dispose(): void { this._throttle.dispose() }
 }

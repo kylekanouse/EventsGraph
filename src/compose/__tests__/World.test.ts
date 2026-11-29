@@ -32,6 +32,17 @@ describe('World', () => {
     expect(q1?.bySource.emsc).toEqual({ magnitude: 5.1, region: 'VANUATU REGION' })
   })
 
+  it('chooses a property\'s value by its merge rule: the largest, the smallest, or the latest report', () => {
+    const merged = (merge: Record<string, 'max' | 'min' | 'latest' | 'precedence'>, at?: { usgs: number, emsc: number }) => {
+      const w = new World({ precedence: ['usgs', 'emsc'], merge })
+      w.set('emsc', emsc, at?.emsc)
+      w.set('usgs', usgs, at?.usgs)
+      return w.entity('Quake:q1')?.props.magnitude
+    }
+    expect([merged({ magnitude: 'max' }), merged({ magnitude: 'min' }), merged({ magnitude: 'precedence' })]).toEqual([5.1, 4.8, 4.8])
+    expect([merged({ magnitude: 'latest' }, { usgs: 1, emsc: 2 }), merged({ magnitude: 'latest' }, { usgs: 3, emsc: 2 }), merged({ magnitude: 'latest' })]).toEqual([5.1, 4.8, 4.8])
+  })
+
   it('reports a conflict only beyond a property\'s tolerance', () => {
     expect(world().entity('Quake:q1')?.conflicts).toEqual([{ property: 'magnitude', values: { emsc: 5.1, usgs: 4.8 } }])
     const close = world()

@@ -21,6 +21,9 @@ export interface MergeRules {
   precedence: string[]
   // The properties checked for conflicts between sources: numbers may differ by this much, anything else not at all.
   tolerance?: Record<string, number>
+  // How a property's value is chosen when sources differ: precedence (the default), the latest report, the largest
+  // or the smallest number.
+  merge?: Record<string, 'precedence' | 'latest' | 'max' | 'min'>
 }
 
 export interface Conflict {
@@ -70,6 +73,8 @@ export default class World {
 
   private _contributions  : Map<string, Contribution>   = new Map()
 
+  private _reportedAt     : Map<string, number>         = new Map()
+
   private _identity       : IdentityTable
 
   private _groups         : Map<string, string[][]>     = new Map()
@@ -85,8 +90,10 @@ export default class World {
 
   get identity(): IdentityTable { return this._identity }
 
-  set(source: string, contribution: Contribution): void {
+  // `at` is when the source reported this, for properties merged by the latest report.
+  set(source: string, contribution: Contribution, at?: number): void {
     this._contributions.set(source, contribution)
+    if (at === undefined) { this._reportedAt.delete(source) } else { this._reportedAt.set(source, at) }
     this._cache = undefined
   }
 
@@ -105,6 +112,7 @@ export default class World {
   }
 
   retract(source: string): boolean {
+    this._reportedAt.delete(source)
     const had = this._contributions.delete(source)
     if (had) { this._cache = undefined }
     return had
@@ -119,6 +127,17 @@ export default class World {
 
   private _ordered(sources: Iterable<string>): string[] {
     return [...sources].sort((a, b) => this._rank(a) - this._rank(b) || a.localeCompare(b))
+  }
+
+  // `present` is in precedence order, so ties keep the earlier source.
+  private _choose(rule: NonNullable<MergeRules['merge']>[string], present: Array<{ source: string, value: Value }>): Value | undefined {
+    if (!present.length || rule === 'precedence') { return undefined }
+    if (rule === 'latest') {
+      return present.reduce((best, next) => (this._reportedAt.get(next.source) ?? -Infinity) > (this._reportedAt.get(best.source) ?? -Infinity) ? next : best).value
+    }
+    const numbers = present.filter((entry) => typeof entry.value === 'number')
+    if (!numbers.length) { return undefined }
+    return numbers.reduce((best, next) => (rule === 'max' ? (next.value as number) > (best.value as number) : (next.value as number) < (best.value as number)) ? next : best).value
   }
 
   private _conflicts(bySource: Record<string, Props>): Conflict[] {
@@ -178,6 +197,10 @@ export default class World {
       const sources = this._ordered(Object.keys(bySource))
       const props: Props = {}
       ;[...sources].reverse().forEach((source) => Object.assign(props, bySource[source]))
+      Object.entries(this._rules.merge ?? {}).forEach(([property, rule]) => {
+        const chosen = this._choose(rule, sources.flatMap((source) => bySource[source][property] === undefined ? [] : [{ source, value: bySource[source][property] }]))
+        if (chosen !== undefined) { props[property] = chosen }
+      })
       entities.set(id, { ...ref, id, aliases: [...aliases], props, bySource, sources, conflicts: this._conflicts(bySource), stub: false })
     })
 

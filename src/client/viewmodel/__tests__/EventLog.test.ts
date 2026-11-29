@@ -29,6 +29,20 @@ describe('EventLog', () => {
     expect(log.recent('node:svc', 2).map((e) => e.n)).toEqual([LOG_SIZE + 21, LOG_SIZE + 20])
   })
 
+  it('keeps only what an occurrence type retains: the newest of its count, none past its age', () => {
+    const { scheduler, advance } = clock()
+    const log = new EventLog({ scheduler })
+    log.setRetention({ version: '1.0.0', occurrences: [{ type: 'request', retain: { count: 5, ageSec: 30 } }] })
+    for (let i = 0; i < 12; i++) { log.activity(request(i)) }
+    log.activity({ id: 'e', at: '2026-11-28T00:00:00Z', kind: 'Error', node: 'svc' })
+    const entries = () => (log as unknown as { _snapshot(): ReturnType<typeof log.store.get> })._snapshot().entries
+    expect(entries().map((e) => e.type === 'activity' ? e.activity.id : '')).toEqual(['r7', 'r8', 'r9', 'r10', 'r11', 'e'])
+    advance(31_000)
+    log.tick()
+    expect(entries().map((e) => e.type === 'activity' ? e.activity.id : '')).toEqual(['e'])
+    expect(log.entity('node:svc').counts).toEqual({ request: 12, Error: 1 })
+  })
+
   it('forgets counts older than a minute and computes the rate over recent seconds', () => {
     const { scheduler, advance } = clock()
     const log = new EventLog({ scheduler })

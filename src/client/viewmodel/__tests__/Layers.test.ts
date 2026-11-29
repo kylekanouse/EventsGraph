@@ -101,6 +101,12 @@ describe('Layers', () => {
     expect(layers.state.specs.some((spec) => spec.id === 'orphan')).toBe(false)
   })
 
+  it('starts a relation the ontology displays never as a hidden layer', () => {
+    const layers = new Layers()
+    layers.configure({ ...SETUP, linkKinds: [{ kind: 'inRegion', label: 'in', hidden: true }] })
+    expect(layers.visibleLink({ kind: 'inRegion' })).toBe(false)
+  })
+
   it('counts changes from the defaults, and resets to them', () => {
     const layers = configured()
     layers.setVisible('type:locator', true)

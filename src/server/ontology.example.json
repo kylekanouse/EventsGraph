@@ -7,16 +7,25 @@
       "plural": "Earthquakes",
       "key": ["id"],
       "properties": [
-        { "key": "magnitude", "label": "Magnitude", "type": "number", "role": "primary" },
-        { "key": "depthKm", "label": "Depth", "type": "number", "unit": "km", "role": "secondary" }
-      ]
+        { "key": "magnitude", "label": "Magnitude", "type": "number", "role": "primary", "tolerance": 0.2 },
+        { "key": "depthKm", "label": "Depth", "type": "number", "unit": "km", "role": "secondary", "tolerance": 15 },
+        { "key": "lens", "role": "hidden", "values": { "both": "Both agencies", "usgs": "USGS only", "emsc": "EMSC only" } },
+        { "key": "region", "role": "group" },
+        { "key": "lat", "role": "position" },
+        { "key": "lon", "role": "position" }
+      ],
+      "layer": { "label": "Earthquakes" }
     },
     { "type": "Region", "label": "Seismic region", "plural": "Seismic regions", "key": ["id"] }
   ],
   "relations": [
-    { "type": "inRegion", "label": "in", "inverseLabel": "contains", "from": "Quake", "to": "Region" }
+    { "type": "inRegion", "label": "in", "inverseLabel": "contains", "from": "Quake", "to": "Region" },
+    { "type": "locatedBy", "label": "located by", "inverseLabel": "located", "from": "Quake", "to": "Agency", "display": "never" }
   ],
   "occurrences": [
-    { "type": "QuakeDetected", "label": "New quake" }
+    { "type": "QuakeDetected", "label": "New quake", "on": "Quake", "retain": { "count": 200, "ageSec": 86400 } }
+  ],
+  "intents": [
+    { "intent": "nearby", "on": "Quake", "label": "Quakes nearby", "effect": "read", "scope": "viewer", "result": "facts", "decomposition": "all" }
   ]
 }

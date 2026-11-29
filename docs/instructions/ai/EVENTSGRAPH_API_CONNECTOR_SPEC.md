@@ -259,14 +259,27 @@ and the encoding profile, and says so.
 ```ts
 type Ontology = {
   version: string                       // semantic version, such as 1.0.0
-  entities?: Array<{ type: string, label?: string, plural?: string, key: string[], properties?: FieldDescriptor[] }>
-  relations?: Array<{ type: string, label?: string, inverseLabel?: string, from?: string, to?: string }>
-  occurrences?: Array<{ type: string, label?: string, outcome?: Outcome, properties?: FieldDescriptor[] }>
+  entities?: Array<{ type: string, label?: string, plural?: string, key: string[], properties?: Property[],
+                     layer?: { label?: string, hidden?: boolean },          // how the type's automatic layer starts
+                     encoding?: NodeRule /* without match */ }>             // how its entities look, from any source
+  relations?: Array<{ type: string, label?: string, inverseLabel?: string, from?: string, to?: string,
+                      display?: 'always' | 'never', encoding?: LinkRule /* without match */ }>
+  occurrences?: Array<{ type: string, label?: string, outcome?: Outcome, on?: string | { from: string, to: string },
+                        properties?: Property[], retain?: { count?: number, ageSec?: number } }>
+  intents?: Array<{ intent: string, on: string, label: string, description?: string, effect: 'navigate' | 'read' | 'write',
+                    scope?: 'viewer' | 'shared', params?: ParamsSchema, result?: 'details' | 'facts' | 'message',
+                    confirm?: string /* required for write */, decomposition?: 'owner' | 'all' | 'sequence' }>
+}
+type Property = FieldDescriptor & {
+  merge?: 'precedence' | 'latest' | 'max' | 'min'   // which source's value is shown; precedence by default
+  tolerance?: number                                 // how far numbers may differ before sources disagree
+  values?: Record<string, string>                    // what each value means, in the legend and the panels
 }
 ```
 
-A type is the `kind` of the nodes, links or activities it describes; properties are field descriptors. No source has
-to declare one:
+A type is the `kind` of the nodes, links or activities it describes. Roles add `group` (entities sharing the value
+belong together) and `position` (the value places the entity in a space) to those of fields. No source has to
+declare an ontology:
 
 - **Implicit ontology.** Each context's declarations already are one. Every node kind it names in `kinds`, its
   encoding's `match` or its actions' `match` is an entity type keyed by the node `id`, with the context's node fields
@@ -280,9 +293,18 @@ to declare one:
   field by the operator's ontology, which can also add types. Its version is the operator's, or `0.0.0`. It is served
   with the manifests (§7).
 
-The viewer reads labels, plurals, relation phrases, outcomes, properties and the health property from the type
-first, then from the context's own declarations, so two contexts that declare the same type show it with one label
-and one legend row.
+**The ontology outranks the source.** The server serves each context with its types applied: kinds take their types'
+labels, plurals and starting visibility (`layer.hidden`), relations and occurrences theirs, and the context's encoding
+ends with each type's look, so it wins. The viewer then reads labels, properties, value labels and the health
+property from the type first; automatic layers take the type's `layer.label`, and a relation displayed `never`
+starts hidden. Two contexts that declare the same type therefore share one label, legend row, layer and look.
+
+- **Merge rules** drive how the composition World chooses a property's value when sources differ, and when they are
+  said to disagree. The quakes oracle's own merge rules are a `Quake` type of this kind.
+- **Retention** bounds a stream's occurrences: a snapshot's backlog is cut to what each type retains before it
+  reaches the session, and the viewer's event log keeps no more of a type than its rule allows (`retained` in
+  `src/contract/ontology.ts`, so both apply the same rule).
+- **Intents** are declared and served; actions still do the running until intents are routed to sources.
 
 **Actions** (`src/contract/actions.ts`) say what a viewer can do with an entity beyond looking at it.
 

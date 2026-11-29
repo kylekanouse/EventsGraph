@@ -1,4 +1,4 @@
-import { Asset, FieldRef, Manifest, ManifestContext, ViewOverlay, fieldKey } from '../../contract'
+import { Asset, FieldRef, Manifest, ManifestContext, Ontology, ViewOverlay, entityType, fieldKey, occurrenceType, relationType } from '../../contract'
 import { implicitOntology } from '../../compose/ontology'
 import { effectiveViews } from '../../compose/views'
 import { FieldPolicy } from './fieldPolicy'
@@ -81,3 +81,42 @@ export const withViews = (manifest: Manifest, config: ViewConfig, report: ViewRe
     }),
   }
 }
+
+const defined = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T
+
+/**
+ * withOntology
+ *
+ * @description Each context as the ontology sees it, which outranks the source: its kinds take their types' labels,
+ *              plurals and starting visibility, relations and occurrences theirs, and its encoding ends with each
+ *              type's look, so the same type reads and looks the same in every context.
+ */
+
+export const withOntology = (manifest: Manifest, ontology: Ontology): Manifest => ({
+  ...manifest,
+  contexts: manifest.contexts.map((context) => {
+    const implicit = implicitOntology(context)
+    const nodeTypes = (implicit.entities ?? []).map((t) => entityType(ontology, t.type)).filter((t): t is NonNullable<typeof t> => !!t)
+    const relationTypes = (implicit.relations ?? []).map((t) => relationType(ontology, t.type)).filter((t): t is NonNullable<typeof t> => !!t)
+    const occurrenceTypes = (implicit.occurrences ?? []).map((t) => occurrenceType(ontology, t.type)).filter((t): t is NonNullable<typeof t> => !!t)
+    if (!nodeTypes.length && !relationTypes.length && !occurrenceTypes.length) { return context }
+    const node = nodeTypes.map((type) => {
+      const declared = context.kinds?.node?.find((k) => k.kind === type.type)
+      return defined({ ...declared, kind: type.type, label: type.label ?? declared?.label, plural: type.plural ?? declared?.plural, hidden: type.layer?.hidden ?? declared?.hidden })
+    })
+    const link = relationTypes.map((type) => {
+      const declared = context.kinds?.link?.find((k) => k.kind === type.type)
+      return defined({ ...declared, kind: type.type, label: type.label ?? declared?.label, inverseLabel: type.inverseLabel ?? declared?.inverseLabel })
+    })
+    const activity = occurrenceTypes.map((type) => {
+      const declared = context.kinds?.activity?.find((k) => k.kind === type.type)
+      return defined({ ...declared, kind: type.type, label: type.label ?? declared?.label, outcome: type.outcome ?? declared?.outcome })
+    })
+    const nodeRules = nodeTypes.flatMap((type) => type.encoding ? [{ match: { kind: type.type }, ...type.encoding }] : [])
+    const linkRules = relationTypes.flatMap((type) => type.encoding ? [{ match: { kind: type.type }, ...type.encoding }] : [])
+    const encoding = nodeRules.length || linkRules.length
+      ? { ...context.encoding, nodes: [...(context.encoding?.nodes ?? []), ...nodeRules], links: [...(context.encoding?.links ?? []), ...linkRules] }
+      : context.encoding
+    return { ...context, kinds: defined({ ...context.kinds, node: node.length ? node : context.kinds?.node, link: link.length ? link : context.kinds?.link, activity: activity.length ? activity : context.kinds?.activity }), ...(encoding ? { encoding } : {}) }
+  }),
+})

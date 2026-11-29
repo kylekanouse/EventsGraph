@@ -89,3 +89,15 @@ describe('Semantics (ontology)', () => {
     expect([meaning.activityLabel('fault'), meaning.outcomeOf({ kind: 'fault' })]).toEqual(['Fault', 'warning'])
   })
 })
+
+describe('Semantics (value labels)', () => {
+
+  it('reads a value\'s label from its type, or any type naming the property, in fields and on request', () => {
+    const ontology = { version: '1.0.0', entities: [{ type: 'service', key: ['id'], properties: [{ key: 'tier', values: { t1: 'Tier one' } }] }] }
+    const meaning = new Semantics(declared, declared.encoding, ontology)
+    expect(meaning.fields('node', { tier: 't1' }, 'service').find((f) => f.key === 'tier')?.display).toBe('Tier one')
+    expect([meaning.valueLabel('tier', 't1'), meaning.valueLabel('tier', 't2', 'service'), meaning.valueLabel('other', 't1')]).toEqual(['Tier one', undefined, undefined])
+    const rows = legendFromEncoding({ nodes: [{ match: { kind: 'service' }, color: { from: 'attrs.tier', map: { t1: '#fff', t2: '#000' } } }] }, [], () => undefined, undefined, false, (key, value, kind) => meaning.valueLabel(key, value, kind))
+    expect(rows.find((s) => s.title === 'Node colour')?.rows.map((r) => r.label)).toEqual(['Tier one', 'tier: t2'])
+  })
+})

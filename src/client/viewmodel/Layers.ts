@@ -116,7 +116,7 @@ export default class Layers {
   configure(setup: LayerSetup, state?: LayerState): void {
     const automatic: LayerSpec[] = [
       ...setup.nodeKinds.map((k): LayerSpec => ({ id: typeLayer(k.kind), label: k.label, select: { type: k.kind }, ...(k.hidden ? { visible: false } : {}) })),
-      ...setup.linkKinds.map((k): LayerSpec => ({ id: relationLayer(k.kind), label: k.label, of: 'links', select: { type: k.kind } })),
+      ...setup.linkKinds.map((k): LayerSpec => ({ id: relationLayer(k.kind), label: k.label, of: 'links', select: { type: k.kind }, ...(k.hidden ? { visible: false } : {}) })),
       { id: OVERLAY_LAYER, label: 'Your results', hint: 'only you see these', select: { where: { overlay: true } } },
     ]
     this.store.set({ specs: merged(automatic, setup.layers ?? []), foundation: setup.foundation ?? [], state: state ?? this.state.state })

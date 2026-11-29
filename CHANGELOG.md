@@ -47,6 +47,12 @@ conventions.
 - **Scene engine.** The scene port gains `constrain` (hold any set of axes), `pull` (positioning forces towards an
   axis value or a radius), `setForces` (centring on or off) and a world transform that picking and node positions
   follow.
+- **The full ontology.** Types gain layer defaults and a look (an encoding rule without a match), relations a
+  display and a look, occurrences retention, and properties merge rules, tolerances and value labels; roles add
+  `group` and `position`; intents are declared. The server serves each context with its types applied, so a type has
+  one label, layer and look across contexts and the operator's ontology outranks the source. Retention cuts a
+  snapshot's backlog and bounds the viewer's event log. The World merges properties by precedence, latest report,
+  maximum or minimum, and the quakes oracle takes its merge rules from a declared type.
 - **Views from configuration.** Contexts declare `views` in their manifests (spaces, foundations, layers, scale,
   poses, navigation), keyed on types and properties; colour maps take `labels` for the legend. `sources.json` gains an
   asset catalogue (`assets`) and view overlays (`views`, for `*` or `<oracle>/<context>`), merged by id over the

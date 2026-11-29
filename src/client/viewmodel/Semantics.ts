@@ -1,14 +1,14 @@
 import {
   Activity, EncodingProfile, FieldDescriptor, HEALTH_SEVERITY, Health, Link, ManifestContext, Node, Ontology, Outcome, entityType, healthField,
-  healthOf, occurrenceType, propertiesOf, relationType,
+  ROLES, healthOf, occurrenceType, propertiesOf, relationType,
 } from '../../contract'
 import { formatValue, ValueFormat } from './format'
 
-export type FieldRole = 'health' | 'primary' | 'secondary' | 'detail' | 'identifier' | 'hidden'
+export type FieldRole = typeof ROLES[number]
 
 export type { Health, Outcome }
 
-const ROLE_ORDER: Record<FieldRole, number> = { health: 0, primary: 1, secondary: 2, detail: 3, identifier: 4, hidden: 5 }
+const ROLE_ORDER: Record<FieldRole, number> = Object.fromEntries(ROLES.map((role, i) => [role, i])) as Record<FieldRole, number>
 
 export interface HealthLook {
   label: string
@@ -130,7 +130,7 @@ export default class Semantics {
         key: field.key,
         label: field.label ?? titleCase(field.key),
         value,
-        display: formatValue(value, { format: field.format }),
+        display: (field as { values?: Record<string, string> }).values?.[String(value)] ?? formatValue(value, { format: field.format }),
         role,
         basis: described ? 'declared' : 'inferred',
         ...(field.unit ? { unit: field.unit } : {}),
@@ -140,6 +140,13 @@ export default class Semantics {
       return { out, i, rank: ROLE_ORDER[role] }
     })
     return resolved.sort((a, b) => a.rank - b.rank || a.i - b.i).map(({ out }) => out)
+  }
+
+  // What a property's value means, from its type's value labels, or any type's when the type is not known.
+  valueLabel(key: string, value: unknown, kind?: string): string | undefined {
+    const own = entityType(this.ontology, kind)?.properties?.find((property) => property.key === key)?.values
+    const labels = own ?? (this.ontology?.entities ?? []).flatMap((type) => type.properties ?? []).find((property) => property.key === key && property.values)?.values
+    return labels?.[String(value)]
   }
 
   // Undefined when the source declares no health field: then nothing on screen claims a health.
