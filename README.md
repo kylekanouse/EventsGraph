@@ -40,6 +40,8 @@ Others are configured, not compiled:
 
 - **Translated sources** are configuration only: polled JSON, a websocket or a JSON-lines file, read by JMESPath
   bindings and matched by registered resolvers.
+- **Composite contexts** merge contexts of any sources into one shared world, with per-viewer overlays, per-source
+  health and attributed details (`examples/composite/`).
 
 List them in `src/server/sources.json` (template: `src/server/sources.example.json`). Working examples are in
 `examples/remote-source/`, `examples/mcp-source/` and `examples/translated/`. To run the earthquake world from
@@ -113,10 +115,11 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - A viewer's *Quakes nearby* answers last until their feed closes; nothing clears them sooner.
 - The operator's view overlays, assets and ontology are read once at startup; changing them needs a restart.
 - Ontology intents are declared and served, but actions still do the running.
-- There is no entity cap per composite context yet; a feed's graph is bounded by the session's size limits.
-- The earthquake world from configuration has no Nearby, Details document, operator controls or per-viewer overlays,
-  and no agency feed nodes or region centroids; the built-in quakes oracle keeps them until the server World and
-  intents arrive.
+- The earthquake world from configuration has no Nearby (a read that fans out to every agency) and no region
+  centroids; the built-in quakes oracle keeps them until intents arrive.
+- A composite's members can only attach occurrences to their own nodes; a log that names another source's entities
+  belongs in a translated source with that source as an input.
+- The operator menu names controls without their context, so two composites' controls read alike.
 - The headset Layers page and its menu-button binding have not been tried on a headset.
 - An implicit ontology gives every type all of its context's node fields, since contract fields are per context,
   not per kind; a quake's panel can list a region's empty fields.

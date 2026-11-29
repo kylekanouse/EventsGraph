@@ -167,6 +167,49 @@ export const TranslatedSourceConfigSchema = z.object({
   try { compileProjection({ labels: config.context.labels, attrs: config.context.attrs }) } catch (err) { issue(['context'], (err as Error).message) }
 })
 
+export const COMPOSITE_ORACLE: string = 'composite'
+
+// A composite context: member contexts of any sources, merged into one World every viewer shares.
+export const CompositeConfigSchema = z.object({
+  id: SourceId,
+  label: z.string().max(200),
+  // In precedence order: the first member's values win where members differ.
+  sources: z.array(z.object({
+    id: SourceId,
+    label: z.string().max(200).optional(),
+    oracle: z.string().min(1).max(100),
+    context: z.string().min(1).max(100),
+    params: z.record(z.unknown()).default({}),
+  }).strict()).min(1).max(20),
+  endpoints: z.record(z.string().min(1).max(100), EndpointUrl).default({}),
+  resolvers: z.array(ResolverSchema).max(20).default([]),
+  types: z.array(EntityTypeSchema).max(100).default([]),
+  announce: z.array(z.object({ added: z.string().min(1).max(100), occurrence: z.string().min(1).max(100) }).strict()).max(20).default([]),
+  // At most this many entities are shown; the longest known go first.
+  cap: z.number().int().positive().max(100000).default(10000),
+  fields: ManifestContextSchema.innerType().shape.fields,
+  kinds: ManifestContextSchema.innerType().shape.kinds,
+  encoding: EncodingProfileSchema.optional(),
+  views: ManifestContextSchema.innerType().shape.views,
+  labels: z.record(z.string().min(1).max(100), ExpressionSchema).optional(),
+  attrs: z.record(z.string().min(1).max(100), ExpressionSchema).optional(),
+}).strict().superRefine((config, ctx) => {
+  const issue = (path: Array<string | number>, message: string): void => { ctx.addIssue({ code: z.ZodIssueCode.custom, path, message }) }
+  const members = new Set<string>()
+  config.sources.forEach((source, i) => {
+    if (members.has(source.id)) { issue(['sources', i, 'id'], `member ${source.id} appears twice`) }
+    members.add(source.id)
+    if (source.oracle.toLowerCase() === COMPOSITE_ORACLE) { issue(['sources', i, 'oracle'], 'a composite cannot contain a composite') }
+  })
+  config.resolvers.forEach((resolver, i) => {
+    const named = resolver.kind === 'association' ? resolver.between : resolver.kind === 'service' ? [resolver.from, resolver.to] : []
+    named.forEach((member) => { if (!members.has(member)) { issue(['resolvers', i], `no member ${member}`) } })
+    if (resolver.kind === 'service' && !config.endpoints[resolver.endpoint]) { issue(['resolvers', i, 'endpoint'], `no endpoint ${resolver.endpoint}`) }
+    if (resolver.kind === 'service') { try { compile(resolver.answer.key); if (resolver.answer.misfit) { compile(resolver.answer.misfit) } } catch (err) { issue(['resolvers', i, 'answer'], (err as Error).message) } }
+  })
+  try { compileProjection({ labels: config.labels, attrs: config.attrs }) } catch (err) { issue([], (err as Error).message) }
+})
+
 // `*` applies to every context; `<oracle>/<context>` to one, after `*`.
 const OverlayKey = z.string().regex(/^(\*|[^/\s]+\/[^/\s]+)$/, '* or <oracle>/<context>')
 
@@ -175,7 +218,14 @@ export const SourcesConfigSchema = z.object({
   // Local files foundations may name by id, each with its credit; they extend and override the built-in catalogue.
   assets: z.array(AssetSchema).max(200).default([]),
   views: z.record(OverlayKey, ViewOverlaySchema).default({}),
+  composites: z.array(CompositeConfigSchema).max(50).default([]),
 }).strict().superRefine((config, ctx) => {
+  const composites = new Set<string>()
+  config.composites.forEach(({ id }, i) => {
+    if (composites.has(id)) { ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['composites', i], message: `composite ${id} appears twice` }) }
+    composites.add(id)
+  })
+  if (config.oracles.some((oracle) => oracle.id === COMPOSITE_ORACLE)) { ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['oracles'], message: `the id ${COMPOSITE_ORACLE} is the composite oracle's` }) }
   const seen = new Set<string>()
   config.assets.forEach(({ id }, i) => {
     if (seen.has(id)) { ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['assets', i], message: `asset ${id} appears twice` }) }
@@ -187,6 +237,7 @@ export type RemoteSourceConfig = z.infer<typeof RemoteSourceConfigSchema>
 export type McpSourceConfig = z.infer<typeof McpSourceConfigSchema>
 export type McpContextConfig = McpSourceConfig['contexts'][number]
 export type TranslatedSourceConfig = z.infer<typeof TranslatedSourceConfigSchema>
+export type CompositeConfig = z.infer<typeof CompositeConfigSchema>
 export type SourcesConfig = z.infer<typeof SourcesConfigSchema>
 
 export const DEFAULT_SOURCES_PATH: string = 'src/server/sources.json'
@@ -194,7 +245,7 @@ export const DEFAULT_SOURCES_PATH: string = 'src/server/sources.json'
 // A missing file means no remote sources; an invalid one is reported and ignored rather than stopping the server.
 export const loadSourcesConfig = (path: string = process.env.EVENTSGRAPH_SOURCES_FILE || DEFAULT_SOURCES_PATH): SourcesConfig => {
 
-  if (!fs.existsSync(path)) { return { oracles: [], assets: [], views: {} } }
+  if (!fs.existsSync(path)) { return { oracles: [], assets: [], views: {}, composites: [] } }
 
   try {
     const result = SourcesConfigSchema.safeParse(JSON.parse(fs.readFileSync(path, 'utf8')))
@@ -204,5 +255,5 @@ export const loadSourcesConfig = (path: string = process.env.EVENTSGRAPH_SOURCES
     logger.error({ path, err }, 'sources: unreadable configuration, no remote sources loaded')
   }
 
-  return { oracles: [], assets: [], views: {} }
+  return { oracles: [], assets: [], views: {}, composites: [] }
 }

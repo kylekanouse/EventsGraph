@@ -364,6 +364,7 @@ There are four ways to provide data. All four go through the same feed boundary 
 | MCP source | An MCP server already exposes the data as tools or resources | None; a `sources.json` entry |
 | In-process oracle | You are contributing a source to Events Graph itself | A definition under `src/server/sources/inprocess/` |
 | Translated source | A public API, websocket or log file speaks its own JSON, and you can say how to read it | None; a `sources.json` entry (§5.4) |
+| Composite context | Several sources describe the same things, and viewers should see one world | None; a `composites` entry (§5.4) |
 
 ### 5.1 Remote source (HTTP + server-sent events)
 
@@ -594,6 +595,36 @@ only while someone watches. A working example, the earthquake world from USGS, E
   `announce` adds one when an entity of a type first appears after every input has delivered once.
 - **Policy.** Without a `fieldPolicy`, the context's declared fields are the policy, so undeclared attrs never leave
   the server.
+
+**Composite contexts.** `composites` in `sources.json` lists contexts of the composite oracle (id `composite`), each
+merging member contexts of any other sources into one World (a composite cannot contain a composite). An example is
+`examples/composite/quakes.sources.json`: the two agencies as separate translated sources, merged by a composite.
+
+```jsonc
+{ "id": "quakes", "label": "…",
+  "sources": [ { "id": "usgs", "label": "USGS", "oracle": "usgs-feed", "context": "recent" }, { "id": "emsc", … } ],
+  "endpoints": { … }, "resolvers": [ … ], "types": [ … ], "announce": [ … ], "cap": 10000,
+  "fields": …, "kinds": …, "encoding": …, "views": …, "labels": { … }, "attrs": { … } }
+```
+
+- **One World per composite context, shared.** Members open, through the registry and their own feed boundary, when
+  the first viewer opens the context, and close when the last leaves. Members are in precedence order.
+- **Facts from feeds.** A member's nodes are entities of their `kind` (`Node` without one), keyed by their id, or by
+  `<key>` when the id is `<kind>:<key>` as a World names its nodes; attrs and the label are properties. Links are
+  relations of their kind, activities occurrences. Resolvers apply across members as across a translated source's
+  inputs, including `mapping` tables on members' keys.
+- **Health.** Each member is a `Source` node (a hidden layer by default) with `status` (`opening`, `live`, `failed`,
+  `ended`, `disconnected`), `received`, `lastPayloadAt`, `error`, and `evicted`.
+- **Entity cap.** At most `cap` entities are shown, the longest known first; each member's `Source` node says how
+  many of its entities are over the cap.
+- **Details.** The built-in `describe` action answers with attribution: the values shown and who reported the entity,
+  what each member said, where members disagree, and how the reports were matched.
+- **Member actions.** A member's read and navigate actions on nodes appear as `<member>.<action>`. They run on the
+  member that holds the entity, through its action broker and policy. What a delta answer adds goes to the asking
+  viewer's **overlay** only (the action answers with a message), merged over the shared World in a World of that
+  viewer's own, and gone when their feed closes; other viewers never see it. Writes never pass through a composite.
+- **Operator controls.** *Disconnect a source* closes a member and retracts exactly its facts for every viewer;
+  *Reconnect a source* opens it again.
 
 ### 5.5 The feed boundary
 

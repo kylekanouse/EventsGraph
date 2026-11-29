@@ -1,4 +1,4 @@
-import { Asset, Link, Manifest, ManifestSchema, Node, Ontology, OpenFeedRequest, Payload, RunActionRequest, checkParams, retained } from '../../contract'
+import { Asset, Link, Manifest, ManifestContext, ManifestSchema, Node, Ontology, OpenFeedRequest, Payload, RunActionRequest, checkParams, retained } from '../../contract'
 import { effectiveOntology } from '../../compose/ontology'
 import { PreparedAction, prepareAction } from './actions'
 import ControlGate, { ControlCaller } from './controls'
@@ -96,6 +96,14 @@ export default class OracleRegistry {
       }
       return [withViews(effectiveManifest(checked.data, policy.fieldPolicy), this._views, (where, problems) => this._report(where, problems))]
     })
+  }
+
+  // One oracle's context with its field policy applied, read without listing every other oracle.
+  servedContext(oracleId: string, contextId: string): ManifestContext | undefined {
+    const entry = this._entries.get(oracleId.toLowerCase())
+    const checked = entry ? ManifestSchema.safeParse(entry.adapter.manifest()) : undefined
+    if (!entry || !checked?.success) { return undefined }
+    return effectiveManifest(checked.data, entry.policy.fieldPolicy).contexts.find((c) => c.id === contextId)
   }
 
   // The deployment's ontology over every source, with the operator's on top.

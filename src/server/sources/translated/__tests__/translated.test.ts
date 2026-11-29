@@ -62,7 +62,7 @@ describe('the earthquake world from configuration', () => {
     await vi.advanceTimersByTimeAsync(1000)
 
     const inCode = summary((hub as unknown as { _world: World })._world)
-    const configured = summary((oracle as unknown as { _world: World })._world)
+    const configured = summary((oracle as unknown as { _hub: { _world: World } })._hub._world)
     expect(configured).toEqual(inCode)
     expect(configured.entities.find((e) => e.id === 'Quake:usgs:us6000ue7w')?.aliases).toEqual(['emsc:20261128_0000382', 'usgs:us6000ue7w'])
     expect(configured.entities.some((e) => e.id === 'Quake:usgs:test-blast')).toBe(false)

@@ -47,6 +47,13 @@ conventions.
 - **Scene engine.** The scene port gains `constrain` (hold any set of axes), `pull` (positioning forces towards an
   axis value or a radius), `setForces` (centring on or off) and a world transform that picking and node positions
   follow.
+- **Composite contexts and the server World.** `composites` in `sources.json` merge member contexts of any sources
+  into one World per context, shared by every viewer and opened with the first. Members' nodes and links become facts,
+  resolvers apply across members, and each member's health is a `Source` node. Details are attributed to members; a
+  member's read actions run on the member that holds the entity, and what they find goes to the asking viewer's
+  overlay only. The operator can disconnect and reconnect a member, retracting exactly its facts. An entity cap shows
+  the longest known entities and reports what each member lost. `WorldHub` in `src/server/world/` is the shared core,
+  and translated sources run on it.
 - **Translated sources.** A `translated` source in `sources.json` is configuration only: inputs over `http-json`
   polling, `ws-json` (snapshot plus push) or a `json-lines` file; bindings that translate each answer into entities,
   relations and occurrences with JMESPath and a fixed set of registered helpers; `mapping`, `service` and `association`

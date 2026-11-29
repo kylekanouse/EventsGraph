@@ -4,7 +4,7 @@ import { Evaluate, compileAll } from './expression'
 import { Occurrence } from './translate'
 
 export interface Projection {
-  // Per type, the node's label, read from what is known of the entity.
+  // Per type, the node's label, read from what is known of the entity; `*` for any other type.
   labels?: Record<string, string>
   // Attrs every node gains, read the same way.
   attrs?: Record<string, string>
@@ -42,7 +42,7 @@ export const compileProjection = (projection: Projection = {}): CompiledProjecti
       if (isValue(value)) { attrs[name] = value }
     })
     const kept = Object.fromEntries(Object.entries(attrs).slice(0, DEFAULT_LIMITS.maxAttrs))
-    const label = labels[entity.type]?.(view)
+    const label = (labels[entity.type] ?? labels['*'])?.(view)
     return { id: entity.id, kind: entity.type, label: typeof label === 'string' ? label.slice(0, DEFAULT_LIMITS.maxTextLength) : entity.key, ...(Object.keys(kept).length ? { attrs: kept } : {}) }
   }
 

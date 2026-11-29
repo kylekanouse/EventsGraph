@@ -109,6 +109,15 @@ describe('architecture: dependency rules', () => {
     expect(adapters.filter((file) => /checkParams|applyFieldPolicy|checkAction|actionPolicy/.test(fs.readFileSync(path.join(root, file), 'utf8')))).toEqual([])
   })
 
+  it('the world reaches sources only through its port: no adapter, session, transport, agent or room', () => {
+    const adapters = ['src/server/sources/RemoteHttpSseOracle.ts', 'src/server/sources/McpOracle.ts', 'src/server/sources/inprocess/', 'src/server/sources/translated/', 'src/server/sources/OracleRegistry.ts', 'src/server/sources/index.ts']
+    expect([...adapters, 'src/server/session/', 'src/server/transport/', 'src/server/agent/', 'src/server/room/'].flatMap((to) => imported('src/server/world/', to))).toEqual([])
+  })
+
+  it('the session core never imports the world', () => {
+    expect(imported('src/server/session/', 'src/server/world/')).toEqual([])
+  })
+
   it('source integration does not know its consumers', () => {
     expect(['session', 'transport', 'agent'].flatMap((dir) => imported('src/server/sources/', `src/server/${dir}/`))).toEqual([])
   })
