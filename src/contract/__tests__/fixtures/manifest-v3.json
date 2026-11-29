@@ -1,0 +1,11 @@
+{
+  "contractVersion": "3",
+  "oracle": { "id": "described", "label": "A version 3 source" },
+  "contexts": [
+    {
+      "id": "live", "label": "Live", "streamable": true,
+      "fields": { "node": [{ "key": "status", "label": "Status", "role": "health", "health": { "up": "ok", "down": "critical" } }] },
+      "kinds": { "node": [{ "kind": "service", "label": "Service" }], "link": [{ "kind": "calls", "label": "calls", "inverseLabel": "called by" }] }
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "type": "delta",
+  "delta": { "removeNodes": ["b"], "upsertNodes": [{ "id": "a", "kind": "service" }] },
+  "identity": [{ "type": "merged", "from": "b", "into": "a" }],
+  "at": "2026-11-29T12:00:00Z"
+}

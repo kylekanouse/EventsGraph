@@ -11,6 +11,7 @@ import rateLimit from 'express-rate-limit'
 import initializeSocketIO from "./transport/socket"
 import { buildRegistry } from './sources'
 import { loadSourcesConfig } from './sources/config'
+import { loadOperatorOntology } from './sources/ontology'
 import { createApiRouter } from './transport/http'
 import SceneControl from './agent/SceneControl'
 import { startControlServer } from './agent/ControlServer'
@@ -81,7 +82,7 @@ app.get('/', (req:Request, res:Response) => {
     res.sendFile('/dist/index.html')
 })
 
-app.use('/api', createApiRouter(registry, process.env.EVENTSGRAPH_OPERATOR_TOKEN || undefined))
+app.use('/api', createApiRouter(registry, process.env.EVENTSGRAPH_OPERATOR_TOKEN || undefined, loadOperatorOntology()))
 
 app.get('*', function(req, res) {
   logger.warn({ path: req.path }, 'Unknown route')

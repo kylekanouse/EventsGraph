@@ -1,4 +1,4 @@
-import type { LayerSpec } from '../../viewmodel/Layers'
+import type { LayerPatch } from '../../viewmodel/Layers'
 
 // The view specification, held by the client until the contract carries it.
 
@@ -65,7 +65,7 @@ export interface ViewSpec {
   // What happens to nodes the space cannot place: left to the layout, or drawn to a shell around the space.
   unplaced?: 'free' | 'shell'
   foundation?: FoundationSpec[]
-  layers?: LayerSpec[]
+  layers?: LayerPatch[]
   // Names for the values of a property, shown in the legend in place of the raw value.
   valueLabels?: Record<string, Record<string, string>>
   navigation?: { desktop?: DesktopNavigation, headset?: HeadsetNavigation }

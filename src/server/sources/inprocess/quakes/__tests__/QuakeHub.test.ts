@@ -111,7 +111,7 @@ describe('QuakeHub', () => {
     ])
   })
 
-  it('keeps the older id when EventID matches two quakes already on screen, and names the one it absorbed', async () => {
+  it('keeps the older id when EventID matches two quakes already on screen, and says which it absorbed', async () => {
     apis.usgs = [usgsVanuatu]
     apis.emsc = [{ ...emscVanuatu, time: emscVanuatu.time + 120000 }]
     let answer: (value: { emscSourceId: string, misfit: number }) => void = () => {}
@@ -122,11 +122,13 @@ describe('QuakeHub', () => {
     answer({ emscSourceId: '2096890', misfit: 1.2 })
     await vi.advanceTimersByTimeAsync(0)
     const merge = payloads.find((p) => p.type === 'delta' && p.delta.removeNodes?.includes('Quake:emsc:20261128_0000382'))
-    expect(merge?.type === 'delta' && merge.delta.upsertNodes?.find((n) => n.id === 'Quake:usgs:us6000ue7w')?.attrs).toMatchObject({ lens: 'both', mergedFrom: 'Quake:emsc:20261128_0000382' })
+    expect(merge?.type === 'delta' && merge.delta.upsertNodes?.find((n) => n.id === 'Quake:usgs:us6000ue7w')?.attrs).toMatchObject({ lens: 'both' })
+    expect(merge?.type === 'delta' && merge.identity).toEqual([{ type: 'merged', from: 'Quake:emsc:20261128_0000382', into: 'Quake:usgs:us6000ue7w' }])
     expect(held().activities.map((a) => [a.kind, a.node])).toContainEqual(['QuakeMerged', 'Quake:usgs:us6000ue7w'])
 
+    const after = payloads.length
     await vi.advanceTimersByTimeAsync(60000)
-    expect(held().nodes.get('Quake:usgs:us6000ue7w')?.attrs?.mergedFrom).toBeUndefined()
+    expect(payloads.slice(after).some((p) => p.type === 'delta' && p.identity)).toBe(false)
   })
 
   it('retracts exactly what a disconnected agency contributed, and polls it again on reconnect', async () => {

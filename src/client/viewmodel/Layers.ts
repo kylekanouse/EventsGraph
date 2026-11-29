@@ -39,6 +39,9 @@ export interface LayerSpec {
   attribution?: string[]
 }
 
+// A view's layer: a new one needs a label and a selection; one patching an automatic layer may leave them out.
+export type LayerPatch = Omit<LayerSpec, 'label' | 'select'> & Partial<Pick<LayerSpec, 'label' | 'select'>>
+
 export interface FoundationLayer {
   id: string
   label: string
@@ -64,7 +67,7 @@ export interface KindDeclaration {
 export interface LayerSetup {
   nodeKinds: KindDeclaration[]
   linkKinds: KindDeclaration[]
-  layers?: LayerSpec[]
+  layers?: LayerPatch[]
   foundation?: FoundationLayer[]
 }
 
@@ -121,9 +124,13 @@ export const matches = (match: Match, entity: Entity): boolean => {
   return Object.entries(match.where ?? {}).every(([key, value]) => entity.attrs?.[key] === value)
 }
 
-const merged = (automatic: LayerSpec[], declared: LayerSpec[]): LayerSpec[] => {
+const merged = (automatic: LayerSpec[], declared: LayerPatch[]): LayerSpec[] => {
   const byId = new Map(automatic.map((spec) => [spec.id, spec]))
-  declared.forEach((spec) => byId.set(spec.id, { ...byId.get(spec.id), ...spec }))
+  declared.forEach((patch) => {
+    const base = byId.get(patch.id)
+    if (base) { byId.set(patch.id, { ...base, ...patch, label: patch.label ?? base.label, select: patch.select ?? base.select }); return }
+    if (patch.label && patch.select) { byId.set(patch.id, { ...patch, label: patch.label, select: patch.select }) }
+  })
   return [...byId.values()]
 }
 

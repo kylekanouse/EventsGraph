@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { SOURCE_VERSIONS } from './schemas'
 import { EncodingProfileSchema } from './encoding'
 import { EMPTY_PARAMS_SCHEMA, ParamsSchemaSchema } from './params'
 import { ActionDescriptorSchema } from './actions'
@@ -63,9 +64,9 @@ export const ManifestContextSchema = z.object({
   })
 })
 
-// A v2 manifest is a valid v3 manifest: every v3 key is optional.
+// A v2 manifest is a valid v3 or v4 manifest: every later key is optional.
 export const ManifestSchema = z.object({
-  contractVersion: z.enum(['2', '3']),
+  contractVersion: z.enum(SOURCE_VERSIONS),
   oracle: z.object({ id: Id, label: z.string().max(200), description: z.string().max(2000).optional() }).strict(),
   contexts: z.array(ManifestContextSchema),
 }).strict()

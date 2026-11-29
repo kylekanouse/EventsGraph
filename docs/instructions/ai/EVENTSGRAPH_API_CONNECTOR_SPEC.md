@@ -81,11 +81,23 @@ through nodes by kind, and filter by kind.
 
 ## 4. The graph contract
 
-Schemas: `src/contract/schemas.ts`, `manifest.ts`, `semantics.ts`, `params.ts`, `encoding.ts`, `graphRules.ts`,
-`requests.ts`. This is contract version 3. A version 2 source keeps working unchanged: every key version 3 added is
-optional, and a manifest may say `'2'` or `'3'`. A source must not send version 3 keys to a server on version 2,
-because every object is strict.
-Every object is strict: an unknown key makes it invalid. Open-ended data belongs in `attrs`.
+Schemas: `src/contract/schemas.ts`, `manifest.ts`, `semantics.ts`, `ontology.ts`, `params.ts`, `encoding.ts`,
+`graphRules.ts`, `requests.ts`. This is contract version 4.
+
+**Versions.** Every object is strict, so any key or message a reader does not know makes the whole thing invalid.
+The rules follow from that:
+
+- **New optional manifest keys stay in the version they arrive in.** A source must not send them to a server older
+  than they are; the server is upgraded first.
+- **New message types or message fields mean a new version.** Version 4 adds identity events on deltas (§4.4) and
+  the `contractVersion` the server announces with its manifests (§7).
+- **The server accepts sources declaring `'2'`, `'3'` or `'4'`**, and speaks only version 4 to viewers: every message
+  envelope says `'4'`.
+- **The viewer refuses a server on another version** before opening anything, and says which version each side
+  speaks, rather than failing message by message.
+- **Compatibility fixtures** for each version a server accepts live in `src/contract/__tests__/fixtures/`, and every
+  phase that touches the contract adds to them.
+Open-ended data belongs in `attrs`.
 
 ### 4.1 Node
 
@@ -139,6 +151,7 @@ type Payload =
       activities?: Activity[] }    // recent activities for the viewer's event log, at most 500
   | { type: 'delta',    delta: { upsertNodes?: Node[], removeNodes?: string[],
                                  upsertLinks?: Link[], removeLinks?: { source: string, target: string }[] },
+      identity?: IdentityEvent[],  // version 4
       at?: string }                // source time of the change
   | { type: 'activity', activity: Activity }
   | { type: 'progress', progress: number }          // 0 to 1
@@ -149,9 +162,16 @@ type Payload =
 A viewer receives **messages**: the same payload with an envelope that Events Graph assigns per viewer.
 
 ```ts
-type Message = { contractVersion: '3', feed: string, seq: number } & Payload
+type Message = { contractVersion: '4', feed: string, seq: number } & Payload
+
+type IdentityEvent = { type: 'merged' | 'split', from: string, into: string }   // node ids
 ```
 
+- **Identity events.** A source that keeps ids stable through matches says so on the delta that applies them.
+  `merged`: `from` became an alias of `into`; the delta removes `from`, and `into`, the older id, stays. `split`:
+  `into` was cut out of `from`, which lives on; both exist after the delta. The viewer moves its selection and
+  isolation from a merged id to its survivor, so a match made late (such as an EventID answer) keeps the quake the
+  viewer was reading selected.
 - **Source time.** `at` lets the viewer say when something was true at the source ("updated 4 s ago") rather than
   when it arrived ("received").
 - **Backlog.** A snapshot's `activities` seed the viewer's event log, so a new viewer does not start with an empty
@@ -177,6 +197,8 @@ with `feedRejected` (§7).
   `upsertNodes`, then `upsertLinks`. An upsert replaces the whole node or link. A link may name a node the same delta
   adds, but not an unknown node or one the delta removes, and no node may be both removed and upserted. Removing
   something the graph does not hold is not an error. A rejected delta changes nothing.
+- **Identity events**: a merged `from` must be held before the delta and removed by it, and its `into` held after
+  it; both ends of a split must be held after it. An event that does not fit rejects the whole delta.
 - **Activity**: must name a node, or a link by `source` and `target`, that the graph holds.
 - **Size**: a feed's graph holds at most 100,000 nodes and 200,000 links.
 
@@ -184,7 +206,7 @@ with `feedRejected` (§7).
 
 ```ts
 type Manifest = {
-  contractVersion: '2' | '3'
+  contractVersion: '2' | '3' | '4'
   oracle: { id: string, label: string, description?: string }
   contexts: Array<{
     id: string
@@ -231,6 +253,36 @@ and the encoding profile, and says so.
   node kind marked `hidden` starts as a hidden layer, with links to its nodes; the viewer can show it from the Layers
   panel or the legend.
 - **Rules.** A field key appears at most once per list, and a kind at most once per kind list.
+
+**Ontology.** The deployment's types, as data (`src/contract/ontology.ts`):
+
+```ts
+type Ontology = {
+  version: string                       // semantic version, such as 1.0.0
+  entities?: Array<{ type: string, label?: string, plural?: string, key: string[], properties?: FieldDescriptor[] }>
+  relations?: Array<{ type: string, label?: string, inverseLabel?: string, from?: string, to?: string }>
+  occurrences?: Array<{ type: string, label?: string, outcome?: Outcome, properties?: FieldDescriptor[] }>
+}
+```
+
+A type is the `kind` of the nodes, links or activities it describes; properties are field descriptors. No source has
+to declare one:
+
+- **Implicit ontology.** Each context's declarations already are one. Every node kind it names in `kinds`, its
+  encoding's `match` or its actions' `match` is an entity type keyed by the node `id`, with the context's node fields
+  as properties; link kinds are relation types, and activity kinds occurrence types with the activity fields. A
+  context that names no kinds has an empty one.
+- **Operator ontology.** An optional file, `EVENTSGRAPH_ONTOLOGY_FILE` (default `src/server/ontology.json`; template
+  `src/server/ontology.example.json`), validated at startup. A missing file means none; an invalid one is logged and
+  ignored.
+- **Effective ontology.** The implicit ontologies of every context, merged by type in the order the manifests are
+  listed (the first context to label a type labels it everywhere; properties merge by key), then patched field by
+  field by the operator's ontology, which can also add types. Its version is the operator's, or `0.0.0`. It is served
+  with the manifests (§7).
+
+The viewer reads labels, plurals, relation phrases, outcomes, properties and the health property from the type
+first, then from the context's own declarations, so two contexts that declare the same type show it with one label
+and one legend row.
 
 **Actions** (`src/contract/actions.ts`) say what a viewer can do with an entity beyond looking at it.
 
@@ -294,8 +346,8 @@ There are three ways to provide data. All three go through the same feed boundar
 
 **Endpoints the source implements:**
 
-The paths keep `/eventsgraph/v2/` under contract version 3: the protocol did not change, only optional keys were
-added.
+The paths keep `/eventsgraph/v2/` under contract versions 3 and 4: the protocol did not change, only optional keys
+were added. A remote source's messages carry its own declared version in their envelope.
 
 | Method and path | Answers |
 | :-- | :-- |
@@ -652,8 +704,10 @@ Socket.IO on the Events Graph server. Requests are objects, answered through Soc
   connection opens and closes feeds is not limited (actions are). Put Events Graph behind something that limits it before exposing it beyond trusted
   viewers.
 
-**HTTP.** `GET /api/oracles` answers `{ oracles: Manifest[] }`: every oracle that can be reached, with a valid
-manifest, its fields narrowed to the field policy (§5.4).
+**HTTP.** `GET /api/oracles` answers `{ contractVersion: '4', oracles: Manifest[], withheld, ontology }`: every oracle
+that can be reached, with a valid manifest, its fields narrowed to the field policy (§5.4), and the effective
+ontology over them (§4.6). The viewer checks `contractVersion` before anything else and refuses a server that speaks
+another version, or does not say.
 
 ## 8. Agent control over MCP
 
@@ -754,7 +808,7 @@ given: a room carries presence, never graph data. Join from the HUD's Room panel
 { "type": "activity", "activity": { "id": "a-1", "at": "2026-11-28T12:00:00Z", "kind": "request", "source": "gateway", "target": "svc-1", "magnitude": 0.4, "attrs": { "latencyMs": 312 }, "outcome": "warning" } }
 ```
 
-A viewer receives each with `"contractVersion": "3"`, its feed id and the next `seq` added.
+A viewer receives each with `"contractVersion": "4"`, its feed id and the next `seq` added.
 
 ### 10.3 Shapes for common data
 

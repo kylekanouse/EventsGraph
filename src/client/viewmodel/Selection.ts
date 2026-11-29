@@ -12,13 +12,14 @@ export interface SelectionState {
 
 const HISTORY: number = 20
 
-// Which nodes merged into which, from the newline-separated `mergedFrom` attr a source sets on the node that
-// absorbed them, until identity events are in the contract.
-export const mergedInto = (changed: ReadonlyArray<string>, attrsOf: (id: string) => Record<string, unknown> | undefined): Map<string, string> => {
+// Which nodes merged into which, from a delta's identity events; a chain of merges ends at its last survivor.
+export const mergedInto = (events: ReadonlyArray<{ type: 'merged' | 'split', from: string, into: string }> | undefined): Map<string, string> => {
   const into = new Map<string, string>()
-  changed.forEach((id) => {
-    const from = attrsOf(id)?.mergedFrom
-    if (typeof from === 'string') { from.split('\n').forEach((merged) => into.set(merged, id)) }
+  ;(events ?? []).forEach((event) => { if (event.type === 'merged') { into.set(event.from, event.into) } })
+  into.forEach((_survivor, from) => {
+    let end = into.get(from) as string
+    for (let hops = 0; into.has(end) && hops < into.size; hops++) { end = into.get(end) as string }
+    into.set(from, end)
   })
   return into
 }

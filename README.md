@@ -41,6 +41,10 @@ Others are configured, not compiled:
 List them in `src/server/sources.json` (template: `src/server/sources.example.json`). Working examples are in
 `examples/remote-source/` and `examples/mcp-source/`.
 
+Every source's kinds and fields are its implicit ontology. A deployment can name and describe its types once, for
+every source, in `src/server/ontology.json` (template: `src/server/ontology.example.json`); its labels and
+properties win over each source's own.
+
 To build a source, read [`docs/instructions/ai/EVENTSGRAPH_API_CONNECTOR_SPEC.md`](docs/instructions/ai/EVENTSGRAPH_API_CONNECTOR_SPEC.md):
 the graph contract, the source protocols, encoding profiles, the viewer protocol, agent control and rooms.
 
@@ -100,6 +104,10 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - A viewer's *Quakes nearby* answers last until their feed closes; nothing clears them sooner.
 - Views and their layers are built into the viewer; sources and the operator cannot declare them yet.
 - The headset Layers page and its menu-button binding have not been tried on a headset.
+- An implicit ontology gives every type all of its context's node fields, since contract fields are per context,
+  not per kind; a quake's panel can list a region's empty fields.
+- A viewer's selection following a merge is covered by tests of each part (the quakes hub's identity events, the
+  session's rules, the selection), but has not been watched end to end in a live merge.
 - The agencies' terms in the credits (USGS public domain, EMSC CC BY 4.0) have not been checked against the
   agencies' own published terms.
 - Grabbing, turning, scaling and teleporting in a headset have not been tried on a headset, nor has how large nodes

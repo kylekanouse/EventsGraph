@@ -1,0 +1,1 @@
+{ "contractVersion": "4", "feed": "f1", "seq": 2, "type": "delta", "delta": { "removeNodes": ["b"] }, "identity": [{ "type": "merged", "from": "b", "into": "a" }] }

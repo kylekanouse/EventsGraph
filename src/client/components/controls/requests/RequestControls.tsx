@@ -3,7 +3,7 @@ import { Box, Grid, Typography, FormControl, Select, MenuItem, SelectChangeEvent
 import { OpenFeedRequest, ManifestContext } from "../../../../contract"
 import IControlProps from "../../../domain/IControlsProps"
 import GeneratedRequestControls from './GeneratedRequestControls'
-import { fetchManifests } from '../../../lib/manifests'
+import { ContractMismatch, fetchManifests } from '../../../lib/manifests'
 import FocusManager from '../../../lib/FocusManager'
 
 interface IRequestControlsState {
@@ -11,6 +11,8 @@ interface IRequestControlsState {
   options: ContextOption[]
   prefill?: Record<string, unknown>
   formKey: number
+  // Why no context can be offered, when the server cannot serve this viewer.
+  problem?: string
 }
 
 interface IRequestControlsProps extends IControlProps {
@@ -68,10 +70,11 @@ export default class RequestControls extends React.Component<IRequestControlsPro
         oracleId: manifest.oracle.id,
         context,
       })))
-      this.setState({ options })
+      this.setState({ options, problem: undefined })
       return options
     }).catch((err) => {
       console.warn('RequestControls | could not read the oracle manifests', err)
+      if (err instanceof ContractMismatch) { this.setState({ problem: err.message }) }
       return this.state.options
     })
   }
@@ -99,6 +102,7 @@ export default class RequestControls extends React.Component<IRequestControlsPro
                 ))}
               </Select>
             </FormControl>
+            {this.state.problem && <Typography variant="body2" role="alert" sx={{ color: 'error.main', mt: 1 }}>{this.state.problem}</Typography>}
           </Grid>
         </Box>
         {this.state.selected !== '' &&

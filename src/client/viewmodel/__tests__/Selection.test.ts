@@ -78,9 +78,12 @@ describe('Selection', () => {
   it('follows a merged node to the node that absorbed it, keeping the details view', () => {
     const selection = new Selection()
     selection.select({ node: 'Quake:usgs:1' }, { details: true })
-    const attrs: Record<string, Record<string, unknown>> = { 'Quake:emsc:9': { mergedFrom: 'Quake:usgs:1\nQuake:usgs:2' }, other: { mergedFrom: 3 } }
-    const into = mergedInto(['Quake:emsc:9', 'other', 'missing'], (id) => attrs[id])
-    expect([...into]).toEqual([['Quake:usgs:1', 'Quake:emsc:9'], ['Quake:usgs:2', 'Quake:emsc:9']])
+    const into = mergedInto([
+      { type: 'merged', from: 'Quake:usgs:1', into: 'Quake:emsc:7' },
+      { type: 'merged', from: 'Quake:emsc:7', into: 'Quake:emsc:9' },
+      { type: 'split', from: 'Quake:emsc:9', into: 'Quake:usgs:3' },
+    ])
+    expect([...into]).toEqual([['Quake:usgs:1', 'Quake:emsc:9'], ['Quake:emsc:7', 'Quake:emsc:9']])
     selection.follow(into)
     expect(selection.state).toMatchObject({ selected: { node: 'Quake:emsc:9' }, details: true })
     selection.follow(new Map([['elsewhere', 'x']]))

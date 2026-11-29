@@ -68,7 +68,6 @@ const fields: ManifestContext['fields'] = {
     { key: 'inEmsc', type: 'boolean', role: 'hidden' },
     { key: 'connected', type: 'boolean', role: 'hidden' },
     { key: 'overlay', type: 'boolean', role: 'hidden' },
-    { key: 'mergedFrom', role: 'hidden' },
   ],
 }
 

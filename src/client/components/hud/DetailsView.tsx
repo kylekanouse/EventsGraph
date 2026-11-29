@@ -15,7 +15,7 @@ const describeEntry = (entry: LogEntry, title: (id: string) => string, semantics
     case 'activity': {
       const a = entry.activity
       const where = a.node !== undefined ? title(a.node) : `${title(a.source as string)} → ${title(a.target as string)}`
-      const fields = semantics ? semantics.fields('activity', a.attrs).filter((f) => f.value !== undefined && f.role !== 'hidden').slice(0, 2)
+      const fields = semantics ? semantics.fields('activity', a.attrs, a.kind).filter((f) => f.value !== undefined && f.role !== 'hidden').slice(0, 2)
         .map((f) => ` · ${f.label} ${f.display}${f.unit ? ' ' + f.unit : ''}`).join('') : ''
       const kind = semantics ? semantics.activityLabel(a.kind) : a.kind
       const outcome = semantics && semantics.outcomeOf(a) === 'warning' ? ' · warning' : ''

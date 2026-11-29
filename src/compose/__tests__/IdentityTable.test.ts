@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import IdentityTable from '../IdentityTable'
+import IdentityTable, { deliverable } from '../IdentityTable'
 
 const ids = (table: IdentityTable, groups: string[][]) => {
   const { idOf, events } = table.assign('Quake', groups)
@@ -61,5 +61,22 @@ describe('IdentityTable', () => {
     ids(table, [['a'], ['b'], ['c']])
     ids(table, [['d']])
     expect(['a', 'b', 'c', 'd'].map((key) => table.aliasOf('Quake', key))).toEqual([undefined, 'b', 'c', 'd'])
+  })
+})
+
+describe('deliverable', () => {
+
+  it('keeps the events a delta can show: a merged id leaving with its survivor staying, a split with both ends present', () => {
+    const events = [
+      { type: 'merged' as const, entityType: 'Quake', from: 'b', into: 'a' },
+      { type: 'merged' as const, entityType: 'Quake', from: 'b', into: 'a' },
+      { type: 'merged' as const, entityType: 'Quake', from: 'x', into: 'y' },
+      { type: 'split' as const, entityType: 'Quake', from: 'a', into: 'c' },
+      { type: 'split' as const, entityType: 'Quake', from: 'a', into: 'gone' },
+    ]
+    expect(deliverable(events, new Set(['a', 'b']), new Set(['a', 'c']))).toEqual([
+      { type: 'merged', from: 'b', into: 'a' },
+      { type: 'split', from: 'a', into: 'c' },
+    ])
   })
 })

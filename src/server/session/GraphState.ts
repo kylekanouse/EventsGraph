@@ -1,4 +1,4 @@
-import { Activity, Delta, Link, Node, linkKey, validateDelta, validateSnapshot } from '../../contract'
+import { Activity, Delta, IdentityEvent, Link, Node, linkKey, validateDelta, validateIdentity, validateSnapshot } from '../../contract'
 
 export interface GraphLimits {
   maxNodes: number
@@ -98,9 +98,9 @@ export default class GraphState {
   }
 
   // Removals apply first (links, then nodes with their links), then node and link upserts, the order the scene uses.
-  applyDelta(delta: Delta): GraphCheck {
+  applyDelta(delta: Delta, identity?: IdentityEvent[]): GraphCheck {
 
-    const invalid = validateDelta(delta, (id) => this._nodes.has(id))
+    const invalid = validateDelta(delta, (id) => this._nodes.has(id)) ?? validateIdentity(identity, delta, (id) => this._nodes.has(id))
     if (invalid) { return reject(invalid) }
 
     const removedNodes = new Set((delta.removeNodes || []).filter((id) => this._nodes.has(id))),

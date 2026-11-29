@@ -94,6 +94,13 @@ describe('Layers', () => {
     expect(layers.minimum(kindLayer('quake'))).toBeUndefined()
   })
 
+  it('lets a view patch an automatic layer without its label, and leaves out a new layer missing one', () => {
+    const layers = new Layers()
+    layers.configure({ ...SETUP, layers: [{ id: kindLayer('quake'), hint: 'by magnitude' }, { id: 'orphan', hint: 'no label or selection' }] })
+    expect(layers.state.specs.find((spec) => spec.id === kindLayer('quake'))).toMatchObject({ label: 'Earthquakes', select: { kind: 'quake' }, hint: 'by magnitude' })
+    expect(layers.state.specs.some((spec) => spec.id === 'orphan')).toBe(false)
+  })
+
   it('counts changes from the defaults, and resets to them', () => {
     const layers = configured()
     layers.setVisible('kind:locator', true)

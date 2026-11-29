@@ -1,0 +1,68 @@
+import fs from 'fs'
+import path from 'path'
+import { describe, expect, it } from 'vitest'
+import {
+  CONTRACT_VERSION, ManifestSchema, MessageSchema, OntologySchema, PayloadSchema, SOURCE_VERSIONS, SourceMessageSchema, validateIdentity,
+} from '..'
+
+const fixture = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8'))
+
+describe('contract versions', () => {
+
+  it('speaks 4 to viewers and accepts sources declaring 2, 3 or 4', () => {
+    expect(CONTRACT_VERSION).toBe('4')
+    expect([...SOURCE_VERSIONS]).toEqual(['2', '3', '4'])
+    ;['manifest-v2.json', 'manifest-v3.json', 'manifest-v4.json'].forEach((name) => expect(ManifestSchema.safeParse(fixture(name)).success, name).toBe(true))
+  })
+
+  it('takes a version 3 delta from a source, and one carrying identity events', () => {
+    expect(PayloadSchema.safeParse(fixture('payload-delta-v3.json')).success).toBe(true)
+    expect(PayloadSchema.safeParse(fixture('payload-delta-v4.json')).success).toBe(true)
+  })
+
+  it('sends viewers version 4 messages only; a remote source\'s own messages may say any source version', () => {
+    expect(MessageSchema.safeParse(fixture('message-v4.json')).success).toBe(true)
+    expect(MessageSchema.safeParse(fixture('message-v3.json')).success).toBe(false)
+    expect(SourceMessageSchema.safeParse(fixture('message-v3.json')).success).toBe(true)
+  })
+
+  it('refuses an identity event of another type', () => {
+    expect(PayloadSchema.safeParse({ type: 'delta', delta: {}, identity: [{ type: 'renamed', from: 'a', into: 'b' }] }).success).toBe(false)
+  })
+})
+
+describe('validateIdentity', () => {
+
+  const live = (ids: string[]) => (id: string) => ids.includes(id)
+
+  it('lets a merged id leave with its delta while the survivor stays', () => {
+    expect(validateIdentity([{ type: 'merged', from: 'b', into: 'a' }], { removeNodes: ['b'] }, live(['a', 'b']))).toBeUndefined()
+    expect(validateIdentity([{ type: 'merged', from: 'b', into: 'a' }], {}, live(['a', 'b']))).toMatch(/does not remove/)
+    expect(validateIdentity([{ type: 'merged', from: 'b', into: 'c' }], { removeNodes: ['b'] }, live(['a', 'b']))).toMatch(/does not exist after/)
+    expect(validateIdentity([{ type: 'merged', from: 'a', into: 'a' }], { removeNodes: ['a'] }, live(['a']))).toMatch(/into itself/)
+  })
+
+  it('wants both ends of a split after the delta', () => {
+    expect(validateIdentity([{ type: 'split', from: 'a', into: 'c' }], { upsertNodes: [{ id: 'c' }] }, live(['a']))).toBeUndefined()
+    expect(validateIdentity([{ type: 'split', from: 'a', into: 'c' }], { removeNodes: ['a'], upsertNodes: [{ id: 'c' }] }, live(['a']))).toMatch(/split from a/)
+  })
+})
+
+describe('OntologySchema', () => {
+
+  it('takes types with one key set and properties', () => {
+    expect(OntologySchema.safeParse({ version: '1.0.0-rc.1', entities: [{ type: 'A', key: ['id'], properties: [{ key: 'x', unit: 'km' }] }], relations: [{ type: 'r', from: 'A', to: 'A' }] }).success).toBe(true)
+  })
+
+  it('refuses a missing version, a type twice, a property twice, two health properties and an empty key', () => {
+    const bad = [
+      { entities: [] },
+      { version: '1', entities: [] },
+      { version: '1.0.0', entities: [{ type: 'A', key: ['id'] }, { type: 'A', key: ['id'] }] },
+      { version: '1.0.0', entities: [{ type: 'A', key: ['id'], properties: [{ key: 'x' }, { key: 'x' }] }] },
+      { version: '1.0.0', entities: [{ type: 'A', key: ['id'], properties: [{ key: 'x', role: 'health' }, { key: 'y', role: 'health' }] }] },
+      { version: '1.0.0', entities: [{ type: 'A', key: [] }] },
+    ]
+    bad.forEach((ontology) => expect(OntologySchema.safeParse(ontology).success, JSON.stringify(ontology)).toBe(false))
+  })
+})

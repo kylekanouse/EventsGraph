@@ -1,4 +1,4 @@
-import { LayerSpec, kindLayer } from '../viewmodel/Layers'
+import { LayerPatch, kindLayer } from '../viewmodel/Layers'
 import { AxisSpec, FoundationSpec, ViewSpec } from './space/view'
 
 // Seismic depth exaggerated so it reads at this scale: 700 km down is 40% of the way to the centre.
@@ -21,13 +21,13 @@ const QUAKE = 'Quake'
 const USGS_CREDIT = 'Earthquakes: USGS (U.S. public domain)'
 const EMSC_CREDIT = 'Earthquakes: EMSC-CSEM (CC BY 4.0)'
 
-const QUAKE_LAYERS: LayerSpec[] = [
-  { id: kindLayer(QUAKE), label: 'Earthquakes', select: { kind: QUAKE }, filter: { property: 'magnitude', label: 'Magnitude at least', domain: [2.5, 8], step: 0.1 } },
+const QUAKE_LAYERS: LayerPatch[] = [
+  { id: kindLayer(QUAKE), filter: { property: 'magnitude', label: 'Magnitude at least', domain: [2.5, 8], step: 0.1 } },
   { id: 'agencies:both', label: 'both agencies', parent: kindLayer(QUAKE), select: { kind: QUAKE, where: { lens: 'both' } }, attribution: [USGS_CREDIT, EMSC_CREDIT] },
   { id: 'agencies:emsc', label: 'EMSC only', parent: kindLayer(QUAKE), select: { kind: QUAKE, where: { lens: 'emsc' } }, attribution: [EMSC_CREDIT] },
   { id: 'agencies:usgs', label: 'USGS only', parent: kindLayer(QUAKE), select: { kind: QUAKE, where: { lens: 'usgs' } }, attribution: [USGS_CREDIT] },
-  { id: 'relation:inRegion', label: 'Quake to region', of: 'links', select: { kind: 'inRegion' } },
-  { id: 'relation:locatedBy', label: 'Located by', of: 'links', select: { kind: 'locatedBy' } },
+  { id: 'relation:inRegion', label: 'Quake to region' },
+  { id: 'relation:locatedBy', label: 'Located by' },
   { id: 'drops', label: 'Drop lines', hint: 'surface to hypocentre', band: 'derived', derive: 'dropLine', select: { kind: QUAKE }, style: { color: '#8b949e', opacity: 0.45 } },
 ]
 

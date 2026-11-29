@@ -1,0 +1,7 @@
+{
+  "contractVersion": "2",
+  "oracle": { "id": "legacy", "label": "A version 2 source" },
+  "contexts": [
+    { "id": "live", "label": "Live", "streamable": true, "encoding": { "nodes": [{ "match": { "kind": "service" }, "color": "#58a6ff" }] } }
+  ]
+}

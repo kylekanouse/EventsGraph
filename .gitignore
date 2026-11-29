@@ -18,3 +18,6 @@ test/*.log
 
 # Local remote-source configuration; src/server/sources.example.json is the template
 /src/server/sources.json
+
+# Local operator ontology; src/server/ontology.example.json is the template
+/src/server/ontology.json

@@ -1,8 +1,8 @@
 import { Socket } from 'socket.io-client'
-import { Manifest, ManifestContext, Message, OpenFeedAnswer, OpenFeedRequest } from '../../contract'
+import { Manifest, ManifestContext, Message, Ontology, OpenFeedAnswer, OpenFeedRequest } from '../../contract'
 import EventsGraphRenderer from '../lib/EventsGraph'
 import FeedClient from '../feed/FeedClient'
-import { Withheld } from '../lib/manifests'
+import { ContractMismatch, Withheld } from '../lib/manifests'
 import AgentControl, { agentControlFromQuery } from '../lib/AgentControl'
 import RoomClient from '../room/RoomClient'
 import SelectionBridge from '../lib/SelectionBridge'
@@ -96,6 +96,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const agentAllowed = agentControlFromQuery(search)
   let manifests: Manifest[] = []
   let withheld: Withheld = {}
+  let ontology: Ontology | undefined
   let lastRequest: OpenFeedRequest | undefined
 
   const feeds = new FeedClient(socket)
@@ -118,7 +119,12 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       }
       if (message.type === 'delta' && outcome.changes) {
         const { changes, previous } = outcome
-        if (changes.removedNodes.length) { selection.follow(mergedInto([...changes.addedNodes, ...changes.updatedNodes], (id) => renderer.record(id)?.attrs)) }
+        if (message.identity) {
+          const into = mergedInto(message.identity)
+          selection.follow(into)
+          const isolated = filter.state.isolate
+          if (isolated && isNodeRef(isolated) && into.has(isolated.node)) { filter.isolate({ node: into.get(isolated.node) as string }) }
+        }
         changes.removedNodes.forEach((id) => log.removed(id, previous?.get(id)?.label))
         changes.addedNodes.forEach((id) => log.added(id, renderer.record(id)?.label))
         changes.updatedNodes.forEach((id) => {
@@ -263,7 +269,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const contextFor = async (request: OpenFeedRequest): Promise<ManifestContext | undefined> => {
     let context = findContext(manifests, request)
     if (!context) {
-      ;({ manifests, withheld } = await feeds.fetchOracles())
+      ;({ manifests, withheld, ontology } = await feeds.fetchOracles())
       context = findContext(manifests, request)
     }
     return context
@@ -302,7 +308,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   }
 
   const useContext = (context: ManifestContext | undefined, request?: OpenFeedRequest): void => {
-    const meaning = new Semantics(context)
+    const meaning = new Semantics(context, context?.encoding, ontology)
     encoding = scene.setEncoding(context?.encoding, meaning)
     contextKey = request ? `${request.oracle.toLowerCase()}/${request.context}` : undefined
     viewList = request ? viewsFor(request.oracle, request.context) : []
@@ -319,6 +325,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       useContext(await contextFor(request), request)
     } catch (err) {
       console.warn('EventsGraph | could not read the oracle manifests', err)
+      if (err instanceof ContractMismatch) { status.notify('error', err.message) }
       useContext(undefined)
     }
   }

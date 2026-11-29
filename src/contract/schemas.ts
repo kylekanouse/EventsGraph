@@ -17,7 +17,10 @@ export const DEFAULT_LIMITS: ContractLimits = {
   maxAttrs: 32,
 }
 
-export const CONTRACT_VERSION = '3' as const
+// What the server says to viewers. Manifests from sources may say any of SOURCE_VERSIONS.
+export const CONTRACT_VERSION = '4' as const
+
+export const SOURCE_VERSIONS = ['2', '3', '4'] as const
 
 // At most this many recent activities ride on a snapshot, for the viewer's event log.
 export const MAX_BACKLOG: number = 500
@@ -79,6 +82,10 @@ export const createSchemas = (limits: ContractLimits = DEFAULT_LIMITS) => {
     removeLinks: z.array(LinkRef).max(limits.maxLinksPerMessage).optional(),
   }).strict()
 
+  // merged: `from` became an alias of `into` and is removed by the same delta. split: `into` was cut out of `from`,
+  // which lives on. Ids are the entities' node ids.
+  const IdentityEvent = z.object({ type: z.enum(['merged', 'split']), from: Id, into: Id }).strict()
+
   // Payloads are what sources send; a message is a payload with the envelope only the session assigns.
   // `at` is the source's time the graph was true, or the change happened.
   const SourceTime = z.string().datetime({ offset: true })
@@ -95,7 +102,7 @@ export const createSchemas = (limits: ContractLimits = DEFAULT_LIMITS) => {
       // Recent activities for the event log; drawn as history only, never animated.
       activities: z.array(Activity).max(MAX_BACKLOG).optional(),
     },
-    delta: { type: z.literal('delta'), delta: Delta, at: SourceTime.optional() },
+    delta: { type: z.literal('delta'), delta: Delta, identity: z.array(IdentityEvent).max(limits.maxNodesPerMessage).optional(), at: SourceTime.optional() },
     activity: { type: z.literal('activity'), activity: Activity },
     progress: { type: z.literal('progress'), progress: z.number().min(0).max(1) },
     complete: { type: z.literal('complete') },
@@ -103,6 +110,9 @@ export const createSchemas = (limits: ContractLimits = DEFAULT_LIMITS) => {
   }
 
   const Envelope = { contractVersion: z.literal(CONTRACT_VERSION), feed: Id, seq: z.number().int().nonnegative() }
+
+  // A remote source's protocol carries whole messages in the version its manifest declares.
+  const SourceEnvelope = { ...Envelope, contractVersion: z.enum(SOURCE_VERSIONS) }
 
   const Payload = z.discriminatedUnion('type', [
     z.object(shapes.snapshot).strict(),
@@ -122,7 +132,16 @@ export const createSchemas = (limits: ContractLimits = DEFAULT_LIMITS) => {
     z.object({ ...Envelope, ...shapes.error }).strict(),
   ])
 
-  return { Node, Link, LinkRef, Activity, Delta, Payload, Message }
+  const SourceMessage = z.discriminatedUnion('type', [
+    z.object({ ...SourceEnvelope, ...shapes.snapshot }).strict(),
+    z.object({ ...SourceEnvelope, ...shapes.delta }).strict(),
+    z.object({ ...SourceEnvelope, ...shapes.activity }).strict(),
+    z.object({ ...SourceEnvelope, ...shapes.progress }).strict(),
+    z.object({ ...SourceEnvelope, ...shapes.complete }).strict(),
+    z.object({ ...SourceEnvelope, ...shapes.error }).strict(),
+  ])
+
+  return { Node, Link, LinkRef, Activity, Delta, IdentityEvent, Payload, Message, SourceMessage }
 }
 
 const schemas = createSchemas()
@@ -131,13 +150,16 @@ export const NodeSchema = schemas.Node
 export const LinkSchema = schemas.Link
 export const ActivitySchema = schemas.Activity
 export const DeltaSchema = schemas.Delta
+export const IdentityEventSchema = schemas.IdentityEvent
 export const PayloadSchema = schemas.Payload
 export const MessageSchema = schemas.Message
+export const SourceMessageSchema = schemas.SourceMessage
 
 export type Node = z.infer<typeof NodeSchema>
 export type Link = z.infer<typeof LinkSchema>
 export type Activity = z.infer<typeof ActivitySchema>
 export type Delta = z.infer<typeof DeltaSchema>
+export type IdentityEvent = z.infer<typeof IdentityEventSchema>
 export type Payload = z.infer<typeof PayloadSchema>
 export type Message = z.infer<typeof MessageSchema>
 export type SnapshotMessage = Extract<Message, { type: 'snapshot' }>

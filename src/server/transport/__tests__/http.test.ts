@@ -5,30 +5,42 @@ import { afterEach, describe, expect, it } from 'vitest'
 import OracleRegistry from '../../sources/OracleRegistry'
 import { defineOracle } from '../../sources/inprocess/defineOracle'
 import { createApiRouter } from '../http'
+import { Ontology } from '../../../contract'
 
 let server: Server | undefined
 
-const serve = async (token: string | undefined): Promise<{ base: string, connected: () => boolean }> => {
+const serve = async (token: string | undefined, ontology?: Ontology): Promise<{ base: string, connected: () => boolean }> => {
   let connected = true
   const registry = new OracleRegistry()
   registry.register(defineOracle({
     id: 'demo',
     label: 'Demo',
     contexts: [{
-      id: 'main', label: 'Main', streamable: false,
+      id: 'main', label: 'Main', streamable: false, kinds: { node: [{ kind: 'service', label: 'Service' }] },
       controls: [{ control: { id: 'disconnect', label: 'Disconnect' }, run: async () => { connected = false; return 'disconnected' } }],
       open: () => () => {},
     }],
   }))
   const app = express()
   app.use(express.json())
-  app.use('/api', createApiRouter(registry, token))
+  app.use('/api', createApiRouter(registry, token, ontology))
   server = app.listen(0)
   await new Promise((resolve) => server?.once('listening', resolve))
   return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`, connected: () => connected }
 }
 
 afterEach(() => { server?.close() })
+
+describe('the oracles listing', () => {
+
+  it('says the contract version, and serves the effective ontology with the manifests', async () => {
+    const { base } = await serve(undefined, { version: '1.2.0', entities: [{ type: 'service', key: ['id'], label: 'Microservice' }] })
+    const body = await (await fetch(`${base}/oracles`)).json()
+    expect(body.contractVersion).toBe('4')
+    expect(body.oracles.map((m: { oracle: { id: string } }) => m.oracle.id)).toEqual(['demo'])
+    expect(body.ontology).toMatchObject({ version: '1.2.0', entities: [{ type: 'service', label: 'Microservice', key: ['id'] }] })
+  })
+})
 
 describe('operator controls over HTTP', () => {
 

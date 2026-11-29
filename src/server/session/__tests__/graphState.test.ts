@@ -51,6 +51,14 @@ describe('GraphState', () => {
     expect(state.toGraph()).toEqual(before)
   })
 
+  it('applies a delta with identity events that fit it, and rejects one whose merged id stays', () => {
+    const state = graph()
+    expect(state.applyDelta({ removeNodes: ['b'] }, [{ type: 'merged', from: 'b', into: 'c' }])).toEqual({ ok: true })
+    const before = state.toGraph()
+    expect(state.applyDelta({ upsertNodes: [{ id: 'a', label: 'A' }] }, [{ type: 'merged', from: 'a', into: 'c' }])).toEqual({ ok: false, reason: 'merged a, which this delta does not remove' })
+    expect(state.toGraph()).toEqual(before)
+  })
+
   it('ignores removals of nodes and links it does not hold', () => {
     const state = graph()
     expect(state.applyDelta({ removeNodes: ['q'], removeLinks: [{ source: 'c', target: 'a' }] })).toEqual({ ok: true })

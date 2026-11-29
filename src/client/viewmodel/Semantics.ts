@@ -1,6 +1,6 @@
 import {
-  Activity, EncodingProfile, FieldDescriptor, HEALTH_SEVERITY, Health, Link, ManifestContext, Node, Outcome, describeField, healthField,
-  healthOf,
+  Activity, EncodingProfile, FieldDescriptor, HEALTH_SEVERITY, Health, Link, ManifestContext, Node, Ontology, Outcome, entityType, healthField,
+  healthOf, occurrenceType, propertiesOf, relationType,
 } from '../../contract'
 import { formatValue, ValueFormat } from './format'
 
@@ -89,7 +89,8 @@ const titleCase = (key: string): string => key
  *
  * @description Resolved meaning for one open context: which fields an entity has and in what order, what each
  *              drives in the encoding, how kinds and relations read, a node's health, and an activity's outcome.
- *              Answers from what the source declares, and falls back to inference from keys and the encoding.
+ *              Answers from the deployment's ontology, whose types are the kinds, then from what the context
+ *              declares, and falls back to inference from keys and the encoding.
  */
 
 export default class Semantics {
@@ -98,11 +99,14 @@ export default class Semantics {
 
   readonly profile: EncodingProfile | undefined
 
+  readonly ontology: Ontology | undefined
+
   private _sets: Record<EntityType, Map<string, string[]>>
 
-  constructor(context?: ManifestContext, profile: EncodingProfile | undefined = context?.encoding) {
+  constructor(context?: ManifestContext, profile: EncodingProfile | undefined = context?.encoding, ontology?: Ontology) {
     this.context = context
     this.profile = profile
+    this.ontology = ontology
     this._sets = { node: encodingKeys(profile, 'node'), link: encodingKeys(profile, 'link'), activity: encodingKeys(profile, 'activity') }
   }
 
@@ -112,8 +116,9 @@ export default class Semantics {
 
   // Declared fields by role (health, primary, secondary, detail, identifier) in declared order; undeclared keys that
   // the encoding reads count as primary. Attrs present but undeclared come last.
-  fields(entity: EntityType, attrs: Record<string, unknown> | undefined): ResolvedField[] {
-    const declared: FieldDescriptor[] = (this.context?.fields?.[entity] || []).map(describeField)
+  fields(entity: EntityType, attrs: Record<string, unknown> | undefined, kind?: string): ResolvedField[] {
+    const type = entity === 'node' ? entityType(this.ontology, kind) : entity === 'activity' ? occurrenceType(this.ontology, kind) : undefined
+    const declared: FieldDescriptor[] = propertiesOf(type, this.context?.fields?.[entity])
     const declaredKeys = declared.map((field) => field.key)
     const present = Object.keys(attrs || {}).filter((key) => !declaredKeys.includes(key)).map((key): FieldDescriptor => ({ key }))
     const resolved = [...declared, ...present].map((field, i) => {
@@ -138,19 +143,22 @@ export default class Semantics {
   }
 
   // Undefined when the source declares no health field: then nothing on screen claims a health.
-  healthOf(node: Pick<Node, 'attrs'>): Health | undefined {
-    return healthOf(node, healthField(this.context?.fields?.node))
+  healthOf(node: Pick<Node, 'attrs' | 'kind'>): Health | undefined {
+    return healthOf(node, healthField(propertiesOf(entityType(this.ontology, node.kind), this.context?.fields?.node)))
   }
 
-  get declaresHealth(): boolean { return !!healthField(this.context?.fields?.node) }
+  get declaresHealth(): boolean {
+    return !!healthField(this.context?.fields?.node) || (this.ontology?.entities ?? []).some((type) => !!healthField(type.properties))
+  }
 
   activityLabel(kind: string): string {
-    return this.context?.kinds?.activity?.find((k) => k.kind === kind)?.label ?? kind
+    return occurrenceType(this.ontology, kind)?.label ?? this.context?.kinds?.activity?.find((k) => k.kind === kind)?.label ?? kind
   }
 
   kindLabel(kind: string | undefined, plural: boolean = false): string {
     if (!kind) { return plural ? 'Nodes without a kind' : 'No kind' }
-    const declared = this.context?.kinds?.node?.find((k) => k.kind === kind)
+    const type = entityType(this.ontology, kind)
+    const declared = type?.label ? type : this.context?.kinds?.node?.find((k) => k.kind === kind)
     const label = declared?.label ?? titleCase(kind)
     if (!plural) { return label }
     return declared?.plural ?? (label.endsWith('s') ? label : label + 's')
@@ -159,7 +167,7 @@ export default class Semantics {
   // How a node reads a relation it is part of: the declared label outgoing ("calls") and inverse label incoming
   // ("called by"); without them, "→ calls" and "← calls".
   relationPhrase(kind: string | undefined, direction: 'in' | 'out'): string {
-    const declared = kind ? this.context?.kinds?.link?.find((k) => k.kind === kind) : undefined
+    const declared = relationType(this.ontology, kind) ?? (kind ? this.context?.kinds?.link?.find((k) => k.kind === kind) : undefined)
     if (direction === 'out' && declared?.label) { return declared.label }
     if (direction === 'in' && declared?.inverseLabel) { return declared.inverseLabel }
     return `${direction === 'out' ? '→' : '←'} ${declared?.label ?? kind ?? 'linked'}`
@@ -168,7 +176,7 @@ export default class Semantics {
   // The activity's own outcome, else its kind's declared outcome, else an error only for a kind named error.
   outcomeOf(activity: Pick<Activity, 'kind'> & { outcome?: Outcome }): Outcome {
     if (activity.outcome) { return activity.outcome }
-    const declared = this.context?.kinds?.activity?.find((k) => k.kind === activity.kind)?.outcome
+    const declared = occurrenceType(this.ontology, activity.kind)?.outcome ?? this.context?.kinds?.activity?.find((k) => k.kind === activity.kind)?.outcome
     if (declared) { return declared }
     return activity.kind.toLowerCase() === 'error' ? 'error' : 'ok'
   }

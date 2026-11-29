@@ -2,6 +2,8 @@ import { createHash, timingSafeEqual } from 'crypto'
 import express, { NextFunction, Request, Response, Router } from 'express'
 import OracleRegistry from '../sources/OracleRegistry'
 import requestLogger from '../platform/requestLogger'
+import { CONTRACT_VERSION, Ontology } from '../../contract'
+import { effectiveOntology } from '../../compose/ontology'
 
 const digest = (text: string): Buffer => createHash('sha256').update(text).digest()
 
@@ -13,14 +15,16 @@ const operatorOnly = (token: string | undefined) => (req: Request, res: Response
   next()
 }
 
-// The HTTP API under /api: the manifests of every oracle that can be reached, and how many declared fields the
-// server withholds from viewers. The count sits beside the manifests because a manifest is the source's own.
+// The HTTP API under /api: the contract version the server speaks to viewers, the manifests of every oracle that can
+// be reached, how many declared fields the server withholds from viewers, and the effective ontology over them all.
+// The count and the ontology sit beside the manifests because a manifest is the source's own.
 // Under /api/operator, the operator's controls.
-export const createApiRouter = (registry: OracleRegistry, operatorToken?: string): Router => {
+export const createApiRouter = (registry: OracleRegistry, operatorToken?: string, operatorOntology?: Ontology): Router => {
   const router = express.Router()
   router.use(requestLogger)
   router.get('/oracles', async (_req: Request, res: Response) => {
-    res.json({ oracles: await registry.manifests(), withheld: registry.withheld() })
+    const oracles = await registry.manifests()
+    res.json({ contractVersion: CONTRACT_VERSION, oracles, withheld: registry.withheld(), ontology: effectiveOntology(oracles, operatorOntology) })
   })
   router.use('/operator', operatorOnly(operatorToken))
   router.get('/operator/controls', (_req: Request, res: Response) => {

@@ -15,8 +15,7 @@ conventions.
   the asking viewer's scene only; links out to both agencies' event pages.
 - **Shared composition module** (`src/compose/`): a world that merges entities from several sources by identity,
   with per-source values, conflicts, stubs and retraction. Entities keep a stable id through matches, splits and
-  retractions (`IdentityTable`), and the world reports merges and splits. Until the contract carries identity events,
-  a node that absorbs another names it in a hidden `mergedFrom` attr, and the viewer's selection follows it.
+  retractions (`IdentityTable`), and the world reports merges and splits.
 - **Operator controls.** In-process contexts can declare controls over their shared state, run only by the operator
   through `/api/operator/controls` with `EVENTSGRAPH_OPERATOR_TOKEN`, one at a time, each attempt audited. The quakes
   oracle's *Disconnect* and *Reconnect* are controls, no longer viewer actions.
@@ -48,11 +47,18 @@ conventions.
 - **Scene engine.** The scene port gains `constrain` (hold any set of axes), `pull` (positioning forces towards an
   axis value or a radius), `setForces` (centring on or off) and a world transform that picking and node positions
   follow.
+- **Contract version 4: identity events and an ontology.** A delta can say which nodes merged into which, or split
+  from which; the session checks they fit the delta, and the viewer's selection and isolation follow a merge. The
+  quakes oracle sends them in place of a hidden attr. Each context's kinds and fields are its implicit ontology; an
+  optional operator ontology (`EVENTSGRAPH_ONTOLOGY_FILE`) names and describes types for every source, and the
+  effective ontology is served with the manifests, so a type has one label and legend row across contexts. Messages
+  to viewers say `contractVersion: '4'`; sources may declare `'2'`, `'3'` or `'4'`; the viewer refuses a server on
+  another version with a message saying so. Compatibility fixtures live in `src/contract/__tests__/fixtures/`.
 - **Contract version 3: what data means.** All of it optional, so version 2 sources keep working and a manifest may
   say `'2'` or `'3'`. Manifests can describe fields (label, type, unit, format, role, and a health field with a value
   map) and kinds (labels, plurals, link phrases both ways, an activity kind's outcome). Activities take an `outcome`;
   snapshots and deltas take a source time `at`; a snapshot may carry up to 500 recent `activities` for the event log.
-  Messages to viewers now say `contractVersion: '3'`. Remote paths stay `/eventsgraph/v2/`.
+  Remote paths stay `/eventsgraph/v2/`.
 - **Health and errors in the scene.** With a declared health field, nodes get a health ring (amber single, red double,
   grey dashed) and unhealthy nodes keep their labels at a distance; errors are drawn as diamonds. The status bar,
   Overview and legend count and explain health, and the Overview lists unhealthy nodes first.

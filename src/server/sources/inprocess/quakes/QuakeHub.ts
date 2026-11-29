@@ -1,5 +1,6 @@
 import { Activity, DetailsDocument, Link, Node, Payload } from '../../../../contract'
 import World from '../../../../compose/World'
+import { deliverable } from '../../../../compose/IdentityTable'
 import { diffGraphs, isEmptyDelta } from '../../mcpMapping'
 import { EventIdAnswer, QuakeApis } from './apis'
 import { Identity, recordRef, resolveIdentity } from './identity'
@@ -68,6 +69,13 @@ const mergedInto = (events: ReturnType<World['takeEvents']>): Map<string, string
   const into = new Map<string, string[]>()
   events.forEach((event) => { if (event.type === 'merged' && event.entityType === QUAKE) { into.set(event.into, [...(into.get(event.into) ?? []), event.from]) } })
   return into
+}
+
+const ids = (graph: Graph): Set<string> => new Set(graph.nodes.map((node) => node.id))
+
+const deltaOf = (previous: Graph, next: Graph, events: ReturnType<World['takeEvents']>, at: string): Payload => {
+  const identity = deliverable(events, ids(previous), ids(next))
+  return { type: 'delta', delta: diffGraphs(previous, next), ...(identity.length ? { identity } : {}), at }
 }
 
 const strength = (magnitude: number): number => Math.min(1, Math.max(0, (magnitude - 2.5) / 5.5))
@@ -253,14 +261,13 @@ export default class QuakeHub {
     this._world.identify(QUAKE, this._identity.groups)
 
     const previous = this._graph
-    const merged = mergedInto(this._world.takeEvents())
-    this._graph = project(this._world, this._identity, this._feeds, { mergedFrom: merged })
-    const delta = diffGraphs(previous, this._graph)
+    const events = this._world.takeEvents(), merged = mergedInto(events)
+    this._graph = project(this._world, this._identity, this._feeds)
+    const payload = deltaOf(previous, this._graph, events, new Date(this._now()).toISOString())
     let added = 0
 
-    if (announce && !isEmptyDelta(delta)) {
+    if (announce && payload.type === 'delta' && !isEmptyDelta(payload.delta)) {
       const viewers = this._readyViewers(false)
-      const payload: Payload = { type: 'delta', delta, at: new Date(this._now()).toISOString() }
       viewers.forEach((viewer) => viewer.listener(payload))
       const announced = this._announce(reason, previous.nodes, this._graph, merged)
       announced.activities.forEach((activity) => this._emitActivity(activity, viewers, true))
@@ -286,12 +293,12 @@ export default class QuakeHub {
     overlay.world.identify(QUAKE, overlay.identity.groups)
 
     const previous = overlay.graph
-    const merged = mergedInto(overlay.world.takeEvents())
-    overlay.graph = project(overlay.world, overlay.identity, this._feeds, { overlayOnly, mergedFrom: merged })
-    const delta = diffGraphs(previous, overlay.graph)
-    if (!announce || isEmptyDelta(delta)) { return 0 }
+    const events = overlay.world.takeEvents(), merged = mergedInto(events)
+    overlay.graph = project(overlay.world, overlay.identity, this._feeds, { overlayOnly })
+    const payload = deltaOf(previous, overlay.graph, events, new Date(this._now()).toISOString())
+    if (!announce || (payload.type === 'delta' && isEmptyDelta(payload.delta))) { return 0 }
 
-    viewer.listener({ type: 'delta', delta, at: new Date(this._now()).toISOString() })
+    viewer.listener(payload)
     const announced = this._announce(reason, previous.nodes, overlay.graph, merged)
     announced.activities.forEach((activity) => this._emitActivity(activity, [viewer], false))
     return announced.added

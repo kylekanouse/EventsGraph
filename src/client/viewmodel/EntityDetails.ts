@@ -130,7 +130,7 @@ export const buildNodeDetails = (id: string, inputs: DetailsInputs, previous?: E
       updated: updatedAt,
       source: inputs.source,
     },
-    ...split(semantics.fields('node', node.attrs)),
+    ...split(semantics.fields('node', node.attrs, node.kind)),
     withheld: inputs.withheld?.('node'),
     description: node.desc && node.desc !== node.label ? node.desc : undefined,
     connections,

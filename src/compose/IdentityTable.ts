@@ -132,3 +132,18 @@ export default class IdentityTable {
     })
   }
 }
+
+// The events a delta from `before` to `after` can carry: a merged id leaves while its survivor stays, and both ends
+// of a split remain. Others are not visible in the graph, such as a merge of two entities neither projected.
+export const deliverable = (events: ReadonlyArray<IdentityEvent>, before: ReadonlySet<string>, after: ReadonlySet<string>): Array<Pick<IdentityEvent, 'type' | 'from' | 'into'>> => {
+  const seen = new Set<string>()
+  return events.flatMap((event) => {
+    const fits = event.type === 'merged'
+      ? before.has(event.from) && !after.has(event.from) && after.has(event.into)
+      : after.has(event.from) && after.has(event.into)
+    const key = `${event.type}:${event.from}:${event.into}`
+    if (!fits || event.from === event.into || seen.has(key)) { return [] }
+    seen.add(key)
+    return [{ type: event.type, from: event.from, into: event.into }]
+  })
+}

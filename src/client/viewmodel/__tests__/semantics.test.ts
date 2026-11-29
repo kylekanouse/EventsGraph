@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { ManifestContext } from '../../../contract'
 import Semantics from '../Semantics'
 import { legendFromEncoding } from '../legend'
+import { effectiveOntology } from '../../../compose/ontology'
 import { context as v2Context } from './fixtures'
 
 const declared: ManifestContext = {
@@ -53,5 +54,38 @@ describe('Semantics (declared)', () => {
       ['Critical', 'double', 1], ['Warning', 'single', 2], ['Unknown', 'dashed', 0],
     ])
     expect(sections.find((s) => s.title === 'Activity')?.rows.at(-1)).toMatchObject({ label: 'Error', shape: 'diamond' })
+  })
+})
+
+describe('Semantics (ontology)', () => {
+
+  const other: ManifestContext = { ...v2Context, id: 'other', kinds: { node: [{ kind: 'service', label: 'Microservice' }] } }
+
+  it('gives two contexts that declare the same type one legend row, labelled by the effective ontology', () => {
+    const ontology = effectiveOntology([
+      { contractVersion: '3', oracle: { id: 'a', label: 'A' }, contexts: [declared] },
+      { contractVersion: '3', oracle: { id: 'b', label: 'B' }, contexts: [other] },
+    ])
+    const rows = [declared, other].map((context) => {
+      const meaning = new Semantics(context, context.encoding, ontology)
+      return legendFromEncoding(meaning.profile, [{ id: 'x', kind: 'service' }]).find((s) => s.title === 'Kinds')?.rows.map((r) => meaning.kindLabel(r.kind, true))
+    })
+    expect(rows).toEqual([['Services'], ['Services']])
+  })
+
+  it('reads a type\'s properties, health and labels before the context\'s own', () => {
+    const ontology = {
+      version: '1.0.0',
+      entities: [{ type: 'service', key: ['id'], label: 'Workload', properties: [{ key: 'weight', label: 'Load', unit: '%' }, { key: 'state', role: 'health' as const, health: { bad: 'critical' as const } }] }],
+      relations: [{ type: 'calls', label: 'invokes' }],
+      occurrences: [{ type: 'fault', label: 'Fault', outcome: 'warning' as const }],
+    }
+    const meaning = new Semantics(declared, declared.encoding, ontology)
+    expect(meaning.kindLabel('service', true)).toBe('Workloads')
+    expect(meaning.fields('node', { weight: 4, owner: 'x' }, 'service').find((f) => f.key === 'weight')).toMatchObject({ label: 'Load', unit: '%' })
+    expect(meaning.fields('node', { weight: 4 }).find((f) => f.key === 'weight')?.label).toBe('Weight')
+    expect(meaning.healthOf({ kind: 'service', attrs: { state: 'bad' } })).toBe('critical')
+    expect(meaning.relationPhrase('calls', 'out')).toBe('invokes')
+    expect([meaning.activityLabel('fault'), meaning.outcomeOf({ kind: 'fault' })]).toEqual(['Fault', 'warning'])
   })
 })

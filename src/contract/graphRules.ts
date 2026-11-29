@@ -47,3 +47,20 @@ export const validateSnapshot = (graph: { nodes: ReadonlyArray<{ id: string }>, 
 
   return undefined
 }
+
+// Merged ids leave with this delta while their survivor stays; a split's both ends exist after it.
+export const validateIdentity = (
+  events: ReadonlyArray<{ type: 'merged' | 'split', from: string, into: string }> | undefined,
+  delta: GraphChange,
+  isLive: (id: string) => boolean,
+): string | undefined => {
+  const removed = new Set<string>(delta.removeNodes || []), upserted = new Set((delta.upsertNodes || []).map((node) => node.id))
+  const after = (id: string): boolean => upserted.has(id) || (isLive(id) && !removed.has(id))
+  for (const event of events || []) {
+    if (event.from === event.into) { return `${event.type} ${event.from} into itself` }
+    if (event.type === 'merged' && !(isLive(event.from) && removed.has(event.from))) { return `merged ${event.from}, which this delta does not remove` }
+    if (!after(event.into)) { return `${event.type} into ${event.into}, which does not exist after this delta` }
+    if (event.type === 'split' && !after(event.from)) { return `split from ${event.from}, which does not exist after this delta` }
+  }
+  return undefined
+}

@@ -1,0 +1,1 @@
+{ "contractVersion": "3", "feed": "f1", "seq": 2, "type": "delta", "delta": { "upsertNodes": [{ "id": "a" }] } }

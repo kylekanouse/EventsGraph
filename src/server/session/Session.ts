@@ -126,7 +126,7 @@ export default class Session {
   private static _apply(graph: GraphState, message: Message): GraphCheck {
     switch (message.type) {
       case 'snapshot': return graph.applySnapshot(message.graph)
-      case 'delta': return graph.applyDelta(message.delta)
+      case 'delta': return graph.applyDelta(message.delta, message.identity)
       case 'activity': return graph.checkActivity(message.activity)
       default: return { ok: true }
     }

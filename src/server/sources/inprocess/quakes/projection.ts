@@ -17,10 +17,9 @@ export const QUAKE = 'Quake', REGION = 'Region', LOCATOR = 'Agency', FEED = 'Fee
 
 export const feedId = (agency: Agency): string => `${FEED}:${agency}`
 
-// What only one viewer sees, and which entities just absorbed others, for the projection to mark.
+// What only one viewer sees, for the projection to mark.
 export interface Marks {
   overlayOnly?: ReadonlySet<string>
-  mergedFrom?: ReadonlyMap<string, string[]>
 }
 
 const iso = (ms: number): string => new Date(ms).toISOString()
@@ -105,7 +104,7 @@ const quakeNode = (entity: MergedEntity, identity: Identity, locators: string[],
       sources: reportedBy(agencies), lens: agencies.length > 1 ? 'both' : agencies[0], match, conflict: conflictText(entity),
       usgsId: usgs?.id, emscId: emsc?.id, usgsMagnitude: usgs?.magnitude, emscMagnitude: emsc?.magnitude,
       inUsgs: !!usgs, inEmsc: !!emsc, locatedBy: locators.length ? locators.join(', ') : undefined,
-      overlay: overlay || undefined, mergedFrom: marks.mergedFrom?.get(entity.id)?.join('\n'),
+      overlay: overlay || undefined,
     }),
   }
 }

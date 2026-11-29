@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { spawn, ChildProcess } from 'child_process'
 import path from 'path'
-import { ActionResultSchema, OpenFeedRequest, ManifestSchema, MessageSchema, Payload, PayloadSchema, checkParams } from '../../../contract'
+import { ActionResultSchema, OpenFeedRequest, ManifestSchema, SourceMessageSchema, Payload, PayloadSchema, checkParams } from '../../../contract'
 import RemoteHttpSseOracle, { RemoteDeps } from '../RemoteHttpSseOracle'
 import { RemoteSourceConfigSchema } from '../config'
 import { SseParser } from '../sse'
@@ -75,14 +75,14 @@ describe('remote source protocol: the example source', () => {
 
   it('answers a query with a snapshot', async () => {
     const response = await fetch(`${base}/eventsgraph/v2/contexts/inventory/query`, { method: 'POST', body: JSON.stringify({ region: 'south' }) })
-    const message = MessageSchema.parse(await response.json())
+    const message = SourceMessageSchema.parse(await response.json())
     expect(message.type).toBe('snapshot')
     expect(message.type === 'snapshot' && message.graph.nodes[0].id).toBe('south-host-1')
   })
 
   it('streams a snapshot, then messages whose SSE event is the type and id the seq', async () => {
     const events = await readFeed(`${base}/eventsgraph/v2/contexts/topology/feed?params=${encodeURIComponent(JSON.stringify({ rate: 20 }))}`, 5)
-    const messages = events.map((event) => MessageSchema.parse(JSON.parse(event.data)))
+    const messages = events.map((event) => SourceMessageSchema.parse(JSON.parse(event.data)))
     expect(messages[0].type).toBe('snapshot')
     messages.forEach((message, i) => {
       expect(events[i].event).toBe(message.type)
@@ -93,7 +93,7 @@ describe('remote source protocol: the example source', () => {
 
   it('continues the seq after Last-Event-ID, from a fresh snapshot', async () => {
     const [event] = await readFeed(`${base}/eventsgraph/v2/contexts/topology/feed`, 1, { 'Last-Event-ID': '41' })
-    const message = MessageSchema.parse(JSON.parse(event.data))
+    const message = SourceMessageSchema.parse(JSON.parse(event.data))
     expect(message.type).toBe('snapshot')
     expect(message.seq).toBe(42)
   })

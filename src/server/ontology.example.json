@@ -1,0 +1,22 @@
+{
+  "version": "1.0.0",
+  "entities": [
+    {
+      "type": "Quake",
+      "label": "Earthquake",
+      "plural": "Earthquakes",
+      "key": ["id"],
+      "properties": [
+        { "key": "magnitude", "label": "Magnitude", "type": "number", "role": "primary" },
+        { "key": "depthKm", "label": "Depth", "type": "number", "unit": "km", "role": "secondary" }
+      ]
+    },
+    { "type": "Region", "label": "Seismic region", "plural": "Seismic regions", "key": ["id"] }
+  ],
+  "relations": [
+    { "type": "inRegion", "label": "in", "inverseLabel": "contains", "from": "Quake", "to": "Region" }
+  ],
+  "occurrences": [
+    { "type": "QuakeDetected", "label": "New quake" }
+  ]
+}
