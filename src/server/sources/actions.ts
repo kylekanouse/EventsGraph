@@ -3,9 +3,9 @@ import {
 } from '../../contract'
 import { logger } from '../platform/logger'
 import { SourcePolicy, payloadSchema } from './boundary'
-import { applyFieldPolicy, declaredPolicy } from './fieldPolicy'
+import { applyFieldPolicy, declaredPolicy } from '../../compose/policy/fieldPolicy'
 import { OracleAdapter } from './OracleAdapter'
-import { applyUrlPolicy } from './urlPolicy'
+import { applyUrlPolicy } from '../../compose/policy/urlPolicy'
 
 export interface PreparedAction {
   effect: 'read' | 'write'

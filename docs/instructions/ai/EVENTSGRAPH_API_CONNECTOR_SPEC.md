@@ -67,7 +67,8 @@ through nodes by kind, and filter by kind.
                    Viewer transport            src/server/transport/   (Socket.IO, /api)
                              │
                              ▼
-                   Browser: FeedClient → SceneFeed → scene engine       src/client/
+                   Browser: FeedClient → Composition → SceneFeed → scene engine   src/client/
+                            (+ what this browser adds, §5.6)
 ```
 
 - **Source integration** holds every oracle in an `OracleRegistry`. Opening a feed resolves the context, checks the
@@ -76,7 +77,8 @@ through nodes by kind, and filter by kind.
 - **The session** wraps each accepted payload in its envelope, keeps the graph each feed has sent, and refuses
   payloads that break the graph rules (§4.5). It reports what happens as domain events.
 - **The transport** turns those events into the viewer protocol (§7).
-- **The browser** applies the current feed's messages to the scene engine, which lays out and draws the graph.
+- **The browser** applies the current feed's messages to the scene engine, which lays out and draws the graph. When
+  the viewer adds data of their own, the browser composes it with the feed first (§5.6).
 - **Agent control** (§8) and **rooms** (§9) sit beside the session; rooms never touch graph data.
 
 ## 4. The graph contract
@@ -654,7 +656,8 @@ merging member contexts of any other sources into one World (a composite cannot 
 
 ### 5.5 The feed boundary
 
-Every feed, from every kind of source, goes through the same checks (`src/server/sources/boundary.ts`):
+Every feed, from every kind of source, goes through the same checks (`src/server/sources/boundary.ts`; the payload
+and link checks are `src/compose/policy/`, which the browser applies to what it reads itself, §5.6):
 
 1. **Params** are checked against the context's schema before the source is opened. A request that fails is refused
    and the source is never called.
@@ -674,6 +677,33 @@ through, dropped or refused as the feed's health (§7).
 **Served manifests.** `GET /api/oracles` serves each context with its `fields` narrowed to the field policy, so a
 viewer expects only the attrs that can reach it. A context that declares no list is served the policy's list. A
 source with a policy that allows nothing is served empty lists.
+
+### 5.6 Browser composition
+
+A viewer can add data to their own view without the server: a URL the browser polls (JSON), listens to (server-sent
+events, a websocket) or a file they choose (JSON or JSON lines), and further contexts from the server. The HUD's
+*Add data* panel offers all three. What is added is seen by that viewer only and is gone when they reload.
+
+- **Formats.** A *graph* is a contract snapshot's graph or `{ nodes, links }`; each answer replaces the last.
+  *Bindings* are a translation (§5.4, the `translate` of an input) as JSON; translated facts gather across answers.
+- **Merge.** The current feed, any added contexts and the browser's own sources are merged by the same World the
+  server uses (`src/compose/`), by entity type and key, with the server's values first. Resolvers that need a server,
+  such as service lookups, do not run in the browser.
+- **Ids.** An entity the server sent keeps the server's id and fields, so actions, selection and the server's later
+  deltas still apply to it. An entity only the browser has is named `browser:<type>:<key>`. Every node carries an attr
+  `via`: `server`, `fetched by this browser`, or `server + this browser`.
+- **Messages.** Until something is added, the feed's messages reach the scene unchanged. From the first addition, the
+  browser sends its own snapshot and deltas, on the current feed's id with seqs that keep rising from the last one the
+  scene saw; occurrences from bindings become activities. Removing everything leaves the composed stream running on
+  the server's world.
+- **Checks.** A graph the browser reads passes the same payload validation as the feed boundary, with the default
+  limits and no field policy, and is cut to 5000 entities per source. URLs must be `http(s)` (`ws(s)` for a
+  websocket). What the browser can fetch is up to the other site's CORS headers; a refused read is shown as failed.
+- **Asking the server.** Only entities with the server's ids can be asked of it: the source's `describe` answer is
+  not fetched and read actions are not offered for `browser:` entities, though their links out are.
+- **Added contexts** are extra feeds on the same connection (§7), so the limit of 4 open feeds counts them.
+
+Composition runs in a web worker (`src/client/world/`), or on the page where there is none.
 
 ## 6. How data becomes the scene
 

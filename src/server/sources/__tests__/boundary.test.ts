@@ -4,6 +4,7 @@ import { BoundaryEvent, DEFAULT_POLICY, SourcePolicy } from '../boundary'
 import { defineOracle } from '../inprocess/defineOracle'
 import { OracleAdapter, PayloadSink } from '../OracleAdapter'
 import OracleRegistry from '../OracleRegistry'
+import { PAYLOAD_FIXTURES } from '../../../compose/__tests__/payloadFixtures'
 
 const PARAMS: ParamsSchema = { type: 'object', properties: { n: { type: 'integer', minimum: 1, maximum: 5, default: 1 } } }
 
@@ -216,5 +217,19 @@ describe('OracleRegistry', () => {
     available = true
     await registry.refreshUnavailable(0)
     expect(registry.listManifests().map((m) => m.oracle.id)).toEqual(['flaky'])
+  })
+})
+
+describe('the feed boundary and the shared payload fixtures', () => {
+  PAYLOAD_FIXTURES.forEach(({ name, raw, accepted, nodeUrl }) => {
+    it(name, async () => {
+      const registry = new OracleRegistry()
+      registry.register(defineOracle({ id: 'fixture', label: 'Fixture', contexts: [{ id: 'one', label: 'One', streamable: false, open: (_params, sink) => { sink(raw); return () => {} } }] }))
+      const received: Payload[] = [], events: BoundaryEvent[] = []
+      await (await registry.prepare({ oracle: 'fixture', context: 'one', params: {} })).start((payload) => received.push(payload), (event) => events.push(event))
+      const snapshot = received.find((payload) => payload.type === 'snapshot')
+      expect(!!snapshot).toBe(accepted)
+      if (snapshot?.type === 'snapshot') { expect(snapshot.graph.nodes[0].url).toBe(nodeUrl) }
+    })
   })
 })

@@ -47,6 +47,13 @@ conventions.
 - **Scene engine.** The scene port gains `constrain` (hold any set of axes), `pull` (positioning forces towards an
   axis value or a radius), `setForces` (centring on or off) and a world transform that picking and node positions
   follow.
+- **Browser composition.** An *Add data* panel on the left rail lets a viewer add a URL their browser polls or
+  listens to (JSON, server-sent events, websocket), a JSON or JSON-lines file, or another server context, read as a
+  graph or through bindings. The browser merges them with the open context by the same World the server uses, in a
+  web worker: the server's entities keep their ids and fields, browser-only ones are `browser:<type>:<key>`, every
+  node says where it came from (`via`), and only the server's entities can be asked of it. Local graphs pass the
+  feed boundary's payload checks, which move with the field and URL policies to `src/compose/policy/`. The viewer can
+  hold extra feeds beside the current one (`FeedClient.openExtra`).
 - **Read intents, and the earthquake world as configuration.** Translated sources and composites declare read
   intents; the World routes each to every source that binds it (`all`) or to the one holding the entity (`owner`), in
   parallel within a time limit, and adds what they find to the asking viewer's overlay or, when shared, to everyone's.

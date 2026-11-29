@@ -13,7 +13,7 @@ import { typing } from '../hud/hudKeys'
 /**
  * HUD
  *
- * @description The desktop renderer: status bar, sources and room on the left, the context panel on the right,
+ * @description The desktop renderer: status bar, sources, added data and room on the left, the context panel on the right,
  *              keys to the view over the scene, the event dock along the bottom, the hover card and failure toasts.
  *              <kbd>`</kbd> hides and shows the panels, Enter opens details for the selection, and Esc in the HUD
  *              closes details, then the selection.
@@ -52,7 +52,7 @@ const HUD = ({ onRequestControlsUpdate, room, selectedRequest, viewer }: IHUDPro
       {viewer && <div className='hud-status'><StatusBar viewer={viewer} onShowErrors={showErrors} /></div>}
       {panels && (
         <div className='hud-left'>
-          <LeftRail panel={rail} onPanel={setRail} onOpen={onRequestControlsUpdate} selectedRequest={selectedRequest} room={room} />
+          <LeftRail panel={rail} onPanel={setRail} onOpen={onRequestControlsUpdate} selectedRequest={selectedRequest} room={room} composition={viewer?.composition} />
         </div>
       )}
       {viewer && panels && <div className='hud-right'><ContextPanel viewer={viewer} /></div>}

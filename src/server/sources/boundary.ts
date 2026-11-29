@@ -1,8 +1,8 @@
-import { ContractLimits, DEFAULT_LIMITS, ManifestContext, Payload, createSchemas } from '../../contract'
+import { ContractLimits, DEFAULT_LIMITS, ManifestContext, Payload } from '../../contract'
 import { logger } from '../platform/logger'
-import { FieldPolicy, applyFieldPolicy, declaredPolicy } from './fieldPolicy'
+import { FieldPolicy, declaredPolicy } from '../../compose/policy/fieldPolicy'
+import { checkPayload, payloadSchema } from '../../compose/policy/payload'
 import { Close, OracleAdapter, PayloadSink, Subscriber } from './OracleAdapter'
-import { applyUrlPolicy } from './urlPolicy'
 
 // What the boundary saw, for the feed's health: a payload let through, one outside the contract or with a link it
 // removed, or one dropped over the rate limit.
@@ -32,13 +32,7 @@ export interface SourcePolicy {
 
 export const DEFAULT_POLICY: SourcePolicy = { limits: DEFAULT_LIMITS, maxPayloadsPerSecond: 200, maxInvalidPayloads: 20 }
 
-const schemasFor = new Map<ContractLimits, ReturnType<typeof createSchemas>['Payload']>()
-
-export const payloadSchema = (limits: ContractLimits) => {
-  let schema = schemasFor.get(limits)
-  if (!schema) { schema = createSchemas(limits).Payload; schemasFor.set(limits, schema) }
-  return schema
-}
+export { payloadSchema }
 
 /**
  * openThroughBoundary
@@ -60,7 +54,6 @@ export const openThroughBoundary = async (
   subscriber?: Subscriber,
 ): Promise<Close> => {
 
-  const schema = payloadSchema(policy.limits)
   const fields: FieldPolicy = policy.fieldPolicy ?? declaredPolicy(context.fields) ?? {}
 
   let close: Close | undefined,
@@ -90,13 +83,13 @@ export const openThroughBoundary = async (
 
     if (ended) { return }
 
-    const checked = schema.safeParse(raw)
-    if (!checked.success) {
+    const checked = checkPayload(raw, policy.limits, fields)
+    if (!checked.ok) {
       report({ type: 'invalid', at: Date.now() })
-      logger.warn({ oracle: oracleId, context: context.id, issues: checked.error.issues.slice(0, 5) }, 'source: payload outside the contract dropped')
+      logger.warn({ oracle: oracleId, context: context.id, issues: checked.issues }, 'source: payload outside the contract dropped')
       // Without its snapshot a feed has nothing to build on, so an invalid one ends the feed at once.
       if ((raw as { type?: unknown } | undefined)?.type === 'snapshot') {
-        const reason = checked.error.issues.slice(0, 3).map((issue) => `${issue.path.join('.')} ${issue.message}`).join('; ')
+        const reason = checked.issues.slice(0, 3).join('; ')
         sink({ type: 'error', code: 'invalid-snapshot', message: `The source sent a snapshot outside the contract: ${reason}`.slice(0, policy.limits.maxTextLength) })
         end()
         return
@@ -108,14 +101,14 @@ export const openThroughBoundary = async (
       return
     }
 
-    const terminal = checked.data.type === 'complete' || checked.data.type === 'error'
+    const terminal = checked.payload.type === 'complete' || checked.payload.type === 'error'
     if (!terminal && !admit()) {
       report({ type: 'rateLimited', at: Date.now() })
       if (dropped++ % 100 === 0) { logger.warn({ oracle: oracleId, context: context.id, dropped }, 'source: over its payload rate, dropping') }
       return
     }
 
-    const { payload, stripped } = applyUrlPolicy(applyFieldPolicy(checked.data, fields))
+    const { payload, stripped } = checked
     if (stripped) {
       report({ type: 'invalid', at: Date.now() })
       if (!strippedLogged) { logger.warn({ oracle: oracleId, context: context.id, stripped }, 'source: node url that is not http(s) removed') }

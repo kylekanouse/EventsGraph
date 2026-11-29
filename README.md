@@ -49,6 +49,11 @@ configuration beside the built-in one, start the server with
 `EVENTSGRAPH_SOURCES_FILE=examples/translated/quakes.sources.json`, and append lines to
 `examples/translated/felt-reports.jsonl` to attach felt reports to quakes.
 
+A viewer can also add data to their own view from the HUD's *Add data* panel: a URL their browser fetches or listens
+to, a file, or another server context. The browser merges it with the open context by type and key; the server's
+entities keep their ids, and only the server's entities can be asked of it (spec, §5.6). A URL must allow
+cross-origin reads.
+
 Sources declare views (spaces, foundations, layers) in their manifests. The operator adds assets to the catalogue
 and patches, adds or reorders any context's views with `assets` and `views` in `sources.json` (spec, §6.1).
 
@@ -71,7 +76,8 @@ the graph contract, the source protocols, encoding profiles, the viewer protocol
 | `src/server/agent/`, `src/server/room/` | Agent control over MCP; rooms and presence |
 | `src/client/app/` | The composition root: builds the scene, feed, view models and bridges, and opens feeds |
 | `src/client/viewmodel/` | Plain TypeScript view models every renderer reads: selection, feed status, the event log, the view filter, resolved meaning, entity details and the legend. No React, three.js or A-Frame |
-| `src/client/feed/` | The viewer's feed and how its messages reach the scene and its observers |
+| `src/client/feed/` | The viewer's feed and any extra feeds, and how their messages reach the scene and its observers |
+| `src/client/world/` | Browser composition: the server's feed, extra feeds and the browser's own sources, merged in a worker by `src/compose/` |
 | `src/client/engine/` | The scene engine: store, worker layout, instanced rendering, activity and audio |
 | `src/client/components/hud/` | The desktop HUD: status bar, context panel, details, legend, hover card, event dock, Find. It reads view models only |
 | `src/client/lib/headset/` | The headset renderer: details panel, hover tag and the controller that drives them from the selection |
@@ -93,6 +99,8 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - the session imports an adapter, or rooms and sessions import each other;
 - a view model imports anything but the contract and the scene port's types, the HUD imports the engine, the legacy
   layer or the feed, or the engine imports a view model;
+- browser composition imports anything but the contract, `src/compose/`, view models and itself, or a renderer
+  imports it directly;
 - an adapter does its own parameter or field checks;
 - a file is unreachable or a dependency unused;
 - an import's case differs from the file on disk;
@@ -118,6 +126,9 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - A composite's members can only attach occurrences to their own nodes; a log that names another source's entities
   belongs in a translated source with that source as an input.
 - The operator menu names controls without their context, so two composites' controls read alike.
+- Data a viewer adds in the browser is not remembered across reloads, is not shared with a room, and its entities
+  cannot be asked of the server. Browser composition has been checked headless in Chromium, not in a headset or
+  other browsers, and its cost at large entity counts is not measured.
 - The headset Layers page and its menu-button binding have not been tried on a headset.
 - An implicit ontology gives every type all of its context's node fields, since contract fields are per context,
   not per kind; a quake's panel can list a region's empty fields.

@@ -148,6 +148,19 @@ describe('architecture: client layers', () => {
     expect(['engine', 'lib', 'feed'].flatMap((dir) => imported('src/client/components/hud/', `src/client/${dir}/`))).toEqual([])
   })
 
+  it('browser composition imports only the contract, the shared composition core, view models and itself', () => {
+    const files = graph.files.filter((file) => file.startsWith('src/client/world/') && !isTestFile(file))
+    expect(files.length).toBeGreaterThan(0)
+    const outside = files.flatMap((file) => [...graph.imports.get(file) || []]
+      .filter((target) => !['src/contract/', 'src/compose/', 'src/client/viewmodel/', 'src/client/world/'].some((dir) => target.startsWith(dir)))
+      .map((target) => `${file} -> ${target}`))
+    expect(outside).toEqual([])
+  })
+
+  it('renderers reach browser composition through the viewer, never directly', () => {
+    expect([...imported('src/client/components/', 'src/client/world/'), ...imported('src/client/lib/headset/', 'src/client/world/')]).toEqual([])
+  })
+
   it('the headset renderer and the desktop HUD never import each other', () => {
     expect([...imported('src/client/lib/headset/', 'src/client/components/'), ...imported('src/client/components/hud/', 'src/client/lib/headset/')]).toEqual([])
   })

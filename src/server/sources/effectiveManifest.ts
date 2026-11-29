@@ -1,7 +1,7 @@
 import { Asset, FieldRef, Manifest, ManifestContext, Ontology, ViewOverlay, entityType, fieldKey, occurrenceType, relationType } from '../../contract'
 import { implicitOntology } from '../../compose/ontology'
 import { effectiveViews } from '../../compose/views'
-import { FieldPolicy } from './fieldPolicy'
+import { FieldPolicy } from '../../compose/policy/fieldPolicy'
 
 type Fields = NonNullable<ManifestContext['fields']>
 

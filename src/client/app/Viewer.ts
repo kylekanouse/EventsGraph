@@ -15,6 +15,7 @@ import { FindResult } from '../viewmodel/find'
 import { ActionsState } from '../viewmodel/actions'
 import { DetailsDocument } from '../../contract'
 import { Store } from '../viewmodel/store'
+import { CompositionControls } from '../viewmodel/composition'
 
 export interface SceneCounts {
   nodes: number
@@ -69,6 +70,7 @@ export interface Viewer {
   // Every credit owed by what is on show: sources and foundation assets.
   credits: Store<string[]>
   room: RoomClient
+  composition: CompositionControls
   agentAllowed: boolean
   open(request: OpenFeedRequest): Promise<OpenFeedAnswer>
   // Opens a node or link url in a new tab; anything but http(s) is refused.

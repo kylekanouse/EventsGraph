@@ -38,6 +38,8 @@ import { desktopHome, headsetTransform } from './space/systems'
 import { CompleteView as ViewSpec } from '../../contract'
 import { chooseView, viewsOf } from './space/chooseView'
 import { startBenchmark } from '../bench/BenchmarkRunner'
+import Composition from '../world/Composition'
+import { askable } from '../viewmodel/composition'
 import { Inspector, Presence, SceneCounts, Viewer, ViewerActions } from './Viewer'
 
 export interface ComposedViewer extends Viewer {
@@ -101,13 +103,15 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   let lastRequest: OpenFeedRequest | undefined
 
   const feeds = new FeedClient(socket)
-    .onMessage((message: Message): void => { scene.applyMessage(message) })
+    .onMessage((message: Message): void => { composition.server(message) })
     .onRejected((rejected): void => { status.rejected(rejected) })
     .onHealth((health): void => { status.health(health) })
     .onEnded((ended): void => {
       status.ended(ended)
       scene.hideLoader()
     })
+
+  const composition = new Composition((message) => scene.applyMessage(message), feeds)
 
   const unobserve = scene.observeFeed({
     wantsPrevious: true,
@@ -171,15 +175,16 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     store: actionClient.store,
     canDescribe: (ref) => {
       const record = recordOf(ref)
-      return !!record && canDescribe(semantics.get().context?.actions, ref, record)
+      return !!record && askable(ref) && canDescribe(semantics.get().context?.actions, ref, record)
     },
     describe: (ref) => {
       const record = recordOf(ref), feed = feeds.current
-      if (record && feed && canDescribe(semantics.get().context?.actions, ref, record)) { actionClient.describe(feed, ref, record) }
+      if (record && feed && askable(ref) && canDescribe(semantics.get().context?.actions, ref, record)) { actionClient.describe(feed, ref, record) }
     },
     run: async (action, ref) => {
       const feed = feeds.current
       if (!feed) { status.notify('warning', 'No feed is open'); return undefined }
+      if (!askable(ref)) { status.notify('warning', `${action}: only the server's own entities can be asked of it`); return undefined }
       const outcome = await actionClient.run(feed, action, ref)
       if (!outcome.ok) { status.notify('error', `${action}: ${outcome.reason}`); return undefined }
       if (outcome.text) { status.notify('info', outcome.text) }
@@ -193,7 +198,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     semantics: semantics.get(),
     source: status.state.title,
     swatch,
-    actions: (ref, record) => availableActions(semantics.get().context?.actions, ref, record),
+    actions: (ref, record) => availableActions(semantics.get().context?.actions, ref, record).filter((action) => action.effect === 'navigate' || askable(ref)),
     withheld: (entity) => {
       const request = status.state.request
       return request ? withheld[request.oracle]?.[request.context]?.[entity] : undefined
@@ -417,7 +422,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   if (benchParams) { startBenchmark(scene, benchParams) }
 
   return {
-    scene, feeds, room, selection, filter, layers, views, bearing, operator, semantics, inspector, actions, status, log, counts, presence, credits, agentAllowed, open,
+    scene, feeds, composition, room, selection, filter, layers, views, bearing, operator, semantics, inspector, actions, status, log, counts, presence, credits, agentAllowed, open,
     navigate,
     retry: (): void => { if (lastRequest) { void open(lastRequest) } },
     chooseView: switchView,
@@ -446,6 +451,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       log.dispose()
       agent?.dispose()
       bridge.dispose()
+      composition.dispose()
       feeds.dispose()
     },
   }

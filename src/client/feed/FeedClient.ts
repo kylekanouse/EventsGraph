@@ -9,8 +9,9 @@ const ACTION_TIMEOUT_MS: number = 20000
 /**
  * FeedClient
  *
- * @description The viewer's feed over Socket.IO: one current feed at a time. Opening a feed closes the previous
- *              one, and messages from any feed but the current one are dropped.
+ * @description The viewer's feed over Socket.IO: one current feed at a time, whose opening closes the previous one,
+ *              and any extra feeds the viewer composes beside it, each with its own handler. Messages from any other
+ *              feed are dropped.
  */
 
 export default class FeedClient {
@@ -21,8 +22,33 @@ export default class FeedClient {
 
   private _opening        : number                  = 0
 
+  private _extras         : Map<string, { message(message: Message): void, ended(ended: FeedEnded): void }> = new Map()
+
   constructor(socket: Socket) {
     this._socket = socket
+    this._socket.on('feedMessage', (message: Message): void => { this._extras.get(message.feed)?.message(message) })
+    this._socket.on('feedEnded', (ended: FeedEnded): void => {
+      const extra = this._extras.get(ended.feed)
+      if (!extra) { return }
+      this._extras.delete(ended.feed)
+      extra.ended(ended)
+    })
+  }
+
+  // Opens a feed beside the current one; the server limits how many a viewer may hold.
+  openExtra(request: OpenFeedRequest, handlers: { message(message: Message): void, ended(ended: FeedEnded): void }): Promise<OpenFeedAnswer> {
+    return new Promise((resolve) => {
+      this._socket.timeout(OPEN_TIMEOUT_MS).emit('openFeed', request, (err: Error | null, answer: OpenFeedAnswer): void => {
+        if (err) { resolve({ ok: false, reason: 'the server did not answer' }); return }
+        if (answer.ok) { this._extras.set(answer.feed, handlers) }
+        resolve(answer)
+      })
+    })
+  }
+
+  closeExtra(feed: string): void {
+    if (!this._extras.delete(feed)) { return }
+    this._socket.emit('closeFeed', { feed })
   }
 
   get current(): string | undefined { return this._current }
@@ -91,6 +117,7 @@ export default class FeedClient {
 
   dispose(): void {
     this.close()
+    ;[...this._extras.keys()].forEach((feed) => this.closeExtra(feed))
     this._socket.off('feedMessage')
     this._socket.off('feedRejected')
     this._socket.off('feedEnded')

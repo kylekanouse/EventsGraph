@@ -1,6 +1,6 @@
-import { Activity, Delta, Link, Node, linkKey, validateDelta } from '../../contract'
-import { Contribution, Props, Ref } from '../../compose/World'
-import { Occurrence } from '../../compose/translate/translate'
+import { Activity, Delta, Link, Node, linkKey, validateDelta } from '../contract'
+import { Contribution, Props, Ref } from './World'
+import { Occurrence } from './translate/translate'
 
 const DEFAULT_TYPE: string = 'Node'
 
@@ -31,6 +31,8 @@ export default class HeldGraph {
   node(id: string): Node | undefined { return this._nodes.get(id) }
 
   nodes(): Node[] { return [...this._nodes.values()] }
+
+  links(): Link[] { return [...this._links.values()] }
 
   snapshot(graph: { nodes: Node[], links: Link[] }): void {
     this._nodes = new Map(graph.nodes.map((node) => [node.id, node]))

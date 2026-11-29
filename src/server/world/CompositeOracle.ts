@@ -8,7 +8,7 @@ import { Close, ControlDescriptor, OracleAdapter, PayloadSink, Subscriber, subsc
 import { Contribution } from '../../compose/World'
 import { rekeyer } from '../../compose/translate/resolve'
 import { Occurrence, Rekey } from '../../compose/translate/translate'
-import HeldGraph, { factsOf, refOf } from './heldGraph'
+import HeldGraph, { factsOf, refOf } from '../../compose/heldGraph'
 import WorldHub, { Fetch, HEALTH_FIELDS, HEALTH_KIND, Performed, Sink, intentAction } from './WorldHub'
 
 // How the composite reaches its members: the registry's own paths, so every member payload passes its feed boundary
