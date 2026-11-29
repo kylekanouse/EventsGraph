@@ -41,6 +41,9 @@ Others are configured, not compiled:
 List them in `src/server/sources.json` (template: `src/server/sources.example.json`). Working examples are in
 `examples/remote-source/` and `examples/mcp-source/`.
 
+Sources declare views (spaces, foundations, layers) in their manifests. The operator adds assets to the catalogue
+and patches, adds or reorders any context's views with `assets` and `views` in `sources.json` (spec, §6.1).
+
 Every source's kinds and fields are its implicit ontology. A deployment can name and describe its types once, for
 every source, in `src/server/ontology.json` (template: `src/server/ontology.example.json`); its labels and
 properties win over each source's own.
@@ -102,7 +105,7 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - The operator's status-bar menu runs controls with no parameters or one enumerated parameter; others need the HTTP
   API.
 - A viewer's *Quakes nearby* answers last until their feed closes; nothing clears them sooner.
-- Views and their layers are built into the viewer; sources and the operator cannot declare them yet.
+- The operator's view overlays and assets are read once at startup; changing them needs a restart.
 - The headset Layers page and its menu-button binding have not been tried on a headset.
 - An implicit ontology gives every type all of its context's node fields, since contract fields are per context,
   not per kind; a quake's panel can list a region's empty fields.

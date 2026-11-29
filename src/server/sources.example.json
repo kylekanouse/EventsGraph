@@ -44,13 +44,25 @@
           "tool": "list_hosts",
           "fields": {
             "node": [
-              { "key": "load", "label": "Load", "type": "number", "unit": "%", "role": "primary" }
+              {
+                "key": "load",
+                "label": "Load",
+                "type": "number",
+                "unit": "%",
+                "role": "primary"
+              }
             ]
           },
           "kinds": {
             "node": [
-              { "kind": "switch", "label": "Switch" },
-              { "kind": "server", "label": "Server" }
+              {
+                "kind": "switch",
+                "label": "Switch"
+              },
+              {
+                "kind": "server",
+                "label": "Server"
+              }
             ]
           },
           "mapping": {
@@ -65,13 +77,28 @@
           "subscribe": true,
           "fields": {
             "node": [
-              { "key": "status", "label": "Status", "role": "health", "health": { "up": "ok", "degraded": "warning", "down": "critical" } }
+              {
+                "key": "status",
+                "label": "Status",
+                "role": "health",
+                "health": {
+                  "up": "ok",
+                  "degraded": "warning",
+                  "down": "critical"
+                }
+              }
             ]
           },
           "kinds": {
             "node": [
-              { "kind": "rack", "label": "Rack" },
-              { "kind": "machine", "label": "Machine" }
+              {
+                "kind": "rack",
+                "label": "Rack"
+              },
+              {
+                "kind": "machine",
+                "label": "Machine"
+              }
             ]
           },
           "mapping": {
@@ -87,5 +114,20 @@
         ]
       }
     }
-  ]
+  ],
+  "views": {
+    "quakes/live": {
+      "views": [
+        {
+          "id": "table",
+          "layers": [
+            {
+              "id": "drops",
+              "opacity": 0.8
+            }
+          ]
+        }
+      ]
+    }
+  }
 }

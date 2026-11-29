@@ -13,6 +13,7 @@ export interface ContextDefinition {
   // Attrs keys this context sends, named or described; the feed boundary drops any other.
   fields?: ManifestContext['fields']
   kinds?: ManifestContext['kinds']
+  views?: ManifestContext['views']
   // Each declared action with the code that answers it.
   actions?: Array<{ action: ActionDescriptor, run?(target: Node | Link | undefined, params: Record<string, unknown>, subscriber?: Subscriber): Promise<ActionResult> }>
   // Operator controls over the context's shared state; never in the manifest viewers read.

@@ -1,0 +1,20 @@
+{
+  "contractVersion": "4",
+  "oracle": { "id": "viewed", "label": "A version 4 source with a view" },
+  "contexts": [
+    {
+      "id": "live", "label": "Live", "streamable": true,
+      "fields": { "node": [{ "key": "lat", "type": "number", "role": "hidden" }, { "key": "lon", "type": "number", "role": "hidden" }] },
+      "kinds": { "node": [{ "kind": "site", "label": "Site" }] },
+      "encoding": { "nodes": [{ "match": { "kind": "site" }, "color": { "from": "attrs.state", "map": { "up": "#3fb950" }, "labels": { "up": "Running" } } }] },
+      "views": [
+        {
+          "id": "globe", "label": "Globe",
+          "space": { "system": "spherical", "projection": "globe", "lat": { "property": "lat" }, "lon": { "property": "lon" } },
+          "foundation": [{ "id": "coast", "primitive": "lines", "asset": "ne-110m-coastlines" }],
+          "layers": [{ "id": "type:site", "hint": "where each site is" }]
+        }
+      ]
+    }
+  ]
+}

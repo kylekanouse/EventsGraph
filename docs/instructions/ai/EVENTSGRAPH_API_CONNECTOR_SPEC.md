@@ -553,28 +553,71 @@ nodes near the change; the rest of the layout holds still.
 
 To cluster entities, link them. For a hierarchy, link children to a root.
 
-**Views.** A context can have views that place nodes by their fields instead of leaving them to the layout. A view
-has a space: *cartesian*, where each mapped axis is pinned to a field's value or pulled towards it by a positioning
-force, and the other axes stay under the layout; or *spherical*, which pins nodes by latitude, longitude and a radius
-(depth) on a globe or on a map table. Nodes a space cannot place are left to the layout or drawn to a shell around
-it. A view's foundation draws reference geometry in its space that is not data and is never picked: generated
-surfaces, grids (a graticule on a sphere), depth shells, bands and axes, and coastlines or plate boundaries from a
-catalogue of local assets. Views are built into the viewer for now (`src/client/app/views.ts`: the quakes context has
-*Map table*, the default, and *Globe*). The viewer switches views in the Layers panel or over the scene; `?view=<id>`
-picks one when the page opens.
+**Views.** A context can declare views that place nodes by their properties instead of leaving them to the layout
+(`views` in the manifest, `src/contract/view.ts`; the first opens by default). A view has:
+
+- **a space:** *cartesian*, where each mapped axis is pinned to a property's value or pulled towards it by a
+  positioning force, and the other axes stay under the layout; or *spherical*, which pins nodes by latitude, longitude
+  and a radius (depth) on a globe or on a map table. Nodes a space cannot place are left to the layout or drawn to a
+  shell around it.
+- **a foundation:** reference geometry in its space that is not data and is never picked: generated surfaces, grids
+  (a graticule on a sphere), depth shells, bands and axes, and lines or labels from the **asset catalogue**, named by
+  id only.
+- **layers** (below), a headset scale, a desktop home pose and navigation.
+
+```ts
+type ViewSpec = {
+  id: string, label: string,
+  space: { system: 'cartesian', x?: AxisSpec, y?: AxisSpec, z?: AxisSpec }
+       | { system: 'spherical', lat: AxisSpec, lon: AxisSpec, radius?: AxisSpec, projection?: 'globe' | 'table', centreLon?: number },
+  scale?: { metres: number, height?: number }, home?: { desktop?: { position, target } },
+  unplaced?: 'free' | 'shell', foundation?: FoundationSpec[], layers?: LayerSpec[],
+  navigation?: { desktop?: 'orbit' | 'fly', headset?: 'grab' | 'teleport' | 'fly' },
+}
+type AxisSpec = { property: string, scale?, order?, domain?: [number, number], range?: [number, number], constraint?: 'pin' | 'pull', label?, unit? }
+type FoundationSpec = { id, label?, hint?, primitive: 'axis' | 'grid' | 'shells' | 'bands' | 'surface' | 'lines' | 'labels',
+                        asset?: string, generate?: { step?, values?, axis?, labels? }, style?: { color?, opacity? }, visible?, distance? }
+type LayerSpec = { id, label?, band?: 'data' | 'derived', of?: 'nodes' | 'links', select?: { type?: string | string[], where?: Record<string, scalar> },
+                   parent?, hint?, filter?: { property, label, domain, step? }, derive?: 'dropLine', style?, visible?, opacity?, attribution?: string[] }
+```
+
+Axes, selections and filters name ontology types (a node's `kind`) and properties (its `attrs` keys). A view patches
+the viewer's automatic layers by their ids: `type:<type>`, `relation:<type>` and `overlay`.
+
+**The operator's say.** In `sources.json`:
+
+- `assets`: catalogue entries `{ id, primitive: 'lines' | 'labels', file, credit, licence }` that extend the built-in
+  ones (Natural Earth coastlines, PB2002 plate boundaries) and replace any with the same id. `file` is a path under
+  `assets/` with no dot segments or scheme; every entry has a credit.
+- `views`: overlays keyed `*` (every context) or `<oracle>/<context>`, each `{ views?, remove?, default? }`. An
+  overlay view patches the view with its id or adds one; `remove` drops views; `default` puts one first.
+
+**Merging,** from lowest precedence to highest: the source's views, the `*` overlay, the context's overlay. Lists
+(views, foundation entries, layers) merge by `id`: an entry patches the one with its id field by field, nested objects
+key by key, or is added at the end; a space of another system replaces the space; `remove` inside a view drops
+inherited foundation entries and layers, and removing then re-adding an id replaces it whole. The rules are a test
+table in `src/compose/__tests__/views.test.ts`.
+
+**Checks.** After merging, and after the field policy, a view is served only if it has a label and a space, names
+only properties the context declares to viewers (so it cannot depend on a withheld field), only types and relations
+the context declares, only assets in the catalogue and of its primitive, and puts sub-layers under layers that exist.
+Otherwise it is left out and the server logs why, once. `GET /api/oracles` serves the merged views in each context and
+the catalogue beside the manifests.
+
+The viewer switches views in the Layers panel or over the scene; `?view=<id>` picks one when the page opens.
 
 **Layers.** What the viewer sees is a set of layers, all viewer state with no effect on the server or other viewers:
 
-- one per node kind and relation kind, a kind declared `hidden` starting hidden;
+- one per type and relation type, a kind declared `hidden` starting hidden;
 - one for the viewer's own overlay (nodes with the `overlay` attr, such as *Quakes nearby* answers);
-- those a view declares: sub-layers that narrow a kind by attribute values (*EMSC only*), a minimum on a numeric
-  attribute (*Magnitude at least*), and derived geometry (drop lines from a surface down to each shown node);
+- those a view declares: sub-layers that narrow a type by property values (*EMSC only*), a minimum on a numeric
+  property (*Magnitude at least*), and derived geometry (drop lines from a surface down to each shown node);
 - one per foundation entry, not clickable.
 
 The viewer shows and hides layers, solos one (only its nodes are drawn), raises a minimum and sets the opacity of
 derived and foundation layers. The view and layer state are remembered per context in browser storage when it is
-available. A view's layer with an automatic layer's id patches it. Every source and asset carries a credit; the
-panel's footer lists the credits of every data layer with something shown and every foundation layer drawn.
+available. Every source and asset carries a credit; the panel's footer lists the credits of every data layer with
+something shown and every foundation layer drawn.
 
 On a desktop, keys over the scene show a compass where the space has a north, and a key to the radius axis (depth).
 In a headset, a controller's menu button (B or Y on Meta Touch, menu on others) opens the panel's Layers page.
@@ -614,7 +657,8 @@ type EncodingProfile = {
   `{ from, scale?: 'linear' | 'sqrt' | 'log', domain?: [min, max], range: [from, to] }`. `from` names a field such as
   `val`, `magnitude` or `attrs.weight`; values outside the domain clamp to the ends of the range; the domain defaults
   to `[0, 1]`.
-- **Colour channels** take a CSS colour, or `{ from, map: { value: colour }, default? }`.
+- **Colour channels** take a CSS colour, or `{ from, map: { value: colour }, default?, labels?: { value: text } }`;
+  `labels` name the values in the legend.
 - **`particle`** shapes activities on links, **`pulse`** activities on nodes, **`sound`** both. `speed` is the
   fraction of the link travelled per frame at 60 frames per second.
 - **URLs** (`icon`, `sound.url`) must be paths on Events Graph itself; a profile cannot make a browser fetch from

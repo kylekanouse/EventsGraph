@@ -1,6 +1,6 @@
 import { Id, SceneRenderer, Unsubscribe } from '../../engine/scene/SceneRenderer'
 import { Placement, extentOf, pinsAxes, place } from './systems'
-import { ViewSpec } from './view'
+import { CompleteView as ViewSpec } from '../../../contract'
 
 export interface SpaceControl {
   setView(view: ViewSpec | undefined): void

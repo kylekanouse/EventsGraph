@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { Node } from '../../../../contract'
 import { NodeHandle, SceneEvent, SceneEvents, emptyChangeSet } from '../../../engine/scene/SceneRenderer'
-import { chooseView, viewsFor } from '../../views'
+import { chooseView } from '../chooseView'
+import { quakeViews } from '../../__tests__/quakeViews'
 import { axisValue } from '../scales'
 import { spaceControl } from '../spaceControl'
 import { SPHERE_RADIUS, desktopHome, extentOf, headsetTransform, pinsAxes, place } from '../systems'
-import { SpaceSpec, ViewSpec } from '../view'
+import { CompleteView as ViewSpec, SpaceSpec } from '../../../../contract'
 
 const globe: SpaceSpec = { system: 'spherical', projection: 'globe', lat: { property: 'lat' }, lon: { property: 'lon' }, radius: { property: 'depth', domain: [0, 700], range: [1, 0.6] } }
 const table: SpaceSpec = { ...globe, projection: 'table', centreLon: 150 }
@@ -129,9 +130,9 @@ describe('spaceControl', () => {
 describe('built-in views', () => {
 
   it('offer the quakes context a map table first and a globe by ?view=globe', () => {
-    const views = viewsFor('quakes', 'live')
+    const views = quakeViews()
     expect(chooseView(views, '')?.id).toBe('table')
     expect(chooseView(views, '?view=globe')?.id).toBe('globe')
-    expect(chooseView(viewsFor('basicnetwork', 'live'), '?view=globe')).toBeUndefined()
+    expect(chooseView([], '?view=globe')).toBeUndefined()
   })
 })

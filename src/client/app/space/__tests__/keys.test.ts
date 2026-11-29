@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { axisKeyOf, northBearing } from '../keys'
-import { viewsFor } from '../../views'
+import { quakeViews } from '../../__tests__/quakeViews'
 
-const [table, globe] = viewsFor('quakes', 'live')
+const [table, globe] = quakeViews()
 
 describe('northBearing', () => {
 

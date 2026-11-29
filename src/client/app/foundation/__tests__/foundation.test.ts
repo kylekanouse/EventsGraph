@@ -1,11 +1,8 @@
-import fs from 'fs'
-import path from 'path'
 import { describe, expect, it } from 'vitest'
 import type { ReferenceItem } from '../../../engine/scene/SceneRenderer'
 import { SPHERE_RADIUS, place } from '../../space/systems'
-import { SpaceSpec } from '../../space/view'
-import { viewsFor } from '../../views'
-import { CATALOGUE } from '../catalogue'
+import { SpaceSpec } from '../../../../contract'
+import { quakeAssets, quakeViews } from '../../__tests__/quakeViews'
 import { foundationControl, foundationLayers } from '../foundationControl'
 import { generate } from '../generate'
 
@@ -64,32 +61,15 @@ describe('generated foundations', () => {
   })
 })
 
-describe('the catalogue', () => {
-
-  it('credits every asset, and each file carries the same credit', () => {
-    Object.values(CATALOGUE).forEach((entry) => {
-      expect(entry.credit).not.toBe('')
-      expect(entry.licence).not.toBe('')
-      const file = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../../public', entry.url), 'utf8')) as { credit: string, licence: string, lines: number[][] }
-      expect([file.credit, file.licence]).toEqual([entry.credit, entry.licence])
-      expect(file.lines.length).toBeGreaterThan(50)
-    })
-  })
-
-  it('backs every asset the built-in views name', () => {
-    const named = viewsFor('quakes', 'live').flatMap((view) => (view.foundation ?? []).flatMap((spec) => spec.asset ?? []))
-    expect(named.length).toBeGreaterThan(0)
-    named.forEach((id) => expect(CATALOGUE[id]).toBeDefined())
-  })
-})
+const catalogue = new Map(quakeAssets.map((asset) => [asset.id, asset]))
 
 describe('foundationControl', () => {
 
-  const view = viewsFor('quakes', 'live')[0]
+  const view = quakeViews()[0]
 
   it('loads each asset once, draws the foundation, and reports what it drew', async () => {
     const drawn: ReferenceItem[][] = [], reported: string[][] = [], loads: string[] = []
-    const control = foundationControl({ setReference: (items) => drawn.push(items) }, (ids) => reported.push(ids), async (url) => { loads.push(url); return { lines: [[0, 0, 10, 10]] } })
+    const control = foundationControl({ setReference: (items) => drawn.push(items) }, () => catalogue, (ids) => reported.push(ids), async (url) => { loads.push(url); return { lines: [[0, 0, 10, 10]] } })
     await control.setView(view)
     await control.setView(view)
     expect(loads).toHaveLength(2)
@@ -102,7 +82,7 @@ describe('foundationControl', () => {
 
   it('applies the viewer\'s look without generating the geometry again', async () => {
     const drawn: ReferenceItem[][] = []
-    const control = foundationControl({ setReference: (items) => drawn.push(items) }, () => {}, async () => ({ lines: [[0, 0, 10, 10]] }))
+    const control = foundationControl({ setReference: (items) => drawn.push(items) }, () => catalogue, () => {}, async () => ({ lines: [[0, 0, 10, 10]] }))
     await control.setView(view)
     await control.setLook({ visible: (id) => id !== 'surface', opacity: (id) => id === 'coastlines' ? 0.5 : 1 })
     const before = drawn[0].find((item) => item.id === 'coastlines'), after = drawn[1].find((item) => item.id === 'coastlines')
@@ -112,7 +92,7 @@ describe('foundationControl', () => {
 
   it('leaves out an asset that fails to load, and lets a later view win', async () => {
     const drawn: ReferenceItem[][] = [], reported: string[][] = []
-    const control = foundationControl({ setReference: (items) => drawn.push(items) }, (ids) => reported.push(ids), async (url) => {
+    const control = foundationControl({ setReference: (items) => drawn.push(items) }, () => catalogue, (ids) => reported.push(ids), async (url) => {
       if (url.includes('pb2002')) { throw new Error('404') }
       return { lines: [] }
     })
@@ -129,7 +109,7 @@ describe('foundationControl', () => {
 describe('foundationLayers', () => {
 
   it('lists a view\'s foundation entries with their labels and the credits of their assets', () => {
-    const layers = foundationLayers(viewsFor('quakes', 'live')[0])
+    const layers = foundationLayers(quakeViews()[0], catalogue)
     expect(layers.find((layer) => layer.id === 'plates')).toMatchObject({ label: 'Plate boundaries', credit: expect.stringMatching(/^Plate boundaries: Peter Bird/) })
     expect(layers.find((layer) => layer.id === 'graticule')?.credit).toBeUndefined()
   })

@@ -1,5 +1,5 @@
 import type { AxisKey } from '../../viewmodel/views'
-import { SpaceSpec, ViewSpec } from './view'
+import { CompleteView as ViewSpec, SpaceSpec } from '../../../contract'
 
 export type V3 = [number, number, number]
 

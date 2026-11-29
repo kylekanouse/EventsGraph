@@ -104,8 +104,9 @@ describe('legend', () => {
     expect(section('Activity')).toEqual([['request', '#58a6ff', 'moves along a link'], ['error', '#f85149', 'pulses on a node']])
   })
 
-  it('names mapped values the view labels, and leaves the rest as property and value', () => {
-    const sections = legendFromEncoding(profile, nodes, () => undefined, undefined, false, { status: { ok: 'Healthy' } })
+  it('names mapped values the colour map labels, and leaves the rest as property and value', () => {
+    const labelled = { ...profile, nodes: profile.nodes?.map((rule) => rule.color && typeof rule.color === 'object' ? { ...rule, color: { ...rule.color, labels: { ok: 'Healthy' } } } : rule) }
+    const sections = legendFromEncoding(labelled, nodes, () => undefined)
     expect(sections.find((s) => s.title === 'Node colour')?.rows.map((r) => r.label).slice(2, 4)).toEqual(['Healthy', 'status: degraded'])
   })
 })

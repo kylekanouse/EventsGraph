@@ -12,7 +12,7 @@ describe('contract versions', () => {
   it('speaks 4 to viewers and accepts sources declaring 2, 3 or 4', () => {
     expect(CONTRACT_VERSION).toBe('4')
     expect([...SOURCE_VERSIONS]).toEqual(['2', '3', '4'])
-    ;['manifest-v2.json', 'manifest-v3.json', 'manifest-v4.json'].forEach((name) => expect(ManifestSchema.safeParse(fixture(name)).success, name).toBe(true))
+    ;['manifest-v2.json', 'manifest-v3.json', 'manifest-v4.json', 'manifest-v4-views.json'].forEach((name) => expect(ManifestSchema.safeParse(fixture(name)).success, name).toBe(true))
   })
 
   it('takes a version 3 delta from a source, and one carrying identity events', () => {
@@ -64,5 +64,17 @@ describe('OntologySchema', () => {
       { version: '1.0.0', entities: [{ type: 'A', key: [] }] },
     ]
     bad.forEach((ontology) => expect(OntologySchema.safeParse(ontology).success, JSON.stringify(ontology)).toBe(false))
+  })
+})
+
+describe('views in the manifest', () => {
+
+  it('refuses a view id twice, a URL for an asset, and a selection by kind', () => {
+    const base = fixture('manifest-v4-views.json') as { contexts: Array<{ views: unknown[] }> }
+    const withViews = (views: unknown[]) => ({ ...base, contexts: [{ ...base.contexts[0], views }] })
+    const globe = base.contexts[0].views[0] as Record<string, unknown>
+    expect(ManifestSchema.safeParse(withViews([globe, globe])).success).toBe(false)
+    expect(ManifestSchema.safeParse(withViews([{ ...globe, foundation: [{ id: 'c', primitive: 'lines', asset: 'https://example.com/coast.json' }] }])).success).toBe(false)
+    expect(ManifestSchema.safeParse(withViews([{ ...globe, layers: [{ id: 'x', label: 'X', select: { kind: 'site' } }] }])).success).toBe(false)
   })
 })

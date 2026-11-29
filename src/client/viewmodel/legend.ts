@@ -40,16 +40,14 @@ const describeMapping = (mapping: ValueMapping): string => {
   return `by ${fieldName(mapping.from)}${domain}${mapping.scale && mapping.scale !== 'linear' ? ` (${mapping.scale})` : ''}`
 }
 
-export type ValueLabels = Record<string, Record<string, string>>
-
-const colourRows = (rules: Array<{ match?: Match, color?: NodeRule['color'] }>, shape: LegendRow['shape'], all: string, labels: ValueLabels = {}): LegendRow[] =>
+const colourRows = (rules: Array<{ match?: Match, color?: NodeRule['color'] }>, shape: LegendRow['shape'], all: string): LegendRow[] =>
   rules.flatMap((rule): LegendRow[] => {
     if (!rule.color) { return [] }
     const where = describeMatch(rule.match)
     if (typeof rule.color === 'string') { return [{ label: where ?? all, swatch: rule.color, shape }] }
     const name = fieldName(rule.color.from)
     return [
-      ...Object.entries(rule.color.map).map(([value, color]): LegendRow => ({ label: labels[name]?.[value] ?? `${name}: ${value}`, swatch: color, shape, detail: where })),
+      ...Object.entries(rule.color.map).map(([value, color]): LegendRow => ({ label: (rule.color as { labels?: Record<string, string> }).labels?.[value] ?? `${name}: ${value}`, swatch: color, shape, detail: where })),
       ...(rule.color.default ? [{ label: `${name}: other`, swatch: rule.color.default, shape, detail: where }] : []),
     ]
   })
@@ -70,8 +68,6 @@ export const legendFromEncoding = (
   health?: Partial<Record<Health, number>>,
   // Whether any activity kind can be an error, so the error glyph needs a row.
   errorsDeclared: boolean = false,
-  // Names for property values, read in place of `property: value`.
-  valueLabels: ValueLabels = {},
 ): LegendSection[] => {
 
   const nodeRules = profile?.nodes || []
@@ -108,7 +104,7 @@ export const legendFromEncoding = (
   }
 
   const nodeColours = [
-    ...colourRows(nodeRules, 'dot', 'All nodes', valueLabels),
+    ...colourRows(nodeRules, 'dot', 'All nodes'),
     ...[...fallback.values()].map((row): LegendRow => ({ label: row.label, swatch: row.swatch, shape: 'dot', detail: 'default colour', count: row.count })),
   ]
   if (nodeColours.length) { sections.push({ title: 'Node colour', rows: nodeColours }) }
@@ -117,7 +113,7 @@ export const legendFromEncoding = (
     .map((rule): LegendRow => ({ label: describeMapping(rule.size as ValueMapping), shape: 'size', detail: describeMatch(rule.match) }))
   if (sizes.length) { sections.push({ title: 'Node size', rows: sizes }) }
 
-  const links = colourRows(profile?.links || [], 'line', 'All links', valueLabels)
+  const links = colourRows(profile?.links || [], 'line', 'All links')
   if (links.length) { sections.push({ title: 'Link colour', rows: links }) }
 
   const activities = (profile?.activities || []).flatMap((rule): LegendRow[] => {

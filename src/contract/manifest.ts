@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { SOURCE_VERSIONS } from './schemas'
+import { ViewSpecSchema } from './view'
 import { EncodingProfileSchema } from './encoding'
 import { EMPTY_PARAMS_SCHEMA, ParamsSchemaSchema } from './params'
 import { ActionDescriptorSchema } from './actions'
@@ -54,6 +55,8 @@ export const ManifestContextSchema = z.object({
   }).strict().optional(),
   // What a viewer can do with the context's entities beyond looking at them.
   actions: z.array(ActionDescriptorSchema).max(50).optional(),
+  // Ways to see the context; the first opens by default.
+  views: z.array(ViewSpecSchema).max(20).optional(),
 }).strict().superRefine((context, ctx) => {
   checkFields(context.fields, ctx)
   checkKinds(context.kinds, ctx)
@@ -61,6 +64,11 @@ export const ManifestContextSchema = z.object({
   ;(context.actions || []).forEach(({ id }, i) => {
     if (ids.has(id)) { ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['actions', i], message: `action ${id} appears twice` }) }
     ids.add(id)
+  })
+  const views = new Set<string>()
+  ;(context.views || []).forEach(({ id }, i) => {
+    if (views.has(id)) { ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['views', i], message: `view ${id} appears twice` }) }
+    views.add(id)
   })
 })
 

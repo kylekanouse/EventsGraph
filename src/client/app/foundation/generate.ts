@@ -1,7 +1,7 @@
 import type { ReferenceItem, Rgb } from '../../engine/scene/SceneRenderer'
 import { axisValue } from '../space/scales'
 import { SPHERE_RADIUS, extentOf, place } from '../space/systems'
-import { FoundationSpec, SpaceSpec } from '../space/view'
+import { FoundationSpec, SpaceSpec } from '../../../contract'
 import { LabelAsset, LineAsset } from './catalogue'
 
 type Xyz = [number, number, number]

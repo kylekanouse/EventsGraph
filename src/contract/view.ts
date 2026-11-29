@@ -1,0 +1,155 @@
+import { z } from 'zod'
+
+const Key = z.string().min(1).max(100)
+
+const Label = z.string().min(1).max(200)
+
+const Finite = z.number().finite()
+
+const Range = z.tuple([Finite, Finite])
+
+const Point = z.tuple([Finite, Finite, Finite])
+
+// An asset is named by id only, which cannot be a path or a URL.
+const AssetId = z.string().min(1).max(100).regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, 'letters, digits, dot, dash or underscore')
+
+const Scalar = z.union([z.string().max(200), z.number(), z.boolean()])
+
+// Axes and selections name ontology properties: the keys of a node's attrs.
+export const AxisSpecSchema = z.object({
+  property: Key,
+  scale: z.enum(['linear', 'log', 'time', 'ordinal']).optional(),
+  // ordinal: the values in order; a value not listed is unplaced on this axis.
+  order: z.array(z.string().max(200)).max(200).optional(),
+  domain: Range.optional(),
+  range: Range.optional(),
+  // pin holds the axis at the value; pull draws it there with a positioning force.
+  constraint: z.enum(['pin', 'pull']).optional(),
+  label: Label.optional(),
+  unit: z.string().min(1).max(20).optional(),
+}).strict()
+
+// spherical: lat and lon in degrees; radius maps onto a fraction of the sphere's radius, 1 at the surface.
+export const SpaceSpecSchema = z.discriminatedUnion('system', [
+  z.object({ system: z.literal('cartesian'), x: AxisSpecSchema.optional(), y: AxisSpecSchema.optional(), z: AxisSpecSchema.optional() }).strict(),
+  z.object({
+    system: z.literal('spherical'), lat: AxisSpecSchema, lon: AxisSpecSchema, radius: AxisSpecSchema.optional(),
+    projection: z.enum(['globe', 'table']).optional(), centreLon: z.number().min(-180).max(180).optional(),
+  }).strict(),
+])
+
+// How large the space's extent is in a headset, and how high its surface (a table) or centre (a globe) sits.
+export const ScaleSchema = z.object({ metres: z.number().positive().max(100), height: z.number().min(0).max(5).optional() }).strict()
+
+export const PoseSchema = z.object({ position: Point, target: Point }).strict()
+
+export const FoundationSpecSchema = z.object({
+  id: Key,
+  label: Label.optional(),
+  hint: Label.optional(),
+  primitive: z.enum(['axis', 'grid', 'shells', 'bands', 'surface', 'lines', 'labels']),
+  asset: AssetId.optional(),
+  // step: grid spacing (degrees on a sphere). values: where shells, bands or ticks go, in the axis's own units.
+  // axis: which axis bands and an axis line follow. labels: text for each value.
+  generate: z.object({
+    step: z.number().positive().max(360).optional(),
+    values: z.array(z.union([Finite, z.string().max(200)])).max(100).optional(),
+    axis: z.enum(['x', 'y', 'z', 'radius']).optional(),
+    labels: z.array(z.string().max(200)).max(100).optional(),
+  }).strict().optional(),
+  style: z.object({ color: z.string().min(1).max(64).optional(), opacity: z.number().min(0).max(1).optional() }).strict().optional(),
+  visible: z.boolean().optional(),
+  distance: Range.optional(),
+}).strict()
+
+// Keyed on ontology types (a node's kind) and property values.
+export const ViewMatchSchema = z.object({
+  type: z.union([Key, z.array(Key).max(50)]).optional(),
+  where: z.record(Key, Scalar).optional(),
+}).strict()
+
+// Hides what falls below a minimum the viewer sets; at the domain's lower end it hides nothing.
+export const RangeFilterSchema = z.object({ property: Key, label: Label, domain: Range, step: z.number().positive().optional() }).strict()
+
+// A new layer needs a label and a selection; one patching an inherited or automatic layer may leave them out.
+export const LayerSpecSchema = z.object({
+  id: Key,
+  label: Label.optional(),
+  band: z.enum(['data', 'derived']).optional(),
+  of: z.enum(['nodes', 'links']).optional(),
+  select: ViewMatchSchema.optional(),
+  // A sub-layer is listed under its parent and narrows it.
+  parent: Key.optional(),
+  hint: Label.optional(),
+  filter: RangeFilterSchema.optional(),
+  derive: z.enum(['dropLine']).optional(),
+  style: z.object({ color: z.string().min(1).max(64).optional(), opacity: z.number().min(0).max(1).optional() }).strict().optional(),
+  visible: z.boolean().optional(),
+  opacity: z.number().min(0).max(1).optional(),
+  attribution: z.array(z.string().min(1).max(300)).max(10).optional(),
+}).strict()
+
+// As a source declares a view it is whole; as an overlay patches one, any field may be left out. `remove` drops
+// inherited foundation entries and layers by id.
+export const ViewSpecSchema = z.object({
+  id: Key,
+  label: Label.optional(),
+  space: SpaceSpecSchema.optional(),
+  scale: ScaleSchema.optional(),
+  home: z.object({ desktop: PoseSchema.optional() }).strict().optional(),
+  // What happens to nodes the space cannot place: left to the layout, or drawn to a shell around the space.
+  unplaced: z.enum(['free', 'shell']).optional(),
+  foundation: z.array(FoundationSpecSchema).max(50).optional(),
+  layers: z.array(LayerSpecSchema).max(100).optional(),
+  navigation: z.object({ desktop: z.enum(['orbit', 'fly']).optional(), headset: z.enum(['grab', 'teleport', 'fly']).optional() }).strict().optional(),
+  remove: z.array(Key).max(100).optional(),
+}).strict()
+
+// The operator's changes to a context's views, or to every context's: patch or add views by id, drop views, and
+// choose which opens first.
+export const ViewOverlaySchema = z.object({
+  views: z.array(ViewSpecSchema).max(50).optional(),
+  remove: z.array(Key).max(50).optional(),
+  default: Key.optional(),
+}).strict()
+
+// A path under the site's assets directory: relative, no scheme, no segment starting with a dot.
+export const AssetFileSchema = z.string().max(300).regex(/^assets\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*$/, 'a path under assets/ without dot segments')
+
+export const AssetSchema = z.object({
+  id: AssetId,
+  primitive: z.enum(['lines', 'labels']),
+  file: AssetFileSchema,
+  credit: z.string().min(1).max(300),
+  licence: z.string().min(1).max(100),
+}).strict()
+
+export type AxisSpec = z.infer<typeof AxisSpecSchema>
+export type SpaceSpec = z.infer<typeof SpaceSpecSchema>
+export type Scale = z.infer<typeof ScaleSchema>
+export type Pose = z.infer<typeof PoseSchema>
+export type FoundationSpec = z.infer<typeof FoundationSpecSchema>
+export type FoundationStyle = NonNullable<FoundationSpec['style']>
+export type ViewMatch = z.infer<typeof ViewMatchSchema>
+export type RangeFilter = z.infer<typeof RangeFilterSchema>
+export type LayerSpec = z.infer<typeof LayerSpecSchema>
+export type ViewSpec = z.infer<typeof ViewSpecSchema>
+export type ViewOverlay = z.infer<typeof ViewOverlaySchema>
+export type Asset = z.infer<typeof AssetSchema>
+export type DesktopNavigation = NonNullable<NonNullable<ViewSpec['navigation']>['desktop']>
+export type HeadsetNavigation = NonNullable<NonNullable<ViewSpec['navigation']>['headset']>
+
+// A view with what it needs to be shown: a label and a space.
+export type CompleteView = ViewSpec & { label: string, space: SpaceSpec }
+
+export const isComplete = (view: ViewSpec): view is CompleteView => !!view.label && !!view.space
+
+// The viewer's automatic layers, one per type and relation type and one for the viewer's own overlay; a view names
+// them by these ids to patch them.
+export const typeLayer = (type: string | undefined): string => `type:${type ?? ''}`
+
+export const relationLayer = (type: string | undefined): string => `relation:${type ?? ''}`
+
+export const OVERLAY_LAYER: string = 'overlay'
+
+export const creditLine = (asset: Pick<Asset, 'credit' | 'licence'>): string => `${asset.credit} (${asset.licence})`

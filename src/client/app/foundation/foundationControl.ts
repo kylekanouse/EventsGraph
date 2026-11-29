@@ -1,7 +1,6 @@
 import type { ReferenceItem, SceneRenderer } from '../../engine/scene/SceneRenderer'
 import type { FoundationLayer } from '../../viewmodel/Layers'
-import { ViewSpec } from '../space/view'
-import { CATALOGUE, creditLine } from './catalogue'
+import { Asset, CompleteView as ViewSpec, creditLine } from '../../../contract'
 import { generate } from './generate'
 
 export interface FoundationLook {
@@ -23,12 +22,14 @@ export const fetchAsset: LoadAsset = async (url) => {
   return res.json()
 }
 
-export const foundationLayers = (view: ViewSpec | undefined): FoundationLayer[] => (view?.foundation ?? []).map((spec) => ({
+export type Catalogue = ReadonlyMap<string, Asset>
+
+export const foundationLayers = (view: ViewSpec | undefined, catalogue: Catalogue): FoundationLayer[] => (view?.foundation ?? []).map((spec) => ({
   id: spec.id,
   label: spec.label ?? spec.id,
   ...(spec.visible === false ? { visible: false } : {}),
   ...(spec.hint ? { hint: spec.hint } : {}),
-  ...(spec.asset && CATALOGUE[spec.asset] ? { credit: creditLine(CATALOGUE[spec.asset]) } : {}),
+  ...(spec.asset && catalogue.get(spec.asset) ? { credit: creditLine(catalogue.get(spec.asset) as Asset) } : {}),
 }))
 
 const DEFAULT_LOOK = (view: ViewSpec | undefined): FoundationLook => ({
@@ -47,7 +48,7 @@ const restyle = (item: ReferenceItem, factor: number): ReferenceItem => item.kin
  *              entries it drew, so only their credits are owed.
  */
 
-export const foundationControl = (renderer: Pick<SceneRenderer, 'setReference'>, onDrawn: (ids: string[]) => void, load: LoadAsset = fetchAsset): FoundationControl => {
+export const foundationControl = (renderer: Pick<SceneRenderer, 'setReference'>, catalogue: () => Catalogue, onDrawn: (ids: string[]) => void, load: LoadAsset = fetchAsset): FoundationControl => {
 
   const cache = new Map<string, Promise<unknown>>()
   const generated = new Map<string, ReferenceItem[]>()
@@ -56,11 +57,11 @@ export const foundationControl = (renderer: Pick<SceneRenderer, 'setReference'>,
   let generation = 0
 
   const asset = (id: string): Promise<unknown> => {
-    const entry = CATALOGUE[id]
+    const entry = catalogue().get(id)
     if (!entry) { return Promise.reject(new Error(`no catalogue asset ${id}`)) }
     let loading = cache.get(id)
     if (!loading) {
-      loading = load(entry.url)
+      loading = load(`./${entry.file}`)
       loading.catch(() => cache.delete(id))
       cache.set(id, loading)
     }

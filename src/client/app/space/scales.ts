@@ -1,4 +1,4 @@
-import { AxisSpec } from './view'
+import { AxisSpec } from '../../../contract'
 
 const toNumber = (value: unknown, scale: AxisSpec['scale']): number | undefined => {
   if (scale === 'time') {

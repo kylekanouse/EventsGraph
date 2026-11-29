@@ -3,7 +3,7 @@ import type { LayerSpec } from '../viewmodel/Layers'
 import { matches } from '../viewmodel/Layers'
 import { rgb } from './foundation/generate'
 import { place } from './space/systems'
-import { SpaceSpec } from './space/view'
+import { SpaceSpec } from '../../contract'
 
 interface Entity {
   kind?: string

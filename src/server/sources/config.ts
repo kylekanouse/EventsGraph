@@ -1,7 +1,7 @@
 import fs from 'fs'
 import { search } from 'jmespath'
 import { z } from 'zod'
-import { ActionDescriptorSchema, EncodingProfileSchema, ManifestContextSchema } from '../../contract'
+import { ActionDescriptorSchema, AssetSchema, EncodingProfileSchema, ManifestContextSchema, ViewOverlaySchema } from '../../contract'
 import { logger } from '../platform/logger'
 
 const Keys = z.array(z.string().min(1).max(100)).max(100)
@@ -93,9 +93,21 @@ export const McpSourceConfigSchema = z.object({
   actions: ActionPolicy,
 }).strict()
 
+// `*` applies to every context; `<oracle>/<context>` to one, after `*`.
+const OverlayKey = z.string().regex(/^(\*|[^/\s]+\/[^/\s]+)$/, '* or <oracle>/<context>')
+
 export const SourcesConfigSchema = z.object({
   oracles: z.array(z.discriminatedUnion('adapter', [RemoteSourceConfigSchema, McpSourceConfigSchema])).max(100).default([]),
-}).strict()
+  // Local files foundations may name by id, each with its credit; they extend and override the built-in catalogue.
+  assets: z.array(AssetSchema).max(200).default([]),
+  views: z.record(OverlayKey, ViewOverlaySchema).default({}),
+}).strict().superRefine((config, ctx) => {
+  const seen = new Set<string>()
+  config.assets.forEach(({ id }, i) => {
+    if (seen.has(id)) { ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['assets', i], message: `asset ${id} appears twice` }) }
+    seen.add(id)
+  })
+})
 
 export type RemoteSourceConfig = z.infer<typeof RemoteSourceConfigSchema>
 export type McpSourceConfig = z.infer<typeof McpSourceConfigSchema>
@@ -107,7 +119,7 @@ export const DEFAULT_SOURCES_PATH: string = 'src/server/sources.json'
 // A missing file means no remote sources; an invalid one is reported and ignored rather than stopping the server.
 export const loadSourcesConfig = (path: string = process.env.EVENTSGRAPH_SOURCES_FILE || DEFAULT_SOURCES_PATH): SourcesConfig => {
 
-  if (!fs.existsSync(path)) { return { oracles: [] } }
+  if (!fs.existsSync(path)) { return { oracles: [], assets: [], views: {} } }
 
   try {
     const result = SourcesConfigSchema.safeParse(JSON.parse(fs.readFileSync(path, 'utf8')))
@@ -117,5 +129,5 @@ export const loadSourcesConfig = (path: string = process.env.EVENTSGRAPH_SOURCES
     logger.error({ path, err }, 'sources: unreadable configuration, no remote sources loaded')
   }
 
-  return { oracles: [] }
+  return { oracles: [], assets: [], views: {} }
 }

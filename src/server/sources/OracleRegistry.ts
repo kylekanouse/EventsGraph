@@ -1,9 +1,10 @@
-import { Link, Manifest, ManifestSchema, Node, OpenFeedRequest, Payload, RunActionRequest, checkParams } from '../../contract'
+import { Asset, Link, Manifest, ManifestSchema, Node, OpenFeedRequest, Payload, RunActionRequest, checkParams } from '../../contract'
 import { PreparedAction, prepareAction } from './actions'
 import ControlGate, { ControlCaller } from './controls'
 import { logger } from '../platform/logger'
 import { BoundaryReport, DEFAULT_POLICY, SourcePolicy, openThroughBoundary } from './boundary'
-import { Withheld, effectiveManifest, withheldFields } from './effectiveManifest'
+import { ViewConfig, Withheld, effectiveManifest, withViews, withheldFields } from './effectiveManifest'
+import { catalogueOf } from './catalogue'
 import { Close, ControlDescriptor, OracleAdapter, Subscriber } from './OracleAdapter'
 
 export interface PreparedFeed {
@@ -28,6 +29,25 @@ export default class OracleRegistry {
   private _entries: Map<string, Entry> = new Map()
 
   private _controls: ControlGate = new ControlGate()
+
+  private _views: ViewConfig
+
+  private _reported: Set<string> = new Set()
+
+  constructor(views: ViewConfig = { overlays: {}, assets: catalogueOf() }) {
+    this._views = views
+  }
+
+  // The asset catalogue views may name.
+  assets(): Asset[] { return this._views.assets }
+
+  // Each problem once, however often the manifests are listed.
+  private _report(where: string, problems: string[]): void {
+    const key = `${where}: ${problems.join('; ')}`
+    if (this._reported.has(key)) { return }
+    this._reported.add(key)
+    logger.error({ view: where, problems }, 'sources: view left out')
+  }
 
   // An id already taken is refused, so a configured source cannot shadow another.
   register(adapter: OracleAdapter, policy: SourcePolicy = DEFAULT_POLICY): boolean {
@@ -70,7 +90,7 @@ export default class OracleRegistry {
         logger.error({ oracle: adapter.id, issues: checked.error.issues }, 'sources: invalid manifest left out')
         return []
       }
-      return [effectiveManifest(checked.data, policy.fieldPolicy)]
+      return [withViews(effectiveManifest(checked.data, policy.fieldPolicy), this._views, (where, problems) => this._report(where, problems))]
     })
   }
 

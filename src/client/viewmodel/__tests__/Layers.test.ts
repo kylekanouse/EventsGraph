@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import Layers, { LayerSetup, creditsOf, kindLayer, relationLayer } from '../Layers'
+import Layers, { LayerSetup, creditsOf, typeLayer, relationLayer } from '../Layers'
 
 const quake = (lens: string, magnitude: number, overlay?: boolean) => ({ kind: 'quake', attrs: { lens, magnitude, ...(overlay ? { overlay } : {}) } })
 
@@ -12,11 +12,11 @@ const SETUP: LayerSetup = {
   nodeKinds: [{ kind: 'quake', label: 'Earthquakes' }, { kind: 'region', label: 'Seismic regions' }, { kind: 'locator', label: 'Locating centres', hidden: true }],
   linkKinds: [{ kind: 'inRegion', label: 'in' }],
   layers: [
-    { id: kindLayer('quake'), label: 'Earthquakes', select: { kind: 'quake' }, filter: { property: 'magnitude', label: 'Magnitude at least', domain: [2.5, 8], step: 0.5 } },
-    { id: 'both', label: 'both agencies', parent: kindLayer('quake'), select: { kind: 'quake', where: { lens: 'both' } }, attribution: ['USGS', 'EMSC'] },
-    { id: 'emsc', label: 'EMSC only', parent: kindLayer('quake'), select: { kind: 'quake', where: { lens: 'emsc' } }, attribution: ['EMSC'] },
-    { id: 'usgs', label: 'USGS only', parent: kindLayer('quake'), select: { kind: 'quake', where: { lens: 'usgs' } }, attribution: ['USGS'] },
-    { id: 'drops', label: 'Drop lines', band: 'derived', derive: 'dropLine', select: { kind: 'quake' }, opacity: 0.5 },
+    { id: typeLayer('quake'), label: 'Earthquakes', select: { type: 'quake' }, filter: { property: 'magnitude', label: 'Magnitude at least', domain: [2.5, 8], step: 0.5 } },
+    { id: 'both', label: 'both agencies', parent: typeLayer('quake'), select: { type: 'quake', where: { lens: 'both' } }, attribution: ['USGS', 'EMSC'] },
+    { id: 'emsc', label: 'EMSC only', parent: typeLayer('quake'), select: { type: 'quake', where: { lens: 'emsc' } }, attribution: ['EMSC'] },
+    { id: 'usgs', label: 'USGS only', parent: typeLayer('quake'), select: { type: 'quake', where: { lens: 'usgs' } }, attribution: ['USGS'] },
+    { id: 'drops', label: 'Drop lines', band: 'derived', derive: 'dropLine', select: { type: 'quake' }, opacity: 0.5 },
   ],
   foundation: [{ id: 'coast', label: 'Coastlines', credit: 'Natural Earth' }, { id: 'ocean', label: 'Ocean', visible: false, credit: 'Ocean data' }],
 }
@@ -37,12 +37,12 @@ describe('Layers', () => {
     const layers = configured()
     expect(shown(layers)).toHaveLength(6)
     expect(rows(layers).map((row) => [row.id, row.band, row.depth, row.count, row.visible])).toEqual([
-      ['kind:quake', 'data', 0, 5, true],
+      ['type:quake', 'data', 0, 5, true],
       ['both', 'data', 1, 1, true],
       ['emsc', 'data', 1, 3, true],
       ['usgs', 'data', 1, 1, true],
-      ['kind:region', 'data', 0, 1, true],
-      ['kind:locator', 'data', 0, 1, false],
+      ['type:region', 'data', 0, 1, true],
+      ['type:locator', 'data', 0, 1, false],
       ['relation:inRegion', 'data', 0, 2, true],
       ['overlay', 'data', 0, 1, true],
       ['drops', 'derived', 0, undefined, true],
@@ -55,7 +55,7 @@ describe('Layers', () => {
     const layers = configured()
     layers.solo('emsc')
     expect(shown(layers)).toEqual(NODES.filter((node) => node.attrs.lens === 'emsc'))
-    expect(rows(layers).filter((row) => row.band === 'data' && row.shown).map((row) => row.id)).toEqual(['kind:quake', 'emsc'])
+    expect(rows(layers).filter((row) => row.band === 'data' && row.shown).map((row) => row.id)).toEqual(['type:quake', 'emsc'])
     layers.solo('emsc')
     expect(shown(layers)).toHaveLength(6)
   })
@@ -68,10 +68,10 @@ describe('Layers', () => {
 
   it('hides quakes below the magnitude minimum, and nothing at the bottom of the range', () => {
     const layers = configured()
-    layers.setMinimum(kindLayer('quake'), 4.5)
+    layers.setMinimum(typeLayer('quake'), 4.5)
     expect(shown(layers).filter((node) => node.kind === 'quake').map((node) => node.attrs.magnitude)).toEqual([6.1, 5.0])
     expect(shown(layers).some((node) => node.kind === 'region')).toBe(true)
-    layers.setMinimum(kindLayer('quake'), 2.5)
+    layers.setMinimum(typeLayer('quake'), 2.5)
     expect(shown(layers)).toHaveLength(6)
   })
 
@@ -87,25 +87,25 @@ describe('Layers', () => {
 
   it('lets a view patch an automatic layer by id, and keeps the viewer state across a reconfigure', () => {
     const layers = configured()
-    expect(layers.rows({ nodes: [], links: [], kindLabel: String })[0]).toMatchObject({ id: 'kind:quake', filter: { value: 2.5 } })
+    expect(layers.rows({ nodes: [], links: [], kindLabel: String })[0]).toMatchObject({ id: 'type:quake', filter: { value: 2.5 } })
     layers.setVisible('emsc', false)
     layers.configure({ ...SETUP, layers: [] })
     expect(layers.isVisible('emsc')).toBe(false)
-    expect(layers.minimum(kindLayer('quake'))).toBeUndefined()
+    expect(layers.minimum(typeLayer('quake'))).toBeUndefined()
   })
 
   it('lets a view patch an automatic layer without its label, and leaves out a new layer missing one', () => {
     const layers = new Layers()
-    layers.configure({ ...SETUP, layers: [{ id: kindLayer('quake'), hint: 'by magnitude' }, { id: 'orphan', hint: 'no label or selection' }] })
-    expect(layers.state.specs.find((spec) => spec.id === kindLayer('quake'))).toMatchObject({ label: 'Earthquakes', select: { kind: 'quake' }, hint: 'by magnitude' })
+    layers.configure({ ...SETUP, layers: [{ id: typeLayer('quake'), hint: 'by magnitude' }, { id: 'orphan', hint: 'no label or selection' }] })
+    expect(layers.state.specs.find((spec) => spec.id === typeLayer('quake'))).toMatchObject({ label: 'Earthquakes', select: { type: 'quake' }, hint: 'by magnitude' })
     expect(layers.state.specs.some((spec) => spec.id === 'orphan')).toBe(false)
   })
 
   it('counts changes from the defaults, and resets to them', () => {
     const layers = configured()
-    layers.setVisible('kind:locator', true)
+    layers.setVisible('type:locator', true)
     layers.setVisible('coast', false)
-    layers.setMinimum(kindLayer('quake'), 4)
+    layers.setMinimum(typeLayer('quake'), 4)
     layers.solo('both')
     expect(layers.changed()).toBe(4)
     layers.reset()

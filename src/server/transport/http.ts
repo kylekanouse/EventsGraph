@@ -16,15 +16,15 @@ const operatorOnly = (token: string | undefined) => (req: Request, res: Response
 }
 
 // The HTTP API under /api: the contract version the server speaks to viewers, the manifests of every oracle that can
-// be reached, how many declared fields the server withholds from viewers, and the effective ontology over them all.
-// The count and the ontology sit beside the manifests because a manifest is the source's own.
+// be reached, how many declared fields the server withholds from viewers, the effective ontology over them all, and
+// the asset catalogue their views name. These sit beside the manifests because a manifest is the source's own.
 // Under /api/operator, the operator's controls.
 export const createApiRouter = (registry: OracleRegistry, operatorToken?: string, operatorOntology?: Ontology): Router => {
   const router = express.Router()
   router.use(requestLogger)
   router.get('/oracles', async (_req: Request, res: Response) => {
     const oracles = await registry.manifests()
-    res.json({ contractVersion: CONTRACT_VERSION, oracles, withheld: registry.withheld(), ontology: effectiveOntology(oracles, operatorOntology) })
+    res.json({ contractVersion: CONTRACT_VERSION, oracles, withheld: registry.withheld(), ontology: effectiveOntology(oracles, operatorOntology), assets: registry.assets() })
   })
   router.use('/operator', operatorOnly(operatorToken))
   router.get('/operator/controls', (_req: Request, res: Response) => {

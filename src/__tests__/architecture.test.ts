@@ -58,6 +58,7 @@ const RETIRED: Array<{ name: string, pattern: RegExp, reason: string, allowedIn?
   { name: 'pinAt', pattern: /\bpinAt\b/, reason: 'constrain holds any set of axes' },
   { name: 'MAIN_PLANE_COLOR', pattern: /MAIN_PLANE_COLOR/, reason: 'the red ground plane is removed; foundations draw reference geometry' },
   { name: 'mergedFrom', pattern: /mergedFrom/, reason: 'merges reach viewers as identity events on the delta' },
+  { name: 'built-in views', pattern: /BUILTIN_VIEWS|viewsFor|valueLabels|kindLayer|\bCATALOGUE\b/, reason: 'views come from manifests and overlays; assets from the served catalogue' },
   { name: 'ContractAdapter', pattern: /ContractAdapter|FromContract\b/, reason: 'the scene\'s types are the contract\'s' },
 ]
 

@@ -5,6 +5,7 @@ import { httpQuakeApis } from './apis'
 import QuakeHub from './QuakeHub'
 import { FEED, LOCATOR, QUAKE, REGION } from './projection'
 import { AGENCIES, Agency } from './records'
+import { QUAKE_VIEWS } from './views'
 
 const SOUND = './assets/audio/explosion.ogg'
 
@@ -13,7 +14,7 @@ const encoding: EncodingProfile = {
     {
       match: { kind: QUAKE },
       size: { from: 'attrs.magnitude', domain: [2.5, 8], range: [2.5, 14] },
-      color: { from: 'attrs.lens', map: { both: '#e3b341', usgs: '#58a6ff', emsc: '#bc8cff' }, default: '#8b949e' },
+      color: { from: 'attrs.lens', map: { both: '#e3b341', usgs: '#58a6ff', emsc: '#bc8cff' }, default: '#8b949e', labels: { both: 'Both agencies', usgs: 'USGS only', emsc: 'EMSC only' } },
       emphasis: { from: 'attrs.magnitude', domain: [3, 7], range: [0.25, 4] },
     },
     { match: { kind: REGION }, color: '#6e7681', size: 3, charge: -15, emphasis: { from: 'attrs.quakes', domain: [1, 10], range: [0.5, 2.5] } },
@@ -126,6 +127,7 @@ export const createQuakesOracle = (hub: QuakeHub): OracleAdapter => defineOracle
     encoding,
     fields,
     kinds,
+    views: QUAKE_VIEWS,
     actions: [
       {
         action: { id: 'describe', label: 'Details', target: 'node', effect: 'read', result: 'details' },

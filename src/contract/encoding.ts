@@ -22,7 +22,8 @@ const NumberChannel = z.union([z.number().finite(), ValueMappingSchema])
 
 const ColorChannel = z.union([
   Color,
-  z.object({ from: z.string().min(1).max(100), map: z.record(z.string().max(100), Color), default: Color.optional() }).strict(),
+  // labels: what each mapped value means, for the legend.
+  z.object({ from: z.string().min(1).max(100), map: z.record(z.string().max(100), Color), default: Color.optional(), labels: z.record(z.string().max(100), z.string().min(1).max(100)).optional() }).strict(),
 ])
 
 // Every key must equal the entity's value: `kind`, `group`, or `attrs.<key>`.

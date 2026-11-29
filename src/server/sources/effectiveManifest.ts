@@ -1,4 +1,6 @@
-import { FieldRef, Manifest, ManifestContext, fieldKey } from '../../contract'
+import { Asset, FieldRef, Manifest, ManifestContext, ViewOverlay, fieldKey } from '../../contract'
+import { implicitOntology } from '../../compose/ontology'
+import { effectiveViews } from '../../compose/views'
 import { FieldPolicy } from './fieldPolicy'
 
 type Fields = NonNullable<ManifestContext['fields']>
@@ -43,3 +45,39 @@ export const effectiveManifest = (manifest: Manifest, policy: FieldPolicy | unde
   ...manifest,
   contexts: manifest.contexts.map((context) => ({ ...context, fields: effectiveFields(context.fields, policy) })),
 })
+
+export interface ViewConfig {
+  // By `*` for every context, or `<oracle>/<context>`.
+  overlays: Record<string, ViewOverlay>
+  assets: Asset[]
+}
+
+export type ViewReport = (where: string, problems: string[]) => void
+
+/**
+ * withViews
+ *
+ * @description Each context's views as viewers get them: the source's, then the operator's overlay for every context,
+ *              then the one for this context, merged by id; a view that names undeclared properties, types or
+ *              relations, or assets outside the catalogue, is left out and reported. Run after the field policy, so
+ *              a view cannot depend on a withheld field.
+ */
+
+export const withViews = (manifest: Manifest, config: ViewConfig, report: ViewReport = () => {}): Manifest => {
+  const assets = new Map(config.assets.map((asset) => [asset.id, asset]))
+  return {
+    ...manifest,
+    contexts: manifest.contexts.map((context) => {
+      const { views: declared, ...rest } = context
+      const where = `${manifest.oracle.id}/${context.id}`
+      const implicit = implicitOntology(context)
+      const views = effectiveViews(declared, [config.overlays['*'], config.overlays[where]], {
+        properties: new Set((context.fields?.node ?? []).map(fieldKey)),
+        types: new Set((implicit.entities ?? []).map((type) => type.type)),
+        relations: new Set((implicit.relations ?? []).map((type) => type.type)),
+        assets,
+      }, (view, problems) => report(`${where} view ${view}`, problems))
+      return views.length ? { ...rest, views } : rest
+    }),
+  }
+}

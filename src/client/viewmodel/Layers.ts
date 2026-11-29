@@ -1,46 +1,13 @@
+import { LayerSpec as LayerPatch, OVERLAY_LAYER, RangeFilter, ViewMatch as Match, relationLayer, typeLayer } from '../../contract'
 import type { Swatch } from './legend'
 import { Store, createStore } from './store'
 
-export type Scalar = string | number | boolean
+export type { LayerPatch, Match }
 
-// Keyed on kinds until the contract carries ontology types.
-export interface Match {
-  kind?: string | string[]
-  where?: Record<string, Scalar>
-}
+export { OVERLAY_LAYER, relationLayer, typeLayer }
 
-// Hides what falls below a minimum the viewer sets; at the domain's lower end it hides nothing.
-export interface RangeFilter {
-  property: string
-  label: string
-  domain: [number, number]
-  step?: number
-}
-
-export interface LayerStyle {
-  color?: string
-  opacity?: number
-}
-
-export interface LayerSpec {
-  id: string
-  label: string
-  band?: 'data' | 'derived'
-  of?: 'nodes' | 'links'
-  select: Match
-  // A sub-layer is listed under its parent and narrows it.
-  parent?: string
-  hint?: string
-  filter?: RangeFilter
-  derive?: 'dropLine'
-  style?: LayerStyle
-  visible?: boolean
-  opacity?: number
-  attribution?: string[]
-}
-
-// A view's layer: a new one needs a label and a selection; one patching an automatic layer may leave them out.
-export type LayerPatch = Omit<LayerSpec, 'label' | 'select'> & Partial<Pick<LayerSpec, 'label' | 'select'>>
+// A layer as the viewer holds it, with the label and selection a patch may leave out.
+export type LayerSpec = LayerPatch & { label: string, select: Match }
 
 export interface FoundationLayer {
   id: string
@@ -108,18 +75,12 @@ export interface RowInputs {
   swatch?(node: Entity): Swatch | undefined
 }
 
-export const OVERLAY_LAYER: string = 'overlay'
-
-export const kindLayer = (kind: string | undefined): string => `kind:${kind ?? ''}`
-
-export const relationLayer = (kind: string | undefined): string => `relation:${kind ?? ''}`
-
 const EMPTY_STATE: LayerState = { visible: {}, opacity: {}, min: {} }
 
-const kinds = (match: Match): string[] | undefined => match.kind === undefined ? undefined : Array.isArray(match.kind) ? match.kind : [match.kind]
+const types = (match: Match): string[] | undefined => match.type === undefined ? undefined : Array.isArray(match.type) ? match.type : [match.type]
 
 export const matches = (match: Match, entity: Entity): boolean => {
-  const wanted = kinds(match)
+  const wanted = types(match)
   if (wanted && !wanted.includes(entity.kind ?? '')) { return false }
   return Object.entries(match.where ?? {}).every(([key, value]) => entity.attrs?.[key] === value)
 }
@@ -154,8 +115,8 @@ export default class Layers {
   // Keeps the viewer's state unless one is given, so switching views keeps layers that share an id.
   configure(setup: LayerSetup, state?: LayerState): void {
     const automatic: LayerSpec[] = [
-      ...setup.nodeKinds.map((k): LayerSpec => ({ id: kindLayer(k.kind), label: k.label, select: { kind: k.kind }, ...(k.hidden ? { visible: false } : {}) })),
-      ...setup.linkKinds.map((k): LayerSpec => ({ id: relationLayer(k.kind), label: k.label, of: 'links', select: { kind: k.kind } })),
+      ...setup.nodeKinds.map((k): LayerSpec => ({ id: typeLayer(k.kind), label: k.label, select: { type: k.kind }, ...(k.hidden ? { visible: false } : {}) })),
+      ...setup.linkKinds.map((k): LayerSpec => ({ id: relationLayer(k.kind), label: k.label, of: 'links', select: { type: k.kind } })),
       { id: OVERLAY_LAYER, label: 'Your results', hint: 'only you see these', select: { where: { overlay: true } } },
     ]
     this.store.set({ specs: merged(automatic, setup.layers ?? []), foundation: setup.foundation ?? [], state: state ?? this.state.state })
@@ -194,21 +155,21 @@ export default class Layers {
 
   // Soloing the soloed layer again ends the solo. Only node layers can be soloed.
   solo(id: string | undefined): void {
-    const spec = id === undefined ? undefined : this._spec(id) ?? (id.startsWith('kind:') ? { of: 'nodes' as const, band: 'data' as const } : undefined)
+    const spec = id === undefined ? undefined : this._spec(id) ?? (id.startsWith('type:') ? { of: 'nodes' as const, band: 'data' as const } : undefined)
     if (id !== undefined && (!spec || spec.of === 'links' || (spec.band ?? 'data') !== 'data')) { return }
     this._change((state) => ({ ...state, solo: state.solo === id ? undefined : id }))
   }
 
   reset(): void { this._change(() => EMPTY_STATE) }
 
-  isKindHidden(kind: string | undefined): boolean { return !this.isVisible(kindLayer(kind)) }
+  isKindHidden(kind: string | undefined): boolean { return !this.isVisible(typeLayer(kind)) }
 
-  setKindHidden(kind: string | undefined, hidden: boolean): void { this.setVisible(kindLayer(kind), !hidden) }
+  setKindHidden(kind: string | undefined, hidden: boolean): void { this.setVisible(typeLayer(kind), !hidden) }
 
   // Shows only `kinds` among those present; null shows every kind present.
   showOnlyKinds(only: string[] | null, present: Iterable<string>): void {
     const visible = { ...this.state.state.visible }
-    for (const kind of present) { visible[kindLayer(kind)] = !only || only.includes(kind) }
+    for (const kind of present) { visible[typeLayer(kind)] = !only || only.includes(kind) }
     this._change((state) => ({ ...state, visible, solo: undefined }))
   }
 
@@ -233,9 +194,9 @@ export default class Layers {
     const { solo } = this.state.state
     if (solo !== undefined) {
       const chain = this._chain(solo)
-      return chain.length ? chain.every((spec) => matches(spec.select, node)) : solo === kindLayer(node.kind)
+      return chain.length ? chain.every((spec) => matches(spec.select, node)) : solo === typeLayer(node.kind)
     }
-    return this.isVisible(kindLayer(node.kind)) && specs.every((spec) => this.isVisible(spec.id))
+    return this.isVisible(typeLayer(node.kind)) && specs.every((spec) => this.isVisible(spec.id))
   }
 
   visibleLink(link: { kind?: string }): boolean { return this.isVisible(relationLayer(link.kind)) }
@@ -259,8 +220,8 @@ export default class Layers {
     const nodeSpecs = this._nodeSpecs()
     const present = [...new Set(nodes.map((node) => node.kind ?? ''))]
     const kindSpecs: LayerSpec[] = [
-      ...nodeSpecs.filter((spec) => spec.id.startsWith('kind:')),
-      ...present.filter((kind) => !this._spec(kindLayer(kind))).map((kind): LayerSpec => ({ id: kindLayer(kind), label: inputs.kindLabel(kind), select: { kind } })),
+      ...nodeSpecs.filter((spec) => spec.id.startsWith('type:')),
+      ...present.filter((kind) => !this._spec(typeLayer(kind))).map((kind): LayerSpec => ({ id: typeLayer(kind), label: inputs.kindLabel(kind), select: { type: kind } })),
     ]
     const insideSolo = (id: string): boolean => state.solo === undefined || this._chain(state.solo).some((spec) => spec.id === id) || this._chain(id).some((spec) => spec.id === state.solo) || state.solo === id
 
@@ -286,7 +247,7 @@ export default class Layers {
       rows.push(nodeRow(spec, 0))
       nodeSpecs.filter((child) => child.parent === spec.id).forEach((child) => rows.push(nodeRow(child, 1)))
     })
-    nodeSpecs.filter((spec) => !spec.id.startsWith('kind:') && spec.id !== OVERLAY_LAYER && (!spec.parent || !kindSpecs.some((k) => k.id === spec.parent))).forEach((spec) => rows.push(nodeRow(spec, 0)))
+    nodeSpecs.filter((spec) => !spec.id.startsWith('type:') && spec.id !== OVERLAY_LAYER && (!spec.parent || !kindSpecs.some((k) => k.id === spec.parent))).forEach((spec) => rows.push(nodeRow(spec, 0)))
 
     specs.filter((spec) => spec.of === 'links').forEach((spec) => {
       const count = links.filter((link) => matches(spec.select, link)).length

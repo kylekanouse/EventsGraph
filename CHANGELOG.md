@@ -47,6 +47,13 @@ conventions.
 - **Scene engine.** The scene port gains `constrain` (hold any set of axes), `pull` (positioning forces towards an
   axis value or a radius), `setForces` (centring on or off) and a world transform that picking and node positions
   follow.
+- **Views from configuration.** Contexts declare `views` in their manifests (spaces, foundations, layers, scale,
+  poses, navigation), keyed on types and properties; colour maps take `labels` for the legend. `sources.json` gains an
+  asset catalogue (`assets`) and view overlays (`views`, for `*` or `<oracle>/<context>`), merged by id over the
+  source's views with `remove` and `default`; views that name undeclared or withheld properties, unknown types or
+  assets outside the catalogue are left out and logged. The quakes oracle declares its map table and globe, and the
+  catalogue is served with the manifests; the viewer holds no views or assets of its own. Automatic layers are
+  `type:<type>`, `relation:<type>` and `overlay`.
 - **Contract version 4: identity events and an ontology.** A delta can say which nodes merged into which, or split
   from which; the session checks they fit the delta, and the viewer's selection and isolation follow a merge. The
   quakes oracle sends them in place of a hidden attr. Each context's kinds and fields are its implicit ontology; an

@@ -1,6 +1,6 @@
 import type { AxisConstraint, PullTarget, WorldTransform } from '../../engine/scene/SceneRenderer'
 import { axisValue } from './scales'
-import { AxisSpec, Pose, SpaceSpec, ViewSpec } from './view'
+import { AxisSpec, CompleteView as ViewSpec, Pose, SpaceSpec } from '../../../contract'
 
 // The size of a spherical space in scene units: the globe's radius, and the scale of the table's map.
 export const SPHERE_RADIUS: number = 260

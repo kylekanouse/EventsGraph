@@ -1,5 +1,5 @@
 import { Socket } from 'socket.io-client'
-import { Manifest, ManifestContext, Message, Ontology, OpenFeedAnswer, OpenFeedRequest } from '../../contract'
+import { Asset, Manifest, ManifestContext, Message, Ontology, OpenFeedAnswer, OpenFeedRequest } from '../../contract'
 import EventsGraphRenderer from '../lib/EventsGraph'
 import FeedClient from '../feed/FeedClient'
 import { ContractMismatch, Withheld } from '../lib/manifests'
@@ -28,15 +28,15 @@ import { createDefaultEncoding } from '../engine/render/defaultEncoding'
 import InteractionModeManager from '../lib/InteractionModeManager'
 import FocusManager from '../lib/FocusManager'
 import { parseBenchParams } from '../bench/fixtures'
-import { foundationControl, foundationLayers } from './foundation/foundationControl'
+import { Catalogue, foundationControl, foundationLayers } from './foundation/foundationControl'
 import { derivedGeometry } from './derived'
 import { browserMemory } from './remember'
 import { operatorHttp, sessionTokens } from './operatorHttp'
 import { axisKeyOf, northBearing } from './space/keys'
 import { spaceControl } from './space/spaceControl'
 import { desktopHome, headsetTransform } from './space/systems'
-import { ViewSpec } from './space/view'
-import { chooseView, viewsFor } from './views'
+import { CompleteView as ViewSpec } from '../../contract'
+import { chooseView, viewsOf } from './space/chooseView'
 import { startBenchmark } from '../bench/BenchmarkRunner'
 import { Inspector, Presence, SceneCounts, Viewer, ViewerActions } from './Viewer'
 
@@ -80,7 +80,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const memory = browserMemory()
   const operator = new OperatorConsole(operatorHttp, sessionTokens(), new URLSearchParams(search).has('operator'))
   let drawnFoundation = new Set<string>()
-  const foundation = foundationControl(renderer, (ids) => {
+  const foundation = foundationControl(renderer, () => catalogue, (ids) => {
     drawnFoundation = new Set(ids)
     refreshCredits()
   })
@@ -97,6 +97,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   let manifests: Manifest[] = []
   let withheld: Withheld = {}
   let ontology: Ontology | undefined
+  let catalogue: Catalogue = new Map()
   let lastRequest: OpenFeedRequest | undefined
 
   const feeds = new FeedClient(socket)
@@ -222,7 +223,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       const meaning = semantics.get()
       const health = meaning.declaresHealth ? buildOverview(inputs()).health : undefined
       const errorsDeclared = (meaning.context?.kinds?.activity || []).some((kind) => kind.outcome === 'error')
-      return legendFromEncoding(meaning.profile, records(), swatch, health, errorsDeclared, currentView?.valueLabels).map((section) => section.title !== 'Kinds' ? section : {
+      return legendFromEncoding(meaning.profile, records(), swatch, health, errorsDeclared).map((section) => section.title !== 'Kinds' ? section : {
         ...section,
         rows: section.rows.map((row) => ({ ...row, label: meaning.kindLabel(row.kind || undefined, row.count !== 1) })),
       })
@@ -269,7 +270,9 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const contextFor = async (request: OpenFeedRequest): Promise<ManifestContext | undefined> => {
     let context = findContext(manifests, request)
     if (!context) {
-      ;({ manifests, withheld, ontology } = await feeds.fetchOracles())
+      let assets: Asset[]
+      ;({ manifests, withheld, ontology, assets } = await feeds.fetchOracles())
+      catalogue = new Map(assets.map((asset) => [asset.id, asset]))
       context = findContext(manifests, request)
     }
     return context
@@ -283,7 +286,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     nodeKinds: (context?.kinds?.node ?? []).map((k) => ({ kind: k.kind, label: meaning.kindLabel(k.kind, true), hidden: k.hidden })),
     linkKinds: (context?.kinds?.link ?? []).map((k) => ({ kind: k.kind, label: k.label ?? k.kind })),
     layers: view?.layers,
-    foundation: foundationLayers(view),
+    foundation: foundationLayers(view, catalogue),
   })
 
   const useView = (view: ViewSpec | undefined, state?: LayerState): void => {
@@ -311,7 +314,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     const meaning = new Semantics(context, context?.encoding, ontology)
     encoding = scene.setEncoding(context?.encoding, meaning)
     contextKey = request ? `${request.oracle.toLowerCase()}/${request.context}` : undefined
-    viewList = request ? viewsFor(request.oracle, request.context) : []
+    viewList = viewsOf(context)
     const saved = contextKey ? memory.load(contextKey) : {}
     semantics.set(meaning)
     useView(chooseView(viewList, search, saved.view), saved.layers ?? { visible: {}, opacity: {}, min: {} })

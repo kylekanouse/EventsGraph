@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { derivedGeometry } from '../derived'
 import type { LayerSpec } from '../../viewmodel/Layers'
 import { SPHERE_RADIUS } from '../space/systems'
-import { viewsFor } from '../views'
+import { quakeViews } from './quakeViews'
 
-const [table, globe] = viewsFor('quakes', 'live')
+const [table, globe] = quakeViews()
 const drops = table.layers?.find((layer) => layer.derive === 'dropLine') as LayerSpec
 const quake = (depthKm: number, lens: string = 'both') => ({ kind: 'Quake', attrs: { lat: 0, lon: 150, depthKm, lens } })
 
