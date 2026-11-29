@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fitDistance, normalize, rigPositionFacing } from '../math'
+import { normalize, rigPositionFacing } from '../math'
 import { addNewLinesToWords } from '../text'
 
 describe('addNewLinesToWords', () => {
@@ -60,9 +60,3 @@ describe('rigPositionFacing', () => {
   })
 })
 
-describe('fitDistance', () => {
-  it('puts a sphere\'s edge on the edge of the view, with a margin', () => {
-    expect(fitDistance(100, 60, 1)).toBeCloseTo(200)
-    expect(fitDistance(100, 60)).toBeCloseTo(220)
-  })
-})

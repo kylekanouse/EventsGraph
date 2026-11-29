@@ -440,7 +440,7 @@ export const example = defineOracle({
 
 Register it in `src/server/sources/inprocess/index.ts`. `dummydata` (fixed graphs, one snapshot per variant) and
 `basicnetwork` (a mock network that changes while it streams) are the examples. `quakes` merges two public APIs into
-one world; its context declares `lat` and `lon` node fields, which makes the viewer pin those nodes on a globe.
+one world, shown on a map table or a globe (§6.1).
 
 **Per viewer.** `open` and each action's `run` receive a third argument, the subscriber (`{ session, feed }`): the
 viewer the feed or action is for. A context that keeps state per viewer, such as `quakes` keeping each viewer's
@@ -494,6 +494,13 @@ encoding profile can set a node's repulsion (`charge`) and a link's rest length 
 nodes near the change; the rest of the layout holds still.
 
 To cluster entities, link them. For a hierarchy, link children to a root.
+
+**Views.** A context can have views that place nodes by their fields instead of leaving them to the layout. A view
+has a space: *cartesian*, where each mapped axis is pinned to a field's value or pulled towards it by a positioning
+force, and the other axes stay under the layout; or *spherical*, which pins nodes by latitude, longitude and a radius
+(depth) on a globe or on a map table. Nodes a space cannot place are left to the layout or drawn to a shell around
+it. Views are built into the viewer for now (`src/client/app/views.ts`: the quakes context has *Map table*, the
+default, and *Globe*); `?view=<id>` picks one. Sources and the operator will declare them in a later contract.
 
 ### 6.2 Default encoding
 
@@ -562,6 +569,12 @@ explains both.
   and a sampled row for nodes no rule colours.
 - **Events.** The dock along the bottom lists activities and graph changes as they arrive, newest first, with an
   errors-only filter and pause.
+- **Moving.** A context without a view flies: drag to look, arrow or WASD keys to move. A view can orbit instead:
+  drag to turn about a target, right-drag to pan, the wheel to zoom; selecting a node turns the orbit to it. A view
+  opens at a home pose that fits its space.
+- **A view in a headset** puts its space on a tabletop: 1.5 m across, its surface (or a globe's centre) at standing
+  height, in front of the viewer. Holding a grip moves it; holding both turns it and scales it by how far apart the
+  hands move. The thumbstick or trackpad teleports to where the controller points on the floor.
 - **In a headset**, the controller trigger selects what the laser points at and opens a details panel beside it:
   the same details as the desktop, in *Summary*, *Fields*, *Links*, *Activity* and *Actions* tabs of at most six rows,
   with *Prev*, a page turner, *Close* and *Next*. The panel stands 1 to 3 m away (never under 0.75 m), between 35°

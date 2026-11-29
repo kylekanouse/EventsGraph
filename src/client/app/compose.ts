@@ -24,7 +24,10 @@ import { createDefaultEncoding } from '../engine/render/defaultEncoding'
 import InteractionModeManager from '../lib/InteractionModeManager'
 import FocusManager from '../lib/FocusManager'
 import { parseBenchParams } from '../bench/fixtures'
-import { GLOBE_RADIUS, declaresGeo, geoPinning } from './geoPins'
+import { spaceControl } from './space/spaceControl'
+import { desktopHome, headsetTransform } from './space/systems'
+import { ViewSpec } from './space/view'
+import { chooseView, viewsFor } from './views'
 import { startBenchmark } from '../bench/BenchmarkRunner'
 import { Inspector, Presence, SceneCounts, Viewer, ViewerActions } from './Viewer'
 
@@ -58,7 +61,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
 
   const scene = new EventsGraphRenderer('events-graph', element)
   const renderer = scene.renderer
-  const geo = geoPinning(renderer)
+  const space = spaceControl(renderer)
   const selection = new Selection()
   const bridge = new SelectionBridge(selection, scene.legacyFocus())
   const room = new RoomClient(socket)
@@ -210,11 +213,17 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     return context
   }
 
-  const useContext = (context: ManifestContext | undefined): void => {
+  const useView = (view: ViewSpec | undefined): void => {
+    space.setView(view)
+    scene.setNavigation(view
+      ? { desktop: view.navigation?.desktop ?? 'fly', home: desktopHome(view), headset: view.navigation?.headset ?? 'fly', frame: headsetTransform(view) }
+      : { desktop: 'fly', headset: 'fly' })
+  }
+
+  const useContext = (context: ManifestContext | undefined, request?: OpenFeedRequest): void => {
     const meaning = new Semantics(context)
     encoding = scene.setEncoding(context?.encoding, meaning)
-    geo.setEnabled(declaresGeo(context))
-    if (declaresGeo(context)) { scene.frameSphere(GLOBE_RADIUS) }
+    useView(request ? chooseView(viewsFor(request.oracle, request.context), search) : undefined)
     meaning.initiallyHidden.forEach((kind) => filter.setHidden(kind, true))
     semantics.set(meaning)
     meaningVersion++
@@ -224,7 +233,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
 
   const applyEncodingFor = async (request: OpenFeedRequest): Promise<void> => {
     try {
-      useContext(await contextFor(request))
+      useContext(await contextFor(request), request)
     } catch (err) {
       console.warn('EventsGraph | could not read the oracle manifests', err)
       useContext(undefined)
@@ -310,7 +319,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       headset.dispose()
       countThrottle.dispose()
       offScene.forEach((off) => off())
-      geo.dispose()
+      space.dispose()
       offRoom()
       unobserve()
       status.dispose()

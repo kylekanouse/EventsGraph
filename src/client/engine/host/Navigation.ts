@@ -1,0 +1,209 @@
+import { Group, Object3D, Vector3 } from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { IDENTITY_TRANSFORM, WorldTransform } from '../scene/SceneRenderer'
+import { GrabStart, Point, floorHit, grabbed } from './grab'
+
+export type DesktopMode = 'orbit' | 'fly'
+
+export type HeadsetMode = 'grab' | 'teleport' | 'fly'
+
+export interface HomePose {
+  position: [number, number, number]
+  target: [number, number, number]
+}
+
+type Entity = HTMLElement & { object3D?: Object3D, getObject3D?(name: string): Object3D | undefined, setAttribute(name: string, value: unknown): void }
+
+export interface NavigationParts {
+  scene: HTMLElement & { canvas?: HTMLCanvasElement }
+  rig: Entity
+  camera: Entity
+  hands: Entity[]
+  hint: HTMLElement
+  setWorld(transform: WorldTransform): void
+  world(): WorldTransform
+}
+
+const HINTS: Record<DesktopMode, string> = {
+  orbit: 'Drag: orbit · right-drag: pan · wheel: zoom',
+  fly: 'Mouse drag: look, gamepad/arrow/wasd keys: move',
+}
+
+const point = (object: Object3D | undefined): Point => (object?.getWorldPosition(new Vector3()) ?? new Vector3()).toArray() as Point
+
+/**
+ * Navigation
+ *
+ * @description How the viewer moves. On a desktop: flying (the rig's own controls) or orbiting and panning about a
+ *              target. In a headset: the view's frame puts the scene in the room, the grips grab, turn and scale it,
+ *              and the thumbstick teleports to where the controller points on the floor.
+ */
+
+export default class Navigation {
+
+  private _parts          : NavigationParts
+
+  private _desktop        : DesktopMode               = 'fly'
+
+  private _home           : HomePose | undefined
+
+  private _headset        : HeadsetMode               = 'fly'
+
+  private _frame          : WorldTransform | undefined
+
+  private _orbit          : OrbitControls | undefined
+
+  private _inHeadset      : boolean                   = false
+
+  private _savedRig       : Vector3 | undefined
+
+  private _focused        : boolean                   = true
+
+  private _gripping       : Set<number>               = new Set()
+
+  private _grab           : GrabStart | undefined
+
+  constructor(parts: NavigationParts) {
+    this._parts = parts
+    parts.scene.addEventListener('enter-vr', () => this._enterHeadset())
+    parts.scene.addEventListener('exit-vr', () => this._exitHeadset())
+    parts.hands.forEach((hand, i) => {
+      hand.addEventListener('gripdown', () => this._grip(i, true))
+      hand.addEventListener('gripup', () => this._grip(i, false))
+      ;['thumbstickdown', 'trackpaddown'].forEach((event) => hand.addEventListener(event, () => this._teleport(i)))
+    })
+  }
+
+  get orbiting(): boolean { return !!this._orbit }
+
+  // The three.js camera inside the camera entity. Orbiting moves it, not the entity: lookAt turns a camera's -z
+  // towards the target but any other object's +z.
+  private get _lens(): Object3D | undefined { return this._parts.camera.getObject3D?.('camera') }
+
+  setDesktop(mode: DesktopMode, home: HomePose | undefined): void {
+    this._desktop = mode
+    this._home = home
+    if (!this._inHeadset) { this._applyDesktop() }
+  }
+
+  // The scene has the keyboard and mouse (not the HUD). Flying listens only then; orbiting always, since its
+  // look-controls would otherwise take pointer lock and freeze the pointer it reads.
+  setFocus(focused: boolean): void {
+    this._focused = focused
+    if (!this._inHeadset && !this._orbit) { this._controls(true) }
+  }
+
+  setHeadset(mode: HeadsetMode, frame: WorldTransform | undefined): void {
+    this._headset = mode
+    this._frame = frame
+    if (this._inHeadset) { this._parts.setWorld(frame ?? IDENTITY_TRANSFORM) }
+  }
+
+  // Turns the orbit towards a point and brings the camera within `distance` of it. False when not orbiting.
+  focus(target: Vector3, distance: number): boolean {
+    const orbit = this._orbit, camera = this._lens
+    if (!orbit || !camera) { return false }
+    const away = camera.position.clone().sub(orbit.target).normalize().multiplyScalar(distance)
+    orbit.target.copy(target)
+    camera.position.copy(target).add(away)
+    orbit.update()
+    return true
+  }
+
+  tick(): void {
+    if (!this._grab || this._headset !== 'grab') { return }
+    const hands = [...this._gripping].sort().map((i) => point(this._parts.hands[i].object3D))
+    this._parts.setWorld(grabbed(this._grab, hands))
+  }
+
+  dispose(): void { this._stopOrbit() }
+
+  private _controls(wanted: boolean): void {
+    const enabled = wanted && this._focused
+    this._parts.camera.setAttribute('look-controls', { enabled })
+    this._parts.camera.setAttribute('wasd-controls', { enabled })
+    this._parts.rig.setAttribute('movement-controls', { enabled: wanted })
+  }
+
+  private _stopOrbit(): void {
+    this._orbit?.dispose()
+    this._orbit = undefined
+  }
+
+  private _applyDesktop(): void {
+    const rig = this._parts.rig.object3D as Group | undefined, entity = this._parts.camera.object3D, camera = this._lens
+    if (!rig || !entity || !camera) { return }
+    this._parts.hint.textContent = HINTS[this._desktop]
+
+    if (this._desktop === 'orbit' && this._home) {
+      const canvas = this._parts.scene.canvas
+      if (!canvas) {
+        this._parts.scene.addEventListener('renderstart', () => { if (!this._inHeadset) { this._applyDesktop() } }, { once: true })
+        return
+      }
+      this._controls(false)
+      rig.position.set(0, 0, 0)
+      entity.position.set(0, 0, 0)
+      entity.rotation.set(0, 0, 0)
+      camera.position.set(...this._home.position)
+      if (!this._orbit) { this._orbit = new OrbitControls(camera as never, canvas) }
+      this._orbit.target.set(...this._home.target)
+      this._orbit.update()
+      return
+    }
+
+    if (this._orbit) {
+      rig.position.add(camera.position)
+      camera.position.set(0, 0, 0)
+      camera.rotation.set(0, 0, 0)
+      this._stopOrbit()
+    }
+    this._controls(true)
+    if (this._home) { rig.position.set(...this._home.position) }
+  }
+
+  private _enterHeadset(): void {
+    this._inHeadset = true
+    if (this._orbit) {
+      this._lens?.position.set(0, 0, 0)
+      this._lens?.rotation.set(0, 0, 0)
+      this._stopOrbit()
+    }
+    if (!this._frame) { return }
+    const rig = this._parts.rig.object3D
+    this._savedRig = rig?.position.clone()
+    rig?.position.set(0, 0, 0)
+    this._parts.camera.object3D?.position.set(0, 0, 0)
+    this._parts.rig.setAttribute('movement-controls', { enabled: this._headset === 'fly' })
+    this._parts.setWorld(this._frame)
+  }
+
+  private _exitHeadset(): void {
+    this._inHeadset = false
+    this._gripping.clear()
+    this._grab = undefined
+    this._parts.setWorld(IDENTITY_TRANSFORM)
+    if (this._savedRig) { this._parts.rig.object3D?.position.copy(this._savedRig) }
+    this._savedRig = undefined
+    this._applyDesktop()
+  }
+
+  private _grip(hand: number, down: boolean): void {
+    if (!this._inHeadset || this._headset !== 'grab') { return }
+    if (down) { this._gripping.add(hand) } else { this._gripping.delete(hand) }
+    const hands = [...this._gripping].sort().map((i) => point(this._parts.hands[i].object3D))
+    this._grab = hands.length ? { world: this._parts.world(), hands } : undefined
+  }
+
+  private _teleport(hand: number): void {
+    if (!this._inHeadset || this._headset === 'fly') { return }
+    const controller = this._parts.hands[hand].object3D, rig = this._parts.rig.object3D, head = this._parts.camera.object3D
+    if (!controller || !rig || !head) { return }
+    const forward = controller.getWorldDirection(new Vector3()).negate()
+    const hit = floorHit(point(controller), forward.toArray() as Point)
+    if (!hit) { return }
+    const at = point(head)
+    rig.position.x += hit[0] - at[0]
+    rig.position.z += hit[2] - at[2]
+  }
+}

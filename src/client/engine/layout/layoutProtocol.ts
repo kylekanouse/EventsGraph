@@ -30,11 +30,28 @@ export interface TopologyChange {
   scope?: 'global' | 'local'
 }
 
+export type Axis = 'x' | 'y' | 'z'
+
+// Axes held at a value; an axis left out moves under the forces.
+export type AxisConstraint = Partial<Record<Axis, number>>
+
+// Where positioning forces draw a node: towards a value on each named axis, or towards a distance from the origin.
+export interface PullTarget extends Partial<Record<Axis, number>> {
+  radius?: number
+  strength?: number
+}
+
+export interface LayoutForces {
+  // Centring moves the whole graph to the origin; a space that places nodes turns it off.
+  center: boolean
+}
+
 export type ToLayout =
   | { type: 'init', capacity: number, params: LayoutParams }
   | { type: 'topology', version: number, capacity: number, change: TopologyChange }
-  | { type: 'pin', slot: number, x: number, y: number, z: number }
-  | { type: 'unpin', slot: number }
+  | { type: 'constrain', slot: number, axes: AxisConstraint }
+  | { type: 'pull', slot: number, target?: PullTarget }
+  | { type: 'forces', forces: LayoutForces }
   | { type: 'nudge', alpha: number }
   | { type: 'setRunning', running: boolean }
   | { type: 'returnBuffer', buffer: Float32Array }

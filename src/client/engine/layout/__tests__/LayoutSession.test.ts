@@ -57,16 +57,42 @@ describe('LayoutSession', () => {
       addLinks: [{ slot: 0, source: 0, target: 1 }, { slot: 1, source: 0, target: 2 }],
       alpha: 1,
     })
-    session.pin(0, 5, 6, 7)
+    session.constrain(0, { x: 5, y: 6, z: 7 })
 
     run(session)
 
     expect(session.position(0)).toEqual([5, 6, 7])
 
-    session.unpin(0)
+    session.constrain(0, {})
     session.nudge(1)
     run(session)
     expect(session.position(0)).not.toEqual([5, 6, 7])
+  })
+
+  it('keeps nodes in order on a constrained axis while the free axes stay under the forces', () => {
+    const session = new LayoutSession(DEFAULT_LAYOUT_PARAMS)
+    const nodes = Array.from({ length: 12 }, (_, i) => ({ slot: i, x: Math.random() * 10, y: 0, z: 0 }))
+    session.apply({ addNodes: nodes, addLinks: nodes.slice(1).map((n, i) => ({ slot: i, source: n.slot, target: 0 })), alpha: 1 })
+    session.setForces({ center: false })
+    nodes.forEach((n) => session.constrain(n.slot, { x: n.slot * 20 }))
+    run(session)
+
+    const at = nodes.map((n) => session.position(n.slot)!)
+    expect(at.map((p) => p[0])).toEqual(nodes.map((n) => n.slot * 20))
+    expect(new Set(at.map((p) => Math.round(p[1]))).size).toBeGreaterThan(1)
+    expect(new Set(at.map((p) => Math.round(p[2]))).size).toBeGreaterThan(1)
+  })
+
+  it('draws a node towards a pull target on one axis and towards a radius', () => {
+    const session = new LayoutSession({ ...DEFAULT_LAYOUT_PARAMS, cooldownTicks: 600 })
+    session.apply({ addNodes: [{ slot: 0, x: 0, y: 0, z: 0 }, { slot: 1, x: 1, y: 1, z: 1 }], alpha: 1 })
+    session.setForces({ center: false })
+    session.pull(0, { y: 100, strength: 0.5 })
+    session.pull(1, { radius: 200, strength: 0.5 })
+    session.nudge(1)
+    run(session)
+    expect(session.position(0)![1]).toBeGreaterThan(80)
+    expect(Math.hypot(...session.position(1)!)).toBeGreaterThan(150)
   })
 
   it('drops removed nodes and their links from the simulation', () => {
@@ -161,7 +187,7 @@ describe('LayoutSession forces and local nudges', () => {
   it('keeps a user pin through a local nudge and after it', () => {
     const session = new LayoutSession(DEFAULT_LAYOUT_PARAMS)
     chain(session, 6)
-    session.pin(5, 1, 2, 3)
+    session.constrain(5, { x: 1, y: 2, z: 3 })
 
     session.apply({ addNodes: [{ slot: 6, x: 0, y: 0, z: 0 }], addLinks: [{ slot: 5, source: 5, target: 6 }], alpha: 0.3, scope: 'local' })
     run(session)

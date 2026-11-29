@@ -1,5 +1,7 @@
 import 'aframe-extras'
 import { Group, Object3D, WebGLRenderer } from 'three'
+import { WorldTransform } from '../scene/SceneRenderer'
+import Navigation from './Navigation'
 
 const COMPONENT: string = 'eg-scene-engine'
 
@@ -44,6 +46,10 @@ export default class AFrameSceneHost {
 
   private _rig            : HTMLElement & { object3D?: Group }
 
+  private _parts          : { camera: HTMLElement, hands: HTMLElement[], hint: HTMLElement }
+
+  private _navigation     : Navigation | undefined
+
   constructor(element: HTMLElement) {
 
     element.innerHTML = ''
@@ -67,11 +73,13 @@ export default class AFrameSceneHost {
     scene.appendChild(rig)
     rig.appendChild(camera)
 
-    ;['left', 'right'].forEach((hand: string): void => {
-      rig.appendChild(el('a-entity', {
+    const hands = ['left', 'right'].map((hand: string): HTMLElement => {
+      const controller = el('a-entity', {
         'laser-controls': `hand: ${hand}; model: false;`,
         raycaster: 'objects: __none__; lineColor: steelblue; lineOpacity: 0.85',
-      }))
+      })
+      rig.appendChild(controller)
+      return controller
     })
 
     scene.appendChild(el('a-entity', { cursor: 'rayOrigin: mouse; mouseCursorStylesEnabled: false', raycaster: 'objects: __none__' }))
@@ -87,6 +95,18 @@ export default class AFrameSceneHost {
     this._container = container
     this.sceneElement = scene
     this._rig = rig
+    this._parts = { camera, hands, hint: navInfo }
+  }
+
+  // Built on first use, once the engine that owns the world transform is attached.
+  navigation(world: { set(transform: WorldTransform): void, get(): WorldTransform }): Navigation {
+    if (!this._navigation) {
+      this._navigation = new Navigation({
+        scene: this.sceneElement, rig: this._rig as never, camera: this._parts.camera as never, hands: this._parts.hands as never, hint: this._parts.hint,
+        setWorld: world.set, world: world.get,
+      })
+    }
+    return this._navigation
   }
 
   get rig(): Group | undefined { return this._rig.object3D }
@@ -96,7 +116,10 @@ export default class AFrameSceneHost {
     if (this._root) { parent.add(this._root) }
   }
 
-  ticked(time: number, timeDelta: number): void { this._onTick?.(time, timeDelta) }
+  ticked(time: number, timeDelta: number): void {
+    this._navigation?.tick()
+    this._onTick?.(time, timeDelta)
+  }
 
   unmounted(): void {
     this._root?.removeFromParent()
@@ -111,6 +134,7 @@ export default class AFrameSceneHost {
   }
 
   dispose(): void {
+    this._navigation?.dispose()
     this._onTick = undefined
     this._root?.removeFromParent()
     this._container.remove()

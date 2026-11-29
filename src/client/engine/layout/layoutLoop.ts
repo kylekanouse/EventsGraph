@@ -84,12 +84,15 @@ export const runLayoutLoop = (port: LayoutPort, clock: LoopClock = defaultClock)
         postFrame()
         schedule()
         break
-      case 'pin':
-        session?.pin(data.slot, data.x, data.y, data.z)
+      case 'constrain':
+        session?.constrain(data.slot, data.axes)
         postFrame()
         break
-      case 'unpin':
-        session?.unpin(data.slot)
+      case 'pull':
+        session?.pull(data.slot, data.target)
+        break
+      case 'forces':
+        session?.setForces(data.forces)
         break
       case 'nudge':
         session?.nudge(data.alpha)

@@ -26,7 +26,8 @@ Three sources are built in:
 
 - `dummydata`: fixed graphs.
 - `basicnetwork`: a mock network that changes while it streams.
-- `quakes`: live earthquakes from the USGS and the EMSC, matched into one quake per event and pinned on a globe. It
+- `quakes`: live earthquakes from the USGS and the EMSC, matched into one quake per event and placed at their depth
+  on a map table, or on a globe with `?view=globe`. It
   calls both agencies' public APIs while a viewer has it open (`src/server/sources/inprocess/quakes/`). A quake keeps
   its id when the agencies' reports are matched or one agency is disconnected. What a viewer's *Quakes nearby* finds
   appears in that viewer's scene only. Disconnecting and reconnecting an agency are operator controls (spec, §5.3).
@@ -95,6 +96,9 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - Write actions are declared in the contract but never run.
 - Operator controls have an HTTP API only; the status bar does not offer them yet.
 - A viewer's *Quakes nearby* answers last until their feed closes; nothing clears them sooner.
+- Views are built into the viewer and switched with `?view=`; there is no view switch in the HUD yet.
+- Grabbing, turning, scaling and teleporting in a headset have not been tried on a headset, nor has how large nodes
+  and labels read at tabletop scale.
 
 ## Licence
 

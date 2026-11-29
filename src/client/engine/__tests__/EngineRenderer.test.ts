@@ -125,16 +125,31 @@ describe('EngineRenderer', () => {
     expect(b.distanceTo(a)).toBeLessThan(15)
   })
 
-  it('pins a node where it is told, and keeps it there while the layout runs', async () => {
+  it('holds a node\'s constrained axes where it is told while the layout runs', async () => {
     load()
     await settle(renderer)
-    renderer.pinAt('a', 40, -20, 10)
+    renderer.constrain('a', { x: 40, y: -20, z: 10 })
 
     renderer.applyDelta({ upsertNodes: [{ id: 'd' }], upsertLinks: [{ source: 'd', target: 'a' }] })
     await wait(30)
     renderer.tick(0, 16)
 
     expect(renderer.node('a')!.position()!.distanceTo(new Vector3(40, -20, 10))).toBeLessThan(0.01)
+  })
+
+  it('gives node positions and picks in world coordinates through the world transform', async () => {
+    renderer.applySnapshot({ nodes: [{ id: 'a' }], links: [] })
+    await settle(renderer)
+    renderer.constrain('a', { x: 10, y: 0, z: 0 })
+    renderer.setWorldTransform({ position: [0, 1, -2], yaw: 0, scale: 0.01 })
+
+    const at = renderer.node('a')!.position()!
+    expect([at.x, at.y, at.z].map((v) => Number(v.toFixed(3)))).toEqual([0.1, 1, -2])
+    const hit = renderer.pick(new Ray(new Vector3(0.1, 1, 0), new Vector3(0, 0, -1)))
+    expect(hit).toMatchObject({ kind: 'node', id: 'a' })
+    expect(hit!.distance).toBeGreaterThan(1.9)
+    expect(hit!.distance).toBeLessThan(2)
+    expect(renderer.worldTransform.scale).toBe(0.01)
   })
 
   it('keeps a pinned node in place while the layout runs', async () => {

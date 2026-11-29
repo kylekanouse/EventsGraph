@@ -1,5 +1,5 @@
 import { runLayoutLoop } from './layoutLoop'
-import { DEFAULT_LAYOUT_PARAMS, FromLayout, LayoutParams, LayoutPort, TopologyChange } from './layoutProtocol'
+import { AxisConstraint, DEFAULT_LAYOUT_PARAMS, FromLayout, LayoutForces, LayoutParams, LayoutPort, PullTarget, TopologyChange } from './layoutProtocol'
 
 export interface LayoutClientEvents {
   onSettled?: () => void
@@ -128,12 +128,16 @@ export default class LayoutClient {
     this._port.postMessage({ type: 'topology', version: ++this._sentVersion, capacity: this._capacity, change })
   }
 
-  pin(slot: number, x: number, y: number, z: number): void {
-    this.place(slot, x, y, z)
-    this._port.postMessage({ type: 'pin', slot, x, y, z })
+  // Constrained axes are shown at their values at once, before the layout's next frame.
+  constrain(slot: number, axes: AxisConstraint): void {
+    const p = this._display
+    this.place(slot, axes.x ?? p[slot * 3], axes.y ?? p[slot * 3 + 1], axes.z ?? p[slot * 3 + 2])
+    this._port.postMessage({ type: 'constrain', slot, axes })
   }
 
-  unpin(slot: number): void { this._port.postMessage({ type: 'unpin', slot }) }
+  pull(slot: number, target: PullTarget | undefined): void { this._port.postMessage({ type: 'pull', slot, target }) }
+
+  setForces(forces: LayoutForces): void { this._port.postMessage({ type: 'forces', forces }) }
 
   // Returns true when the displayed positions changed since the last call.
   sample(highWater: number): boolean {

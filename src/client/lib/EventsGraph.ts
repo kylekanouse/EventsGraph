@@ -1,5 +1,5 @@
 /// <reference path='../types/index.d.ts' />
-import { Scene, Camera, Group, PerspectiveCamera, Vector3 } from 'three'
+import { Scene, Camera, Group, Vector3 } from 'three'
 import { EncodingProfile, Message } from '../../contract'
 import Node from './Node'
 import ThreeMeshUI from 'three-mesh-ui'
@@ -15,9 +15,10 @@ import CommandNext from './commands/CommandNext'
 import CommandPrev from './commands/CommandPrev'
 import KeysController from './KeysController'
 import Entity from './Entity'
-import { fitDistance, rigPositionFacing } from './math'
+import { rigPositionFacing } from './math'
 import Stats from 'stats.js'
-import { Id, NodeState, SceneEncoding, SceneRenderer } from '../engine/scene/SceneRenderer'
+import { Id, NodeState, SceneEncoding, SceneRenderer, WorldTransform } from '../engine/scene/SceneRenderer'
+import Navigation, { DesktopMode, HeadsetMode, HomePose } from '../engine/host/Navigation'
 import Semantics from '../viewmodel/Semantics'
 import SceneFeed, { FeedObserver } from '../feed/SceneFeed'
 import SceneEntityBridge from './SceneEntityBridge'
@@ -165,10 +166,8 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
       InteractionModeManager.init(rootElement)
     }
 
-    // Subscribe to mode changes for A-Frame control toggling
-    InteractionModeManager.onModeChange((mode) => {
-      this._toggleAFrameControls(mode === 'scene-focus')
-    })
+    this._navigation().setFocus(InteractionModeManager.mode === 'scene-focus')
+    InteractionModeManager.onModeChange((mode) => { this._navigation().setFocus(mode === 'scene-focus') })
 
     // set default stats panel
     if (this._stats) {
@@ -206,23 +205,6 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     this._host.attach(engine.root, (time: number, timeDelta: number): void => { engine.tick(time, timeDelta) })
 
     return engine
-  }
-
-  /**
-   * _toggleAFrameControls
-   *
-   * @description Enables or disables A-Frame look-controls and wasd-controls on the camera entity.
-   *              Only toggles the `enabled` property. pointerLockEnabled is set once at init
-   *              in _initCursor. Avoids pause()/play() which break the tick loop.
-   * @param {boolean} enabled
-   * @private
-   */
-  private _toggleAFrameControls(enabled: boolean): void {
-    const cameraEl = document.querySelector('[camera]') as any
-    if (!cameraEl) { return }
-
-    cameraEl.setAttribute('look-controls', 'enabled', String(enabled))
-    cameraEl.setAttribute('wasd-controls', 'enabled', String(enabled))
   }
 
   /**
@@ -439,6 +421,8 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
     if (!position) { return this }
 
+    if (this._navigation().focus(position, CAMERA_FOCUS_DISTANCE * 2)) { return this }
+
     const rig = this.cameraGroup.position
     const camera = this.camera.getWorldPosition(new Vector3()), forward = this.camera.getWorldDirection(new Vector3())
 
@@ -451,18 +435,21 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   }
 
   /**
-   * frameSphere
+   * setNavigation
    *
-   * @description Moves the camera, keeping the way it faces, until a sphere of `radius` at the origin fills the
-   *              view: the home pose of a globe.
+   * @description How the viewer moves in the current view: on a desktop, orbiting a home pose or flying (from it,
+   *              when one is given); in a headset, the frame that puts the scene in the room and how to move it.
    */
 
-  frameSphere(radius: number): EventsGraph {
-    const rig = this.cameraGroup.position
-    const camera = this.camera.getWorldPosition(new Vector3()), forward = this.camera.getWorldDirection(new Vector3())
-    const distance = fitDistance(radius, (this.camera as PerspectiveCamera).fov ?? 80)
-    rig.copy(rigPositionFacing(rig, camera, forward, new Vector3(), distance))
+  setNavigation(navigation: { desktop: DesktopMode, home?: HomePose, headset: HeadsetMode, frame?: WorldTransform }): EventsGraph {
+    const nav = this._navigation()
+    nav.setDesktop(navigation.desktop, navigation.home)
+    nav.setHeadset(navigation.headset, navigation.frame)
     return this
+  }
+
+  private _navigation(): Navigation {
+    return this._host.navigation({ set: (t: WorldTransform) => this._renderer.setWorldTransform(t), get: () => this._renderer.worldTransform })
   }
 
   /**

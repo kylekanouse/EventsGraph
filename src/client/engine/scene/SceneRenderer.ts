@@ -1,7 +1,20 @@
 import { Ray, Vector3 } from 'three'
 import { Activity, Link, Node } from '../../../contract'
 
+import type { AxisConstraint, LayoutForces, PullTarget } from '../layout/layoutProtocol'
+
+export type { AxisConstraint, LayoutForces, PullTarget }
+
 export type Id = string
+
+// Where the whole scene sits in the room: a headset moves, turns and scales it; on a desktop it stays put.
+export interface WorldTransform {
+  position: [number, number, number]
+  yaw: number
+  scale: number
+}
+
+export const IDENTITY_TRANSFORM: WorldTransform = { position: [0, 0, 0], yaw: 0, scale: 1 }
 
 export type NodeState = 'default' | 'active' | 'dimmed' | 'hidden'
 
@@ -157,9 +170,14 @@ export interface SceneRenderer {
   setHover(target: PickTarget | null): void
   // A pinned node keeps its current position while the layout runs.
   pin(id: Id): void
-  // Pins a node at a position of the caller's choosing.
-  pinAt(id: Id, x: number, y: number, z: number): void
+  // Holds the named axes of a node at the given values; the others stay under the layout. Replaces any earlier one.
+  constrain(id: Id, axes: AxisConstraint): void
   unpin(id: Id): void
+  // Draws a node towards a target with the layout's positioning forces; undefined stops.
+  pull(id: Id, target: PullTarget | undefined): void
+  setForces(forces: LayoutForces): void
+  setWorldTransform(transform: WorldTransform): void
+  readonly worldTransform: WorldTransform
   setEncoding(encoding: SceneEncoding): void
 
   on<K extends keyof SceneEvents>(event: K, cb: (e: SceneEvents[K]) => void): Unsubscribe

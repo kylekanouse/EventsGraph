@@ -25,8 +25,15 @@ conventions.
   "EMSC (own solution)". Encoding profiles take an `emphasis` channel for label priority, and quakes are labelled by
   magnitude; node kinds can be declared `hidden` to start hidden. Labels grow with distance from the camera. The red ground plane is gone.
 - **Per-viewer subscriber.** Adapters' `open` and `run` receive the viewer (`{ session, feed }`) they serve.
-- **Geographic pinning.** A context that declares `lat` and `lon` node fields has its nodes pinned on a globe, with
-  `depthKm` below the surface; the scene port gains `pinAt`.
+- **Views and spaces** (`src/client/app/space/`). A view places nodes by their fields: cartesian axes pinned or
+  pulled, or spherical (globe or map table, by latitude, longitude and depth), with a rule for nodes it cannot place,
+  a home pose and a headset scale. The quakes context opens on a map table; `?view=globe` shows the globe.
+- **Navigation.** Views can orbit (drag), pan (right-drag) and zoom (wheel) on a desktop; contexts without a view fly
+  as before. In a headset a view is a tabletop 1.5 m across: the grips move, turn and scale it, and the thumbstick
+  teleports.
+- **Scene engine.** The scene port gains `constrain` (hold any set of axes), `pull` (positioning forces towards an
+  axis value or a radius), `setForces` (centring on or off) and a world transform that picking and node positions
+  follow.
 - **Contract version 3: what data means.** All of it optional, so version 2 sources keep working and a manifest may
   say `'2'` or `'3'`. Manifests can describe fields (label, type, unit, format, role, and a health field with a value
   map) and kinds (labels, plurals, link phrases both ways, an activity kind's outcome). Activities take an `outcome`;

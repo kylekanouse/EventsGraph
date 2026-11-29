@@ -1,9 +1,39 @@
 import {
-  CenterForce, forceCenter, forceLink, forceManyBody, forceSimulation, LinkForce, ManyBodyForce, Simulation, SimulationNode,
+  CenterForce, Force, forceCenter, forceLink, forceManyBody, forceSimulation, LinkForce, ManyBodyForce, Simulation, SimulationNode,
 } from 'd3-force-3d'
-import { LayoutParams, TopologyChange } from './layoutProtocol'
+import { Axis, AxisConstraint, LayoutForces, LayoutParams, PullTarget, TopologyChange } from './layoutProtocol'
 
-type SimNode = SimulationNode & { slot: number, charge?: number, pinned?: boolean, held?: boolean }
+type SimNode = SimulationNode & { slot: number, charge?: number, fixed?: AxisConstraint, pull?: PullTarget, held?: boolean }
+
+const AXES: Axis[] = ['x', 'y', 'z']
+
+const DEFAULT_PULL_STRENGTH: number = 0.1
+
+const fixedAll = (node: SimNode): boolean => AXES.every((axis) => node.fixed?.[axis] !== undefined)
+
+// Draws each node with a pull target towards it: per axis, and towards a distance from the origin. d3's own
+// positioning forces turn a node without a target into NaN, so this skips such nodes instead.
+const forcePull = (): Force<SimNode> => {
+  let nodes: SimNode[] = []
+  const force = (alpha: number): void => {
+    for (const node of nodes) {
+      const pull = node.pull
+      if (!pull) { continue }
+      const k = (pull.strength ?? DEFAULT_PULL_STRENGTH) * alpha
+      if (pull.x !== undefined) { node.vx = (node.vx ?? 0) + (pull.x - (node.x ?? 0)) * k }
+      if (pull.y !== undefined) { node.vy = (node.vy ?? 0) + (pull.y - (node.y ?? 0)) * k }
+      if (pull.z !== undefined) { node.vz = (node.vz ?? 0) + (pull.z - (node.z ?? 0)) * k }
+      if (pull.radius !== undefined) {
+        const x = node.x ?? 0, y = node.y ?? 0, z = node.z ?? 0, r = Math.hypot(x, y, z) || 1e-6, s = (pull.radius - r) * k / r
+        node.vx = (node.vx ?? 0) + (x || 1e-6) * s
+        node.vy = (node.vy ?? 0) + y * s
+        node.vz = (node.vz ?? 0) + z * s
+      }
+    }
+  }
+  force.initialize = (initial: SimNode[]): void => { nodes = initial }
+  return force
+}
 
 type SimLink = { slot: number, source: SimNode, target: SimNode, distance?: number }
 
@@ -24,6 +54,9 @@ export default class LayoutSession {
   private _charge         : ManyBodyForce<SimNode>
 
   private _center         : CenterForce<SimNode>
+
+  private _centering      : boolean                       = true
+
 
   private _nodes          : Array<SimNode | undefined>    = []
 
@@ -65,6 +98,7 @@ export default class LayoutSession {
                           .force('link', this._linkForce)
                           .force('charge', this._charge)
                           .force('center', this._center)
+                          .force('pull', forcePull())
                           .alpha(0)
   }
 
@@ -104,21 +138,29 @@ export default class LayoutSession {
     return reached
   }
 
+  // Each axis is held at its constraint, at its current position while the node is held for a local run, or free.
+  private _settle(node: SimNode): void {
+    node.fx = node.fixed?.x ?? (node.held ? node.x : null)
+    node.fy = node.fixed?.y ?? (node.held ? node.y : null)
+    node.fz = node.fixed?.z ?? (node.held ? node.z : null)
+  }
+
   private _hold(node: SimNode): void {
-    if (node.pinned || node.held) { return }
+    if (node.held || fixedAll(node)) { return }
     node.held = true
-    node.fx = node.x; node.fy = node.y; node.fz = node.z
+    this._settle(node)
   }
 
   private _release(): void {
-    this._center.strength(1)
+    this._center.strength(this._centering ? 1 : 0)
     this._nodes.forEach((node: SimNode | undefined): void => {
       if (!node?.held) { return }
       node.held = false
-      if (!node.pinned) { node.fx = null; node.fy = null; node.fz = null }
+      this._settle(node)
     })
     this._moving = undefined
   }
+
 
   /**
    * ########################################################## PUBLIC
@@ -217,7 +259,7 @@ export default class LayoutSession {
     this._nodes.forEach((node: SimNode | undefined): void => {
       if (!node) { return }
       if (this._moving?.has(node.slot)) {
-        if (node.held) { node.held = false; if (!node.pinned) { node.fx = null; node.fy = null; node.fz = null } }
+        if (node.held) { node.held = false; this._settle(node) }
       } else {
         this._hold(node)
       }
@@ -226,19 +268,28 @@ export default class LayoutSession {
     this._start(alpha)
   }
 
-  pin(slot: number, x: number, y: number, z: number): void {
+  // Replaces the node's constraint: the named axes jump to their values and stay there; the others are free.
+  constrain(slot: number, axes: AxisConstraint): void {
     const node = this._nodes[slot]
     if (!node) { return }
-    node.pinned = true
-    node.fx = x; node.fy = y; node.fz = z
-    node.x = x; node.y = y; node.z = z
+    const fixed: AxisConstraint = {}
+    AXES.forEach((axis) => {
+      const value = axes[axis]
+      if (value !== undefined && Number.isFinite(value)) { fixed[axis] = value; node[axis] = value }
+    })
+    node.fixed = Object.keys(fixed).length ? fixed : undefined
+    this._settle(node)
   }
 
-  unpin(slot: number): void {
+  pull(slot: number, target: PullTarget | undefined): void {
     const node = this._nodes[slot]
     if (!node) { return }
-    node.pinned = false
-    if (!node.held) { node.fx = null; node.fy = null; node.fz = null }
+    node.pull = target
+  }
+
+  setForces(forces: LayoutForces): void {
+    this._centering = forces.center
+    if (!this._moving) { this._center.strength(forces.center ? 1 : 0) }
   }
 
   nudge(alpha: number): void {

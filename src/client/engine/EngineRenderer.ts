@@ -1,6 +1,6 @@
 import { AudioListener, Camera, Group, Object3D, Ray, Scene, Vector3, WebGLRenderer } from 'three'
 import {
-  ChangeSet, DeltaResult, Id, LinkEnd, NodeHandle, NodeState, PickResult, PickTarget, Rgb, SceneActivity, SceneDelta,
+  AxisConstraint, ChangeSet, DeltaResult, IDENTITY_TRANSFORM, LayoutForces, PullTarget, WorldTransform, Id, LinkEnd, NodeHandle, NodeState, PickResult, PickTarget, Rgb, SceneActivity, SceneDelta,
   SceneEncoding, SceneEvent, SceneEvents, SceneLink, SceneNode, SceneRenderer, SceneSnapshot, SceneStats, Unsubscribe, linkKey,
 } from './scene/SceneRenderer'
 import SceneStore, { Applied, NODE_LIVE, Slot, SlotChanges, StoredLink, StoredNode, stateCode } from './scene/SceneStore'
@@ -118,6 +118,8 @@ export default class EngineRenderer implements SceneRenderer {
 
   private _scratch              : Vector3                             = new Vector3()
 
+  private _transform            : WorldTransform                      = IDENTITY_TRANSFORM
+
   constructor(options: EngineRendererOptions) {
 
     this._options         = options
@@ -234,9 +236,10 @@ export default class EngineRenderer implements SceneRenderer {
    * ########################################################## PUBLIC
    */
 
+  // In world coordinates, through the world transform.
   slotPosition(slot: Slot, out: Vector3 = new Vector3()): Vector3 {
     const p = this._layout.positions
-    return out.set(p[slot * 3], p[slot * 3 + 1], p[slot * 3 + 2])
+    return this.root.localToWorld(out.set(p[slot * 3], p[slot * 3 + 1], p[slot * 3 + 2]))
   }
 
   applySnapshot(snapshot: SceneSnapshot): void {
@@ -369,8 +372,16 @@ export default class EngineRenderer implements SceneRenderer {
     return link
   }
 
-  // A node's quad always faces the camera, so to the pointer it is a sphere of the node's radius.
-  pick(ray: Ray): PickResult {
+  // A node's quad always faces the camera, so to the pointer it is a sphere of the node's radius. The ray is taken
+  // into the scene's own coordinates, and distances are given back in the world's.
+  pick(worldRay: Ray): PickResult {
+    this.root.updateMatrixWorld()
+    const ray = worldRay.clone().applyMatrix4(this.root.matrixWorld.clone().invert())
+    const found = this._pickLocal(ray)
+    return found ? { ...found, distance: found.distance * this._transform.scale } : null
+  }
+
+  private _pickLocal(ray: Ray): PickResult {
 
     const store = this.store,
           p = this._layout.positions,
@@ -471,17 +482,37 @@ export default class EngineRenderer implements SceneRenderer {
     const slot = this.store.slotOf(id)
     if (slot === undefined) { return }
     const p = this._layout.positions
-    this._layout.pin(slot, p[slot * 3], p[slot * 3 + 1], p[slot * 3 + 2])
+    this._layout.constrain(slot, { x: p[slot * 3], y: p[slot * 3 + 1], z: p[slot * 3 + 2] })
   }
 
-  pinAt(id: Id, x: number, y: number, z: number): void {
+  constrain(id: Id, axes: AxisConstraint): void {
     const slot = this.store.slotOf(id)
-    if (slot !== undefined) { this._layout.pin(slot, x, y, z) }
+    if (slot === undefined) { return }
+    this._layout.constrain(slot, axes)
+    this._positionsDirty = true
   }
 
   unpin(id: Id): void {
     const slot = this.store.slotOf(id)
-    if (slot !== undefined) { this._layout.unpin(slot) }
+    if (slot !== undefined) { this._layout.constrain(slot, {}) }
+  }
+
+  pull(id: Id, target: PullTarget | undefined): void {
+    const slot = this.store.slotOf(id)
+    if (slot !== undefined) { this._layout.pull(slot, target) }
+  }
+
+  setForces(forces: LayoutForces): void { this._layout.setForces(forces) }
+
+  get worldTransform(): WorldTransform { return this._transform }
+
+  setWorldTransform(transform: WorldTransform): void {
+    this._transform = transform
+    this.root.position.set(...transform.position)
+    this.root.rotation.set(0, transform.yaw, 0)
+    this.root.scale.setScalar(transform.scale)
+    this.root.updateMatrixWorld(true)
+    this._labelLayer.invalidate()
   }
 
   on<K extends keyof SceneEvents>(event: K, cb: (e: SceneEvents[K]) => void): Unsubscribe {
@@ -505,7 +536,7 @@ export default class EngineRenderer implements SceneRenderer {
           positions = this._layout.positions,
           camera = this._options.getCamera?.()
 
-    this._labelLayer.sync(this.store, positions, this._hoverSlot(), camera ? camera.getWorldPosition(this._cameraPosition) : undefined, timeMs)
+    this._labelLayer.sync(this.store, positions, this._hoverSlot(), camera ? this.root.worldToLocal(camera.getWorldPosition(this._cameraPosition)) : undefined, timeMs)
     this._activities.sync(positions, this._now())
 
     // Positional audio is heard from the listener's position, so the listener has to ride on the camera.
