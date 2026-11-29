@@ -3,7 +3,6 @@ import { Scene, Camera, Group } from 'three'
 import { EncodingProfile, Message } from '../../contract'
 import Node from './Node'
 import ThreeMeshUI from 'three-mesh-ui'
-import VRControlsUI from './VRControlsUI'
 import TWEEN, { Tween } from '../lib/tween/tween'
 import ObserverController from './ObserverController'
 import { NodePointerEventMessage } from '../types/NodePointerEventMessage'
@@ -64,8 +63,6 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
   private _bridge                     : SceneEntityBridge
 
-  private _vrControlsUI               : VRControlsUI
-
   private _commandsOB                 : CommandsObserved
 
   private _stats                      : Stats | undefined
@@ -85,6 +82,8 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   private _drawn                      : Map<Id, NodeState>            = new Map()
 
   private _offFilter                  : Array<() => void>             = []
+
+  private _headset                    : { update(): void } | undefined
 
   /**
    * constructor
@@ -118,9 +117,6 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
                                 })
     this._renderer.on('loaded', () => this._applyFilter())
     this._renderer.on('changed', () => this._applyFilter())
-
-    // Create instance of VR controls
-    this._vrControlsUI        = new VRControlsUI()
 
     // Setup Observed
     this._commandsOB          = ObserverController.addObserved<CommandMessage>(new CommandsObserved(this.id)) as CommandsObserved
@@ -349,6 +345,8 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
     this._interactionManager.update(time)
 
+    this._headset?.update()
+
     if (this._stats) { this._stats.end() }
 
     requestAnimationFrame((time: number): void => {
@@ -359,19 +357,6 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   /**
    * ########################################################## PUBLIC
    */
-
-  /**
-   * activateControls
-   *
-   * @param {Node} node
-   * @returns {EventsGraph}
-   */
-
-  // On a desktop the HUD selects and pages; the 3D prev/next controls are for a headset only.
-  activateControls(node: Node): EventsGraph {
-    if (this._sceneManager.renderer?.xr?.isPresenting) { this._vrControlsUI.activate(node) }
-    return this
-  }
 
   /**
    * activateCursor
@@ -395,7 +380,6 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     EventsGraphStaticObservers.clear()
 
     this._interactionManager.deactivateAllNodes(() => this.getFocusedNode())
-    this._vrControlsUI.deactivate()
     this._renderer.clear()
     this._filter.reset()
     this._drawn.clear()
@@ -544,6 +528,11 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   }
 
   get renderer(): SceneRenderer { return this._renderer }
+
+  get isImmersive(): boolean { return this._sceneManager.renderer?.xr?.isPresenting === true }
+
+  // The headset renderer, updated once a frame.
+  attachHeadset(headset: { update(): void } | undefined): EventsGraph { this._headset = headset; return this }
 
   // The filter and selection the scene draws; the HUD, Find and the agent all change these view models.
   attachViewModels(filter: ViewFilter, selected: () => EntityRef | undefined, onChange: Array<(cb: () => void) => () => void>, bridge: SelectionBridge): EventsGraph {

@@ -43,6 +43,9 @@ conventions.
   connections, activity in the last minute). *Details* widens it to the full record. Links can be selected.
 - **A hover card**, **Isolate**, and previous / next in the panel.
 - **An event dock** along the bottom: activities and graph changes, with errors-only and pause.
+- **A headset details panel**: the trigger selects and opens a paged panel (Summary, Fields, Links, Activity,
+  Actions) beside the node, placed within comfortable distance and angle limits and turned to face the viewer, with
+  previous, next and close; a hover tag replaces the head-locked tooltip. Not yet tried on a headset.
 - **View models** (`src/client/viewmodel/`): selection, feed status, event log and Find, in plain TypeScript, read by
   the HUD.
 
@@ -118,6 +121,9 @@ conventions.
 ### Removed
 
 - **The bottom drawer** and its "ActiveType(s)" select: the legend's kind rows replace them.
+- **The old 3D details panel, URL button, prev/next buttons and head-locked tooltip** (`NodeDisplay`, `VRPanel`,
+  `NodeUrl`, `VRControlsUI`), and double-click's *active* toggle. The HUD and the headset panel replace them.
+- **The `@seregpie/three.text-sprite` dependency**, which nothing uses any more.
 - The `src/server/README.md` and `src/client/README.md` boilerplate,
   which described MongoDB, Less and webpack.
 - Source files nothing imported, including the MongoDB configuration

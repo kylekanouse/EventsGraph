@@ -27,8 +27,6 @@ const createElement = (): HTMLElement => {
   const element = document.createElement('div')
   const camera = document.createElement('a-entity')
   camera.setAttribute('camera', '')
-  camera.appendChild(document.createElement('a-text'))
-  camera.appendChild(document.createElement('a-text'))
   element.appendChild(camera)
   return element
 }
@@ -171,20 +169,17 @@ describe('EngineRenderer', () => {
     expect(spheres.material).toBe(material)
   })
 
-  it('fills the tooltip on node hover and shows the link label on link hover', async () => {
+  it('shows the link label on link hover and hides it on node hover', async () => {
     load()
     await settle(renderer)
 
-    const element = (renderer as any)._options.element as HTMLElement
-    const [label, desc] = Array.from(element.querySelectorAll('a-text'))
+    renderer.setHover({ kind: 'link', id: linkKey('a', 'b') })
+    const labels = scene.getObjectsByProperty('text', 'a to b')
+    expect(labels).toHaveLength(1)
+    expect(labels[0].visible).toBe(true)
 
     renderer.setHover({ kind: 'node', id: 'a' })
-    expect(label.getAttribute('value')).toBe('A')
-    expect(desc.getAttribute('value')).toBe('about a')
-
-    renderer.setHover({ kind: 'link', id: linkKey('a', 'b') })
-    expect(label.getAttribute('value')).toBe('')
-    expect(scene.getObjectsByProperty('text', 'a to b')).toHaveLength(1)
+    expect(labels[0].visible).toBe(false)
   })
 
   it('picks the nearer of two nodes on one ray', async () => {

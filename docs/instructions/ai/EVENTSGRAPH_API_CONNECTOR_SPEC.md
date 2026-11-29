@@ -539,6 +539,13 @@ explains both.
   and a sampled row for nodes no rule colours.
 - **Events.** The dock along the bottom lists activities and graph changes as they arrive, newest first, with an
   errors-only filter and pause.
+- **In a headset**, the controller trigger selects what the laser points at and opens a details panel beside it:
+  the same details as the desktop, in *Summary*, *Fields*, *Links*, *Activity* and *Actions* tabs of at most six rows,
+  with *Prev*, a page turner, *Close* and *Next*. The panel stands 1 to 3 m away (never under 0.75 m), between 35°
+  below and 10° above the horizon, inside the central field of view, and turns only about the vertical axis to face
+  the viewer; it moves with the viewer's rig and updates its values in place. Choosing a row in *Links* selects that
+  entity; a row in *Actions* runs the action or opens its link. The trigger on empty space closes it. Hovering a node
+  shows a small tag beside it. Find is desktop only.
 
 ### 6.5 Budgets
 

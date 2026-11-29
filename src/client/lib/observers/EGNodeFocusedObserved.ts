@@ -88,8 +88,6 @@ export default abstract class EGNodeFocusedObserved {
           // Get node from message body
           const node = message.node as Node
 
-          controller.activateControls(node)
-
           // move camera to focus on current node
           controller.moveCameraToEntity(node)
         }

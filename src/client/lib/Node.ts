@@ -1,15 +1,11 @@
 import { Vector3 } from "three"
 import { NodeHandle, SceneRenderer } from "../engine/scene/SceneRenderer"
 import GraphEntity from "./GraphEntity"
-import NodeUrl from './NodeUrl'
-import NodeDisplay from './NodeDisplay'
 import NodeFocusedObserved from './observers/NodeFocusedObserved'
 import NodeClickedObserved from './observers/NodeClickedObserved'
-import NodeActiveObserved from './observers/NodeActiveObserved'
 import EGNodeFocusedObserved from './observers/EGNodeFocusedObserved'
 import { EntityConditions } from "../types/EntityConditions"
 import { EntityType } from "../types/EntityType"
-import IEntityConditionalCallback from "../domain/IEntityConditionalCallback"
 import INodeConditionalCallback from "../domain/INodeConditionalCallback"
 
 /**
@@ -34,17 +30,9 @@ export default class Node extends GraphEntity<Node, NodeHandle> {
 
   private _renderer         : SceneRenderer
 
-  private _urlNode          : NodeUrl | undefined
-
-  private _display          : NodeDisplay | undefined
-
   private _clickedCB        : INodeConditionalCallback | undefined
 
-  private _activeCBs        : IEntityConditionalCallback[] = []
-
   private _focusedCBs       : INodeConditionalCallback[] = []
-
-  private _isDisplayVisible : boolean = false
 
   /**
    * constructor
@@ -137,18 +125,6 @@ export default class Node extends GraphEntity<Node, NodeHandle> {
    */
 
   /**
-   * _activateNode
-   *
-   * @private
-   * @returns {Node}
-   */
-
-  private _activateNode(): Node {
-    this._renderer.setNodeState(this.id.toString(), 'active')
-    return this._displayVisible()
-  }
-
-  /**
    * _blurredNode
    *
    * @returns {Node}
@@ -157,65 +133,12 @@ export default class Node extends GraphEntity<Node, NodeHandle> {
   private _blurrNode(): Node { return this }
 
   /**
-   * _deactivateNode
-   *
-   * @private
-   * @returns {Node} 
-   */
-
-  private _deactivateNode(): Node {
-    this._renderer.setNodeState(this.id.toString(), 'default')
-    return this._hideDisplay()
-  }
-
-  /**
-   * _displayVisible
-   *
-   * @returns 
-   */
-
-  private _displayVisible(): Node {
-    
-    if (this._isDisplayVisible) { return this }
-
-    if (!this._urlNode) {
-      this._urlNode = new NodeUrl( this )
-    }
-
-    if (!this._display) {
-      this._display = new NodeDisplay(this, this.desc || this.label, this.label, this._urlNode.url, 'Node')
-    }
-
-    this._urlNode.addToStage()
-    this._display.addToStage()
-    this._isDisplayVisible = true
-
-    return this
-  }
-
-  /**
    * _onFocused
    *
    * @returns {Node}
    */
 
   private _focusNode(): Node { return this }
-
-  /**
-   * _hideDisplay
-   *
-   * @private
-   */
-
-  private _hideDisplay(): Node {
-    if (!this._isDisplayVisible) { return this }
-
-    this._urlNode?.removeFromStage()
-    this._display?.removeFromStage()
-    this._isDisplayVisible = false
-
-    return this
-  }
 
   /**
    * _initNode
@@ -228,18 +151,12 @@ export default class Node extends GraphEntity<Node, NodeHandle> {
 
     this._clickedCB = {cb: this._onClick.bind(this), conditions: idCondition}
 
-    this._activeCBs = [
-      { cb: this._activateNode.bind(this), conditions: {...idCondition, ...{isActive: true}} },
-      { cb: this._deactivateNode.bind(this), conditions: {...idCondition, ...{isActive: false}} },
-    ]
-
     this._focusedCBs = [
       { cb: this._focusNode.bind(this), conditions: {...idCondition, ...{isFocused: true}} },
       { cb: this._blurrNode.bind(this), conditions: {...idCondition, ...{isFocused: false}} },
     ]
 
     NodeClickedObserved.onUpdate(this._clickedCB)
-    this._activeCBs.forEach((cb) => NodeActiveObserved.onUpdate(cb))
     this._focusedCBs.forEach((cb) => NodeFocusedObserved.onUpdate(cb))
   }
 
@@ -305,15 +222,6 @@ export default class Node extends GraphEntity<Node, NodeHandle> {
   onClick(event?: MouseEvent): Node { super.onClick(event); return this }
 
   /**
-   * onDblClick
-   *
-   * @param {MouseEvent} event
-   * @returns 
-   */
-
-  onDblClick(event?: MouseEvent): Node { super.onDblClick(event); return this }
-
-  /**
    * onFocused
    *
    * @returns {Node}
@@ -358,10 +266,7 @@ export default class Node extends GraphEntity<Node, NodeHandle> {
     if (EGNodeFocusedObserved.node === this) { this.onBlurred() }
     super.destroy()
     if (this._clickedCB) { NodeClickedObserved.removeOnUpdate(this._clickedCB) }
-    this._activeCBs.forEach((cb) => NodeActiveObserved.removeOnUpdate(cb))
     this._focusedCBs.forEach((cb) => NodeFocusedObserved.removeOnUpdate(cb))
-    this._display?.destroy()
-    this._urlNode?.destroy()
     return this
   }
 }

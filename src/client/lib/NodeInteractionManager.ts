@@ -126,13 +126,8 @@ export default class NodeInteractionManager {
     this._currentNode.onClick(nodeEvent)
   }
 
-  private _onDblClick(event: MouseEvent): void {
-    if (this._handlers) {
-      if (this._hover) { this._handlers.select(this._hover, true) }
-      return
-    }
-    if (!this._currentNode) { return }
-    this._currentNode.onDblClick(event)
+  private _onDblClick(): void {
+    if (this._handlers && this._hover) { this._handlers.select(this._hover, true) }
   }
 
   // A laser trigger selects whatever that hand points at.

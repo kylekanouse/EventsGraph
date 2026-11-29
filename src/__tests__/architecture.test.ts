@@ -48,6 +48,10 @@ const RETIRED: Array<{ name: string, pattern: RegExp, reason: string, allowedIn?
   { name: 'NodeTypesSelectDisplay', pattern: /NodeTypesSelectDisplay/, reason: 'the legend in the context panel is the kind filter' },
   { name: 'ActiveType', pattern: /ActiveType/, reason: 'the kind filter is called a kind filter' },
   { name: '_applyKindFilter', pattern: /_applyKindFilter|_hiddenByFilter/, reason: 'ViewFilter decides what is hidden' },
+  { name: 'NodeDisplay', pattern: /NodeDisplay/, reason: 'the HUD and the headset panel render one EntityDetails' },
+  { name: 'VRPanel', pattern: /VRPanel/, reason: 'the headset panel is lib/headset/DetailsPanel' },
+  { name: 'NodeUrl', pattern: /NodeUrl/, reason: 'links out are navigate actions' },
+  { name: 'VRControlsUI', pattern: /VRControlsUI|activateControls/, reason: 'previous and next live in the panels' },
   { name: 'ContractAdapter', pattern: /ContractAdapter|FromContract\b/, reason: 'the scene\'s types are the contract\'s' },
 ]
 

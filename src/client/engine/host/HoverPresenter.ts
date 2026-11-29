@@ -5,36 +5,17 @@ import { createLinkLabel } from '../../lib/Utils'
 /**
  * HoverPresenter
  *
- * @description The hover tooltip (the two a-text elements under the camera) and one reused link label
+ * @description One reused label for the hovered link
  */
 
 export default class HoverPresenter {
-
-  private _element      : HTMLElement
-
-  private _tooltips     : Element[] | undefined
 
   private _linkLabel    : SpriteText | undefined
 
   private _parent       : () => Object3D | undefined
 
-  constructor(element: HTMLElement, parent: () => Object3D | undefined) {
-    this._element = element
+  constructor(parent: () => Object3D | undefined) {
     this._parent  = parent
-  }
-
-  private _getTooltips(): Element[] {
-    if (!this._tooltips || this._tooltips.length < 2) {
-      const camera = this._element.querySelector('[camera]')
-      this._tooltips = camera ? Array.from(camera.querySelectorAll(':scope > a-text')).slice(0, 2) : []
-    }
-    return this._tooltips
-  }
-
-  tooltip(label?: string, desc?: string): void {
-    const [labelEl, descEl] = this._getTooltips()
-    labelEl?.setAttribute('value', label || '')
-    descEl?.setAttribute('value', desc || '')
   }
 
   // One label is reused: disposing the scene's only sprite frees the sprite shader, and recompiling it on the next hover stalls the frame.

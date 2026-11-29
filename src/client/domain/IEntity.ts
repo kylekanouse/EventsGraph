@@ -8,7 +8,6 @@ import Node from "../lib/Node";
 export default interface IEntity<T> {
   onBlurred(): IEntity<T>
   onClick(event: MouseEvent): IEntity<T>
-  onDblClick(event: MouseEvent): IEntity<T>
   onFocused(): IEntity<T>
   onHover(): IEntity<T>
   onOut(): IEntity<T>

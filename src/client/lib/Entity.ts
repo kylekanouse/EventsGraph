@@ -311,26 +311,6 @@ export default abstract class Entity<T> implements IEntity<T> {
   }
 
   /**
-   * onDblClick
-   *
-   * @public
-   * @param {MouseEvent | undefined} event
-   * @returns {Entity<T>}
-   */
-
-  onDblClick(event?: MouseEvent): Entity<T> {
-
-    // Check to Activate / Deactivate node
-    if (this._isActive) {
-      this.deactivate()
-    } else {
-      this.activate()
-    }
-
-    return this
-  }
-
-  /**
    * onFocused
    *
    * @public

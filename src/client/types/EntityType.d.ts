@@ -4,4 +4,4 @@
  * @type
  */
 
-export type EntityType = "Node" | "Link" | "NodeDisplay" | "NodeUrl" | "VRControlButton"
+export type EntityType = "Node" | "Link" | "VRControlButton"

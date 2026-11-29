@@ -6,6 +6,7 @@ import { Withheld } from '../lib/manifests'
 import AgentControl, { agentControlFromQuery } from '../lib/AgentControl'
 import RoomClient from '../room/RoomClient'
 import SelectionBridge from '../lib/SelectionBridge'
+import HeadsetController from '../lib/headset/HeadsetController'
 import Selection from '../viewmodel/Selection'
 import FeedStatus from '../viewmodel/FeedStatus'
 import EventLog from '../viewmodel/EventLog'
@@ -237,6 +238,27 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     return answer
   }
 
+  const navigate = (url: string): void => {
+    if (!/^https?:\/\//i.test(url)) { return }
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
+
+  const headset = new HeadsetController({
+    renderer,
+    selection,
+    changes: counts,
+    actions,
+    details: (ref) => inspector.details(ref),
+    hover: (ref) => inspector.hover(ref),
+    step: (by) => inspector.step(by),
+    navigate,
+    isImmersive: () => scene.isImmersive,
+    camera: () => scene.camera,
+    rig: () => scene.cameraGroup,
+    world: () => scene.scene,
+  })
+  scene.attachHeadset(headset)
+
   const agent = agentAllowed
     ? new AgentControl(socket, () => scene, (request: OpenFeedRequest): Promise<OpenFeedAnswer> => {
       onAgentRequest?.(request)
@@ -254,10 +276,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
 
   return {
     scene, feeds, room, selection, filter, semantics, inspector, actions, status, log, counts, presence, agentAllowed, open,
-    navigate: (url: string): void => {
-      if (!/^https?:\/\//i.test(url)) { return }
-      window.open(url, '_blank', 'noopener,noreferrer')
-    },
+    navigate,
     retry: (): void => { if (lastRequest) { void open(lastRequest) } },
     find: (query) => find(renderer, query),
     useHud: (): void => { InteractionModeManager.enterHudMode() },
@@ -268,6 +287,8 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     },
     dispose: (): void => {
       clearInterval(logTimer)
+      scene.attachHeadset(undefined)
+      headset.dispose()
       countThrottle.dispose()
       offScene.forEach((off) => off())
       offRoom()

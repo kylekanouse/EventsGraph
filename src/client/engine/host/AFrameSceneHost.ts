@@ -66,8 +66,6 @@ export default class AFrameSceneHost {
 
     scene.appendChild(rig)
     rig.appendChild(camera)
-    camera.appendChild(el('a-text', { position: '0 -0.3 -1', width: '2', align: 'center', color: 'lavender', value: '' }))
-    camera.appendChild(el('a-text', { position: '0 -0.4 -1', width: '1.3', align: 'center', color: 'lavender', value: '' }))
 
     ;['left', 'right'].forEach((hand: string): void => {
       rig.appendChild(el('a-entity', {

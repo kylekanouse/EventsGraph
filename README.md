@@ -48,7 +48,8 @@ the graph contract, the source protocols, encoding profiles, the viewer protocol
 | `src/client/feed/` | The viewer's feed and how its messages reach the scene and its observers |
 | `src/client/engine/` | The scene engine: store, worker layout, instanced rendering, activity and audio |
 | `src/client/components/hud/` | The desktop HUD: status bar, context panel, details, legend, hover card, event dock, Find. It reads view models only |
-| `src/client/lib/`, `src/client/components/` | Interaction, VR controls and panels, and the request and room forms |
+| `src/client/lib/headset/` | The headset renderer: details panel, hover tag and the controller that drives them from the selection |
+| `src/client/lib/`, `src/client/components/` | Interaction, the legacy observer layer, and the request and room forms |
 
 ## Checks
 
@@ -76,6 +77,9 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - One scene per page: `ObserverController` is static, so two scenes side by side need two windows.
 - The audio files in `public/assets/audio/` have no recorded licence.
 - Hand poses in rooms rely on A-Frame's `tracked-controls` and have not been tried on a headset.
+- The headset details panel and hover tag have not been tried on a headset: their sizes assume a three-mesh-ui
+  `fontSize` in metres that is not yet measured, and their text is limited to the characters in the bundled MSDF
+  font (others show as `?`).
 - No rendering limits (node counts, activity rates) have been measured; the benchmark is the place to record them.
 - The viewer protocol limits actions per connection, but not how often a connection opens and closes feeds (spec, §7).
 - Write actions are declared in the contract but never run.

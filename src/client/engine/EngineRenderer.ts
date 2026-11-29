@@ -122,7 +122,7 @@ export default class EngineRenderer implements SceneRenderer {
     this._encoding        = createDefaultEncoding()
     this.store            = new SceneStore(this._encoding, INITIAL_CAPACITY)
     this._linkLayer       = new LinkLayer(this.root)
-    this._hoverPresenter  = new HoverPresenter(options.element, (): Object3D => this.root)
+    this._hoverPresenter  = new HoverPresenter((): Object3D => this.root)
     this._layout          = new LayoutClient(
                               (options.createLayoutPort || createInlineLayoutPort)(),
                               INITIAL_CAPACITY,
@@ -423,9 +423,6 @@ export default class EngineRenderer implements SceneRenderer {
     this._hover = next
     this._colorsDirty = true
     this._labelLayer.invalidate()
-
-    const node = (next?.kind === 'node') ? this.store.node(next.id) : undefined
-    this._hoverPresenter.tooltip(node?.label, node?.desc)
 
     if (next?.kind === 'link') {
       this._placeLinkLabel()

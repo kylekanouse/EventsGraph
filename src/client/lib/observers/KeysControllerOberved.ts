@@ -16,7 +16,7 @@ const idPostFix               : string = 'KeysControllerObserved',
  * KeysControllerObserved
  *
  * @class
- * @extends {Observer<VRControlsUI>}
+ * @extends {Observer<CommandMessage>}
  */
 
 export default class KeysControllerObserved extends Observer<KeysController> {

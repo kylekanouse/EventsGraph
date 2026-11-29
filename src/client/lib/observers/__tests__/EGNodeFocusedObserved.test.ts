@@ -10,7 +10,7 @@ const node = (id: string) => ({ id, onBlurred: vi.fn() })
 
 describe('EGNodeFocusedObserved', () => {
 
-  const controller = { activateControls: vi.fn(), moveCameraToEntity: vi.fn() }
+  const controller = { moveCameraToEntity: vi.fn() }
   EGNodeFocusedObserved.init(controller as any)
   const bus = new Observer<{}>('focus-test-sender')
   const send = (message: { isFocused: boolean, node: unknown }): void => { bus.send('nodeFocused', message) }
