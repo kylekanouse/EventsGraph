@@ -11,7 +11,8 @@ import { SectionTitle, SwatchDot } from './parts'
  *              kind filter.
  */
 
-const Legend = ({ sections, filter }: { sections: LegendSection[], filter: ViewFilter }) => (
+// Memoised: the legend changes with the scene and the filter, not with every event-log update around it.
+const Legend = React.memo(({ sections, filter, hidden }: { sections: LegendSection[], filter: ViewFilter, hidden: ReadonlySet<string> }) => (
   <Box className="eg-legend">
     {sections.map((section) => (
       <Box key={section.title}>
@@ -21,7 +22,7 @@ const Legend = ({ sections, filter }: { sections: LegendSection[], filter: ViewF
             {row.kind !== undefined && (
               <Checkbox
                 size="small"
-                checked={!filter.isHidden(row.kind)}
+                checked={!hidden.has(row.kind)}
                 onChange={(e) => filter.setHidden(row.kind as string, !e.target.checked)}
                 inputProps={{ 'aria-label': `Show ${row.label}` }}
                 sx={{ p: 0.25 }}
@@ -37,6 +38,8 @@ const Legend = ({ sections, filter }: { sections: LegendSection[], filter: ViewF
       </Box>
     ))}
   </Box>
-)
+))
+
+Legend.displayName = 'Legend'
 
 export default Legend

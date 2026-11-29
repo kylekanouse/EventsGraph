@@ -162,11 +162,23 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     const title = (id: string): string => renderer.record(id)?.label || id
     return isNodeRef(ref) ? title(ref.node) : `${title(ref.link.source)} → ${title(ref.link.target)}`
   }
+  // Whole-scene summaries are rebuilt once per change of the scene, the log or the meaning, however many panels
+  // render them.
+  const summaries = new Map<string, { version: string, value: unknown }>()
+  let meaningVersion = 0
+  const remember = <T>(name: string, build: () => T, readsLog: boolean = true): T => {
+    const version = `${counts.get().version}:${readsLog ? log.store.get().version : '-'}:${meaningVersion}`
+    const cached = summaries.get(name)
+    if (cached && cached.version === version && cached.value !== undefined) { return cached.value as T }
+    const value = build()
+    summaries.set(name, { version, value })
+    return value
+  }
   const inspector: Inspector = {
     details: (ref, previous) => buildDetails(ref, inputs(), previous),
     hover: (ref) => buildHoverSummary(ref, inputs()),
-    overview: () => buildOverview(inputs()),
-    legend: () => {
+    overview: () => remember('overview', () => buildOverview(inputs())),
+    legend: () => remember('legend', () => {
       const meaning = semantics.get()
       const records = [...renderer.nodes()].flatMap((handle) => {
         const record = renderer.record(handle.id)
@@ -178,7 +190,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
         ...section,
         rows: section.rows.map((row) => ({ ...row, label: meaning.kindLabel(row.kind || undefined, row.count !== 1) })),
       })
-    },
+    }, false),
     step: (by) => selection.step(nodeOrder(inputs(), (kind) => !filter.isHidden(kind)), by),
     title: titleOf,
   }
@@ -199,6 +211,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     const meaning = new Semantics(context)
     encoding = scene.setEncoding(context?.encoding, meaning)
     semantics.set(meaning)
+    meaningVersion++
     log.setErrorTest((activity) => meaning.outcomeOf(activity) === 'error')
     countThrottle.mark()
   }

@@ -56,7 +56,7 @@ export interface HoverSummary {
 
 export interface DetailsInputs {
   reader: Pick<SceneReader, 'record' | 'linkRecord' | 'links' | 'nodes' | 'size'>
-  log: Pick<EventLog, 'entity' | 'recent' | 'updatedAt'>
+  log: Pick<EventLog, 'entity' | 'recent' | 'updatedAt' | 'errors60s'>
   semantics: Semantics
   source?: { oracle: string, context: string }
   swatch?: (node: Readonly<Node>) => Rgb | undefined
@@ -199,7 +199,7 @@ export const buildOverview = (inputs: DetailsInputs, limit: number = 5): Overvie
     if (entry) { entry.count++ } else { kinds.set(kind, { count: 1, swatch: record ? inputs.swatch?.(record) : undefined }) }
     const state = record ? inputs.semantics.healthOf(record) : undefined
     if (state) { health[state] = (health[state] ?? 0) + 1 }
-    const errors60s = inputs.log.entity('node:' + handle.id).errors60s
+    const errors60s = inputs.log.errors60s('node:' + handle.id)
     const unhealthy = state !== undefined && HEALTH_SEVERITY[state] > HEALTH_SEVERITY.ok
     if (errors60s > 0 || unhealthy) { worst.push({ ref: { node: handle.id }, title: handle.label || handle.id, errors60s, ...(state ? { health: state } : {}) }) }
   }

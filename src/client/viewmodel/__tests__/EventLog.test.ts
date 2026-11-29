@@ -24,6 +24,8 @@ describe('EventLog', () => {
     expect(state.errors60s).toBe(1)
     expect(log.entity('node:svc')).toEqual({ counts: { request: LOG_SIZE + 20, Error: 1 }, errors60s: 1, means: { request: 0.5 }, fieldMeans: {} })
     expect(log.entity('link:gw→svc').counts).toEqual({ request: LOG_SIZE + 20 })
+    expect(log.errors60s('node:svc')).toBe(1)
+    expect(log.errors60s('node:nobody')).toBe(0)
     expect(log.recent('node:svc', 2).map((e) => e.n)).toEqual([LOG_SIZE + 21, LOG_SIZE + 20])
   })
 

@@ -276,7 +276,12 @@ export const describeSceneRendererContract = (name: string, harness: SceneRender
         .toEqual(['in:c→a', 'out:a→b'])
       expect([...renderer.links('missing')]).toEqual([])
 
+      expect(renderer.record('a')).toBe(renderer.record('a'))
+      expect(Object.isFrozen(renderer.record('a'))).toBe(true)
+      const before = renderer.record('a')
+
       renderer.applyDelta({ upsertNodes: [{ id: 'a', label: 'A', attrs: { status: 'down' } }], upsertLinks: [{ source: 'a', target: 'b', attrs: { rps: 9 } }] })
+      expect(renderer.record('a')).not.toBe(before)
       expect(renderer.record('a')?.attrs).toEqual({ status: 'down' })
       expect(renderer.linkRecord('a', 'b')).toEqual({ source: 'a', target: 'b', attrs: { rps: 9 } })
     })

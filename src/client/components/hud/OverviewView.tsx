@@ -17,7 +17,7 @@ import { HEALTH_LOOK } from '../../viewmodel/Semantics'
 const OverviewView = ({ viewer }: { viewer: Viewer }) => {
 
   useStore(viewer.counts)
-  useStore(viewer.filter.store)
+  const { hiddenKinds } = useStore(viewer.filter.store)
   useStore(viewer.semantics)
   const log = useStore(viewer.log.store)
   const status = useStore(viewer.status.store)
@@ -46,7 +46,7 @@ const OverviewView = ({ viewer }: { viewer: Viewer }) => {
           })}
         </>
       )}
-      <Legend sections={viewer.inspector.legend()} filter={viewer.filter} />
+      <Legend sections={viewer.inspector.legend()} filter={viewer.filter} hidden={hiddenKinds} />
     </Box>
   )
 }

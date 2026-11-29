@@ -232,6 +232,12 @@ export default class EventLog {
     return { counts, errors60s: stats ? stats.errors.sum(second) : 0, means, fieldMeans }
   }
 
+  // Errors in the last minute for one entity, without building its full summary.
+  errors60s(key: string): number {
+    const stats = this._entities.get(key)
+    return stats ? stats.errors.sum(this._second()) : 0
+  }
+
   // The most recent entries that touch an entity, newest first.
   recent(key: string, limit: number = 10): LogEntry[] {
     const out: LogEntry[] = []

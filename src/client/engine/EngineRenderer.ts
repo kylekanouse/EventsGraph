@@ -100,6 +100,10 @@ export default class EngineRenderer implements SceneRenderer {
 
   private _handles              : Map<Id, EngineNodeHandle>           = new Map()
 
+  private _nodeRecords          : WeakMap<StoredNode, Readonly<SceneNode>> = new WeakMap()
+
+  private _linkRecords          : WeakMap<StoredLink, Readonly<SceneLink>> = new WeakMap()
+
   private _listeners            : { [K in keyof SceneEvents]?: Set<(e: SceneEvents[K]) => void> } = {}
 
   private _hover                : PickTarget | null                   = null
@@ -323,17 +327,24 @@ export default class EngineRenderer implements SceneRenderer {
 
   neighbours(id: Id): Iterable<Id> { return [...this.store.neighbours(id)] }
 
+  // The store replaces a record on every upsert, so a copy keyed by the stored record is made once per change, not
+  // once per read.
   record(id: Id): Readonly<SceneNode> | undefined {
     const stored = this.store.node(id)
     if (!stored) { return undefined }
-    const node: Partial<StoredNode> = { ...stored }
-    delete node.slot
-    return Object.freeze(node as SceneNode)
+    let node = this._nodeRecords.get(stored)
+    if (!node) {
+      const copy: Partial<StoredNode> = { ...stored }
+      delete copy.slot
+      node = Object.freeze(copy as SceneNode)
+      this._nodeRecords.set(stored, node)
+    }
+    return node
   }
 
   linkRecord(source: Id, target: Id): Readonly<SceneLink> | undefined {
     const stored = this.store.link(linkKey(source, target))
-    return stored ? EngineRenderer._linkOf(stored) : undefined
+    return stored ? this._linkOf(stored) : undefined
   }
 
   links(id: Id): Iterable<LinkEnd> {
@@ -342,15 +353,20 @@ export default class EngineRenderer implements SceneRenderer {
     const out: LinkEnd[] = []
     for (const linkSlot of this.store.linkSlotsOf(slot)) {
       const stored = this.store.linkAt(linkSlot)
-      if (stored) { out.push({ link: EngineRenderer._linkOf(stored), direction: stored.source === id ? 'out' : 'in' }) }
+      if (stored) { out.push({ link: this._linkOf(stored), direction: stored.source === id ? 'out' : 'in' }) }
     }
     return out
   }
 
-  private static _linkOf(stored: StoredLink): Readonly<SceneLink> {
-    const link: Partial<StoredLink> = { ...stored }
-    delete link.key; delete link.slot; delete link.sourceSlot; delete link.targetSlot
-    return Object.freeze(link as SceneLink)
+  private _linkOf(stored: StoredLink): Readonly<SceneLink> {
+    let link = this._linkRecords.get(stored)
+    if (!link) {
+      const copy: Partial<StoredLink> = { ...stored }
+      delete copy.key; delete copy.slot; delete copy.sourceSlot; delete copy.targetSlot
+      link = Object.freeze(copy as SceneLink)
+      this._linkRecords.set(stored, link)
+    }
+    return link
   }
 
   // A node's quad always faces the camera, so to the pointer it is a sphere of the node's radius.
