@@ -1,5 +1,5 @@
 import { EncodingProfile, Message, MessageSchema } from '../../contract'
-import { SceneRenderer } from '../engine/scene/SceneRenderer'
+import { ChangeSet, Id, SceneNode, SceneRenderer } from '../engine/scene/SceneRenderer'
 import { createProfileEncoding } from '../encoding/encode'
 import { createDefaultEncoding } from '../engine/render/defaultEncoding'
 
@@ -10,11 +10,26 @@ export interface FeedProgress {
   firstData(): void
 }
 
+export interface FeedOutcome {
+  changes?: ChangeSet
+  // Why the scene refused a delta.
+  rejected?: string
+  // Each upserted node as it was before the delta; only for observers that ask.
+  previous?: ReadonlyMap<Id, Readonly<SceneNode>>
+}
+
+export interface FeedObserver {
+  wantsPrevious?: boolean
+  onMessage(message: Message, outcome: FeedOutcome): void
+  onInvalid?(reason: string): void
+}
+
 /**
  * SceneFeed
  *
  * @description Applies the current feed's messages to the scene: graphs and activities to the renderer, progress,
- *              completion and errors to the loader. Messages outside the contract are dropped.
+ *              completion and errors to the loader, and every message to its observers. Messages outside the
+ *              contract are dropped and reported to observers.
  */
 
 export default class SceneFeed {
@@ -22,6 +37,8 @@ export default class SceneFeed {
   private _renderer       : SceneRenderer
 
   private _progress       : FeedProgress
+
+  private _observers      : Set<FeedObserver>       = new Set()
 
   constructor(renderer: SceneRenderer, progress: FeedProgress) {
     this._renderer  = renderer
@@ -33,6 +50,25 @@ export default class SceneFeed {
     this._renderer.setEncoding(profile ? createProfileEncoding(profile) : createDefaultEncoding())
   }
 
+  observe(observer: FeedObserver): () => void {
+    this._observers.add(observer)
+    return (): void => { this._observers.delete(observer) }
+  }
+
+  private _previous(nodes: ReadonlyArray<{ id: Id }> | undefined): Map<Id, Readonly<SceneNode>> | undefined {
+    if (![...this._observers].some((observer) => observer.wantsPrevious)) { return undefined }
+    const previous = new Map<Id, Readonly<SceneNode>>()
+    for (const { id } of nodes || []) {
+      const record = this._renderer.record(id)
+      if (record) { previous.set(id, record) }
+    }
+    return previous
+  }
+
+  private _notify(message: Message, outcome: FeedOutcome): void {
+    this._observers.forEach((observer) => observer.onMessage(message, outcome))
+  }
+
   private _beforeData(): void {
     if (this._renderer.size === 0) { this._progress.firstData() }
     this._progress.hideLoader()
@@ -42,11 +78,13 @@ export default class SceneFeed {
 
     const checked = MessageSchema.safeParse(message)
     if (!checked.success) {
-      console.warn('SceneFeed | message outside the contract ignored', checked.error.issues)
+      const reason = checked.error.issues.slice(0, 3).map((issue) => `${issue.path.join('.')} ${issue.message}`).join('; ')
+      this._observers.forEach((observer) => observer.onInvalid?.(reason))
       return
     }
 
     const valid = checked.data
+    let outcome: FeedOutcome = {}
 
     switch (valid.type) {
       case 'snapshot':
@@ -55,8 +93,9 @@ export default class SceneFeed {
         break
       case 'delta': {
         this._beforeData()
+        const previous = this._previous(valid.delta.upsertNodes)
         const result = this._renderer.applyDelta({ feed: valid.feed, seq: valid.seq, ...valid.delta })
-        if (!result.ok) { console.warn('SceneFeed | delta rejected: ' + result.reason) }
+        outcome = result.ok ? { changes: result.changes, previous } : { rejected: result.reason }
         break
       }
       case 'activity':
@@ -69,9 +108,10 @@ export default class SceneFeed {
         this._progress.hideLoader()
         break
       case 'error':
-        console.warn(`SceneFeed | feed ${valid.feed} error ${valid.code}: ${valid.message}`)
         this._progress.hideLoader()
         break
     }
+
+    this._notify(valid, outcome)
   }
 }

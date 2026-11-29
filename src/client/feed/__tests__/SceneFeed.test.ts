@@ -56,13 +56,48 @@ describe('SceneFeed', () => {
     expect(progress.hideLoader).toHaveBeenCalledTimes(3)
   })
 
-  it('drops a message outside the contract', () => {
+  it('drops a message outside the contract and tells observers why', () => {
     const { renderer, calls } = createRenderer()
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    new SceneFeed(renderer, progress).apply({ ...envelope(1), type: 'snapshot', graph: { nodes: [{ id: '' }], links: [] } } as Message)
+    const feed = new SceneFeed(renderer, progress)
+    const onInvalid = vi.fn<(reason: string) => void>(), onMessage = vi.fn()
+    feed.observe({ onMessage, onInvalid })
+    feed.apply({ ...envelope(1), type: 'snapshot', graph: { nodes: [{ id: '' }], links: [] } } as Message)
     expect(calls).toEqual([])
-    expect(warn).toHaveBeenCalled()
-    warn.mockRestore()
+    expect(onMessage).not.toHaveBeenCalled()
+    expect(onInvalid.mock.calls[0][0]).toMatch(/graph\.nodes\.0\.id/)
+  })
+
+  it('gives observers each message with the scene changes, and previous records only when asked', () => {
+    const records: Record<string, { id: string, attrs?: Record<string, string> }> = { a: { id: 'a', attrs: { status: 'ok' } } }
+    const changes = { addedNodes: [], removedNodes: [], updatedNodes: ['a'], addedLinks: [], removedLinks: [], updatedLinks: [] }
+    const renderer = {
+      size: 1,
+      record: (id: string) => records[id],
+      applyDelta: () => ({ ok: true, changes }),
+      emitActivity: () => {},
+    } as unknown as SceneRenderer
+    const feed = new SceneFeed(renderer, progress)
+    const plain = vi.fn(), diffs = vi.fn()
+    feed.observe({ onMessage: plain })
+    const off = feed.observe({ wantsPrevious: true, onMessage: diffs })
+
+    feed.apply({ ...envelope(1), type: 'delta', delta: { upsertNodes: [{ id: 'a', attrs: { status: 'down' } }] } })
+    expect(plain.mock.calls[0][1]).toEqual({ changes, previous: new Map([['a', records.a]]) })
+    expect(diffs.mock.calls[0][1].previous.get('a')).toEqual({ id: 'a', attrs: { status: 'ok' } })
+
+    off()
+    feed.apply({ ...envelope(2), type: 'delta', delta: { upsertNodes: [{ id: 'a' }] } })
+    expect(plain.mock.calls[1][1]).toEqual({ changes, previous: undefined })
+    expect(diffs).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports a delta the scene refused', () => {
+    const renderer = { size: 1, applyDelta: () => ({ ok: false, reason: 'stale' }) } as unknown as SceneRenderer
+    const feed = new SceneFeed(renderer, progress)
+    const onMessage = vi.fn()
+    feed.observe({ onMessage })
+    feed.apply({ ...envelope(1), type: 'delta', delta: {} })
+    expect(onMessage.mock.calls[0][1]).toEqual({ rejected: 'stale' })
   })
 
   it("switches between a profile's encoding and the default", () => {

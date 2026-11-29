@@ -73,14 +73,47 @@ describe('architecture: dependency rules', () => {
     expect(['sources', 'transport', 'agent', 'room'].flatMap((dir) => imported('src/server/session/', `src/server/${dir}/`))).toEqual([])
   })
 
-  it('adapters leave parameter checks and the field policy to the feed boundary', () => {
+  it('adapters leave parameter checks, the field policy and action policy to the boundary and the broker', () => {
     const adapters = graph.files.filter((file) => /^src\/server\/sources\/(RemoteHttpSseOracle|McpOracle)\.ts$|^src\/server\/sources\/inprocess\//.test(file) && !isTestFile(file))
     expect(adapters.length).toBeGreaterThan(3)
-    expect(adapters.filter((file) => /checkParams|applyFieldPolicy/.test(fs.readFileSync(path.join(root, file), 'utf8')))).toEqual([])
+    expect(adapters.filter((file) => /checkParams|applyFieldPolicy|checkAction|actionPolicy/.test(fs.readFileSync(path.join(root, file), 'utf8')))).toEqual([])
   })
 
   it('source integration does not know its consumers', () => {
     expect(['session', 'transport', 'agent'].flatMap((dir) => imported('src/server/sources/', `src/server/${dir}/`))).toEqual([])
+  })
+})
+
+describe('architecture: client layers', () => {
+
+  const SCENE_PORT = 'src/client/engine/scene/SceneRenderer.ts'
+
+  it('view models import only the contract, themselves, and the scene port\'s types; no packages', () => {
+    const files = graph.files.filter((file) => file.startsWith('src/client/viewmodel/') && !isTestFile(file))
+    expect(files.length).toBeGreaterThan(0)
+    const outside = files.flatMap((file) => {
+      const text = fs.readFileSync(path.join(root, file), 'utf8')
+      return [
+        ...[...graph.imports.get(file) || []]
+          .filter((target) => !target.startsWith('src/contract/') && !target.startsWith('src/client/viewmodel/'))
+          .filter((target) => target !== SCENE_PORT || !/import type [^;]*SceneRenderer'/.test(text) || /^import (?!type)[^;]*SceneRenderer'/m.test(text))
+          .map((target) => `${file} -> ${target}`),
+        ...[...graph.packages.get(file) || []].map((pkg) => `${file} -> ${pkg}`),
+      ]
+    })
+    expect(outside).toEqual([])
+  })
+
+  it('the desktop HUD reads view models only, never the engine, the legacy layer or the feed', () => {
+    expect(['engine', 'lib', 'feed'].flatMap((dir) => imported('src/client/components/hud/', `src/client/${dir}/`))).toEqual([])
+  })
+
+  it('the headset renderer and the desktop HUD never import each other', () => {
+    expect([...imported('src/client/lib/headset/', 'src/client/components/'), ...imported('src/client/components/hud/', 'src/client/lib/headset/')]).toEqual([])
+  })
+
+  it('the engine draws channels and never learns what they mean', () => {
+    expect(imported('src/client/engine/', 'src/client/viewmodel/')).toEqual([])
   })
 })
 

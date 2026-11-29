@@ -1,9 +1,9 @@
 import { AudioListener, Camera, Group, Object3D, Ray, Scene, Vector3, WebGLRenderer } from 'three'
 import {
-  ChangeSet, DeltaResult, Id, NodeHandle, NodeState, PickResult, PickTarget, Rgb, SceneActivity, SceneDelta,
-  SceneEncoding, SceneEvent, SceneEvents, SceneRenderer, SceneSnapshot, SceneStats, Unsubscribe, linkKey,
+  ChangeSet, DeltaResult, Id, LinkEnd, NodeHandle, NodeState, PickResult, PickTarget, Rgb, SceneActivity, SceneDelta,
+  SceneEncoding, SceneEvent, SceneEvents, SceneLink, SceneNode, SceneRenderer, SceneSnapshot, SceneStats, Unsubscribe, linkKey,
 } from './scene/SceneRenderer'
-import SceneStore, { Applied, NODE_LIVE, Slot, SlotChanges, stateCode } from './scene/SceneStore'
+import SceneStore, { Applied, NODE_LIVE, Slot, SlotChanges, StoredLink, StoredNode, stateCode } from './scene/SceneStore'
 import LayoutClient, { createInlineLayoutPort } from './layout/LayoutClient'
 import { DEFAULT_LAYOUT_PARAMS, LayoutParams, LayoutPort, TopologyChange } from './layout/layoutProtocol'
 import { placeNodes } from './layout/placement'
@@ -322,6 +322,36 @@ export default class EngineRenderer implements SceneRenderer {
   }
 
   neighbours(id: Id): Iterable<Id> { return [...this.store.neighbours(id)] }
+
+  record(id: Id): Readonly<SceneNode> | undefined {
+    const stored = this.store.node(id)
+    if (!stored) { return undefined }
+    const node: Partial<StoredNode> = { ...stored }
+    delete node.slot
+    return Object.freeze(node as SceneNode)
+  }
+
+  linkRecord(source: Id, target: Id): Readonly<SceneLink> | undefined {
+    const stored = this.store.link(linkKey(source, target))
+    return stored ? EngineRenderer._linkOf(stored) : undefined
+  }
+
+  links(id: Id): Iterable<LinkEnd> {
+    const slot = this.store.slotOf(id)
+    if (slot === undefined) { return [] }
+    const out: LinkEnd[] = []
+    for (const linkSlot of this.store.linkSlotsOf(slot)) {
+      const stored = this.store.linkAt(linkSlot)
+      if (stored) { out.push({ link: EngineRenderer._linkOf(stored), direction: stored.source === id ? 'out' : 'in' }) }
+    }
+    return out
+  }
+
+  private static _linkOf(stored: StoredLink): Readonly<SceneLink> {
+    const link: Partial<StoredLink> = { ...stored }
+    delete link.key; delete link.slot; delete link.sourceSlot; delete link.targetSlot
+    return Object.freeze(link as SceneLink)
+  }
 
   // A node's quad always faces the camera, so to the pointer it is a sphere of the node's radius.
   pick(ray: Ray): PickResult {

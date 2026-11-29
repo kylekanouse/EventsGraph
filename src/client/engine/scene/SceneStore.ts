@@ -253,10 +253,9 @@ export default class SceneStore {
           existing = this._linkIndex.get(key)
 
     if (existing !== undefined) {
-      const record = this._linkAt[existing] as StoredLink
-      record.label = link.label
-      record.kind = link.kind
-      record.val = link.val
+      const previous = this._linkAt[existing] as StoredLink,
+            record: StoredLink = { ...link, key, slot: existing, sourceSlot: previous.sourceSlot, targetSlot: previous.targetSlot }
+      this._linkAt[existing] = record
       this._encodeLink(record)
       if (!applied.changes.addedLinks.includes(key)) {
         applied.changes.updatedLinks.push(key)
@@ -449,6 +448,8 @@ export default class SceneStore {
   ids(): IterableIterator<Id> { return this._nodeIndex.keys() }
 
   *linkSlots(): Iterable<Slot> { yield* this._linkIndex.values() }
+
+  linkSlotsOf(slot: Slot): Iterable<Slot> { return this._nodeLinks.get(slot) || [] }
 
   neighbourSlots(slot: Slot): Iterable<Slot> { return this._adjacency.get(slot)?.keys() || [] }
 

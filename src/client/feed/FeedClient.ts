@@ -1,18 +1,6 @@
 import { Socket } from 'socket.io-client'
-import { Manifest, Message, OpenFeedAnswer, OpenFeedRequest } from '../../contract'
+import { FeedEnded, FeedRejected, Manifest, Message, OpenFeedAnswer, OpenFeedRequest } from '../../contract'
 import { fetchManifests } from '../lib/manifests'
-
-export interface FeedRejected {
-  feed: string
-  type: Message['type']
-  reason: string
-}
-
-export interface FeedEnded {
-  feed: string
-  status: 'completed' | 'failed' | 'closed'
-  reason?: string
-}
 
 const OPEN_TIMEOUT_MS: number = 10000
 

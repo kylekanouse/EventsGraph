@@ -32,6 +32,9 @@ import NodeInteractionManager from './NodeInteractionManager'
 import StreamProgressManager from './StreamProgressManager'
 import FocusManager from './FocusManager'
 import InteractionModeManager from './InteractionModeManager'
+import NodeFocusedObserved from './observers/NodeFocusedObserved'
+import { NodeFocusedMessage } from '../types/NodeFocusedMessage'
+import { LegacyFocus } from './SelectionBridge'
 
 /**
  * CONST
@@ -514,6 +517,26 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     this.focusEntity(node)
     return { ok: true, node: { id: String(node.id), label: handle?.label, kind: handle?.kind } }
   }
+
+  legacyFocus(): LegacyFocus {
+    return {
+      onFocusChange: (cb) => {
+        const listener = { cb: (message: NodeFocusedMessage): void => { if (message.node) { cb(String(message.node.id), message.isFocused) } } }
+        NodeFocusedObserved.onUpdate(listener)
+        return (): void => { NodeFocusedObserved.removeOnUpdate(listener) }
+      },
+      focus: (id) => {
+        const node = this._bridge.node(id)
+        if (!node) { return false }
+        if (this.getFocusedNode() !== node) { this.focusEntity(node) }
+        return true
+      },
+      blur: () => { this.getFocusedNode()?.onBlurred() },
+      exists: (id) => this._renderer.node(id) !== undefined,
+    }
+  }
+
+  get renderer(): SceneRenderer { return this._renderer }
 
   // No kinds shows every node again.
   setKindFilter(kinds?: string[] | null): { shown: number, hidden: number } {

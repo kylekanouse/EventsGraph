@@ -1,5 +1,5 @@
 import { Server, Socket } from 'socket.io'
-import { OpenFeedAnswer, OpenFeedRequestSchema } from '../../contract'
+import { FeedEnded, FeedRejected, OpenFeedAnswer, OpenFeedRequestSchema } from '../../contract'
 import { logger } from '../platform/logger'
 import SessionRegistry from '../session/SessionRegistry'
 import Session, { FeedOpener, SessionEvent } from '../session/Session'
@@ -14,8 +14,8 @@ const acknowledge = <T>(ack: unknown, answer: T): void => { if (typeof ack === '
 const forward = (socket: Socket) => (event: SessionEvent): void => {
   switch (event.type) {
     case 'PayloadApplied': socket.emit('feedMessage', event.message); break
-    case 'PayloadRejected': socket.emit('feedRejected', { feed: event.feed, type: event.messageType, reason: event.reason }); break
-    case 'FeedEnded': socket.emit('feedEnded', { feed: event.feed, status: event.status, ...(event.reason !== undefined ? { reason: event.reason } : {}) }); break
+    case 'PayloadRejected': socket.emit('feedRejected', { feed: event.feed, type: event.messageType, reason: event.reason } satisfies FeedRejected); break
+    case 'FeedEnded': socket.emit('feedEnded', { feed: event.feed, status: event.status, ...(event.reason !== undefined ? { reason: event.reason } : {}) } satisfies FeedEnded); break
   }
 }
 

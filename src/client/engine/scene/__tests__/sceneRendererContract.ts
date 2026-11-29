@@ -261,6 +261,26 @@ export const describeSceneRendererContract = (name: string, harness: SceneRender
       expect(renderer.node('d')).toBeDefined()
     })
 
+    it('returns the contract records it holds, without store fields, and each link of a node with its direction', async () => {
+      renderer.applySnapshot({
+        nodes: [{ id: 'a', label: 'A', attrs: { status: 'ok' } }, { id: 'b' }, { id: 'c' }],
+        links: [{ source: 'a', target: 'b', kind: 'calls', attrs: { rps: 3 } }, { source: 'c', target: 'a' }],
+      })
+      await harness.settle(renderer)
+
+      expect(renderer.record('a')).toEqual({ id: 'a', label: 'A', attrs: { status: 'ok' } })
+      expect(renderer.record('missing')).toBeUndefined()
+      expect(renderer.linkRecord('a', 'b')).toEqual({ source: 'a', target: 'b', kind: 'calls', attrs: { rps: 3 } })
+      expect(renderer.linkRecord('b', 'a')).toBeUndefined()
+      expect([...renderer.links('a')].map(({ link, direction }) => `${direction}:${link.source}→${link.target}`).sort())
+        .toEqual(['in:c→a', 'out:a→b'])
+      expect([...renderer.links('missing')]).toEqual([])
+
+      renderer.applyDelta({ upsertNodes: [{ id: 'a', label: 'A', attrs: { status: 'down' } }], upsertLinks: [{ source: 'a', target: 'b', attrs: { rps: 9 } }] })
+      expect(renderer.record('a')?.attrs).toEqual({ status: 'down' })
+      expect(renderer.linkRecord('a', 'b')).toEqual({ source: 'a', target: 'b', attrs: { rps: 9 } })
+    })
+
     it('ignores state and hover for unknown ids', () => {
       expect(() => renderer.setNodeState('missing', 'active')).not.toThrow()
       expect(() => renderer.setHover({ kind: 'node', id: 'missing' })).not.toThrow()

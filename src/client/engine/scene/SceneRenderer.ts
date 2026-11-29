@@ -95,6 +95,11 @@ export interface NodeHandle {
   radius(): number
 }
 
+export interface LinkEnd {
+  link: Readonly<SceneLink>
+  direction: 'in' | 'out'
+}
+
 export interface SceneEvent {
   version: number
   nodes: number
@@ -131,6 +136,10 @@ export interface SceneRenderer {
   node(id: Id): NodeHandle | undefined
   nodes(filter?: { kinds?: ReadonlySet<string> }): Iterable<NodeHandle>
   neighbours(id: Id): Iterable<Id>
+  // The contract node or link as last applied, without the store's own fields.
+  record(id: Id): Readonly<SceneNode> | undefined
+  linkRecord(source: Id, target: Id): Readonly<SceneLink> | undefined
+  links(id: Id): Iterable<LinkEnd>
   pick(ray: Ray): PickResult
 
   setNodeState(id: Id, state: NodeState): void

@@ -43,7 +43,9 @@ the graph contract, the source protocols, encoding profiles, the viewer protocol
 | `src/server/session/` | One session per viewer: feeds, seqs, the graph each feed has sent, domain events |
 | `src/server/transport/` | The Socket.IO viewer protocol and the HTTP API |
 | `src/server/agent/`, `src/server/room/` | Agent control over MCP; rooms and presence |
-| `src/client/feed/` | The viewer's feed and how its messages reach the scene |
+| `src/client/app/` | The composition root: builds the scene, feed, view models and bridges, and opens feeds |
+| `src/client/viewmodel/` | Plain TypeScript view models every renderer reads: selection and, as they are added, feed status, the event log, filters and details. No React, three.js or A-Frame |
+| `src/client/feed/` | The viewer's feed and how its messages reach the scene and its observers |
 | `src/client/engine/` | The scene engine: store, worker layout, instanced rendering, activity and audio |
 | `src/client/lib/`, `src/client/components/` | Interaction, VR controls and panels, and the React HUD |
 
@@ -61,10 +63,20 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 
 - the client imports server code, or the contract imports anything but Zod;
 - the session imports an adapter, or rooms and sessions import each other;
+- a view model imports anything but the contract and the scene port's types, the HUD imports the engine, the legacy
+  layer or the feed, or the engine imports a view model;
 - an adapter does its own parameter or field checks;
 - a file is unreachable or a dependency unused;
 - an import's case differs from the file on disk;
 - the name of a removed concept comes back.
+
+## Known gaps
+
+- One scene per page: `ObserverController` is static, so two scenes side by side need two windows.
+- The audio files in `public/assets/audio/` have no recorded licence.
+- Hand poses in rooms rely on A-Frame's `tracked-controls` and have not been tried on a headset.
+- No rendering limits (node counts, activity rates) have been measured; the benchmark is the place to record them.
+- The viewer protocol has no per-connection request rate limit (spec, §7).
 
 ## Licence
 
