@@ -157,6 +157,8 @@ export interface SceneRenderer {
   setHover(target: PickTarget | null): void
   // A pinned node keeps its current position while the layout runs.
   pin(id: Id): void
+  // Pins a node at a position of the caller's choosing.
+  pinAt(id: Id, x: number, y: number, z: number): void
   unpin(id: Id): void
   setEncoding(encoding: SceneEncoding): void
 

@@ -1,5 +1,5 @@
 /// <reference path='../types/index.d.ts' />
-import { Scene, Camera, Group } from 'three'
+import { Scene, Camera, Group, Vector3 } from 'three'
 import { EncodingProfile, Message } from '../../contract'
 import Node from './Node'
 import ThreeMeshUI from 'three-mesh-ui'
@@ -15,6 +15,7 @@ import CommandNext from './commands/CommandNext'
 import CommandPrev from './commands/CommandPrev'
 import KeysController from './KeysController'
 import Entity from './Entity'
+import { rigPositionFacing } from './math'
 import Stats from 'stats.js'
 import { Id, NodeState, SceneEncoding, SceneRenderer } from '../engine/scene/SceneRenderer'
 import Semantics from '../viewmodel/Semantics'
@@ -44,7 +45,8 @@ import { EntityRef } from '../viewmodel/refs'
 
 const initLoadSoundUrl              : string                        = __INIT_SOUND_LOAD_URL__,
       initLoadSoundVol              : number                        = 0.2,
-      defaultStatsPanelID           : 0 | 1 | 2                     = 0 // 0: fps, 1: ms, 2: mb, 3+: custom
+      defaultStatsPanelID           : 0 | 1 | 2                     = 0, // 0: fps, 1: ms, 2: mb, 3+: custom
+      CAMERA_FOCUS_DISTANCE         : number                        = 50
 
 /**
  * EventsGraph
@@ -437,8 +439,11 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
     if (!position) { return this }
 
-    new Tween(this.cameraGroup.position)
-          .to({ x: position.x, y: position.y, z: position.z + 50 })
+    const rig = this.cameraGroup.position
+    const camera = this.camera.getWorldPosition(new Vector3()), forward = this.camera.getWorldDirection(new Vector3())
+
+    new Tween(rig)
+          .to(rigPositionFacing(rig, camera, forward, position, CAMERA_FOCUS_DISTANCE))
           .easing(TWEEN.Easing.Quadratic.Out)
           .start()
 

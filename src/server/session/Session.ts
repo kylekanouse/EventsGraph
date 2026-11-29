@@ -14,7 +14,7 @@ export const HEALTH_INTERVAL_MS: number = 1000
 // until the prepared feed is started. Payloads reaching the sink are already within the contract; the report
 // tells the session what the boundary let through, refused or dropped.
 export interface FeedOpener {
-  prepare(request: OpenFeedRequest): Promise<{ start(sink: (payload: Payload) => void, report?: (event: BoundaryEvent) => void): Promise<() => void> }>
+  prepare(request: OpenFeedRequest): Promise<{ start(sink: (payload: Payload) => void, report?: (event: BoundaryEvent) => void, subscriber?: { session: string, feed: string }): Promise<() => void> }>
 }
 
 export type ActionCaller = 'viewer' | 'agent'
@@ -256,7 +256,7 @@ export default class Session {
         sub.health.boundary(event)
         this._healthChanged(sub)
       }
-      sub.attachClose(await prepared.start(sink, report))
+      sub.attachClose(await prepared.start(sink, report, { session: this.id, feed: sub.feed }))
     } catch (err) {
       this._end(sub, 'failed', (err as Error).message)
       return undefined

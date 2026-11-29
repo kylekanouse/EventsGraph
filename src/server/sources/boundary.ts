@@ -1,7 +1,7 @@
 import { ContractLimits, DEFAULT_LIMITS, ManifestContext, Payload, createSchemas } from '../../contract'
 import { logger } from '../platform/logger'
 import { FieldPolicy, applyFieldPolicy, declaredPolicy } from './fieldPolicy'
-import { Close, OracleAdapter, PayloadSink } from './OracleAdapter'
+import { Close, OracleAdapter, PayloadSink, Subscriber } from './OracleAdapter'
 import { applyUrlPolicy } from './urlPolicy'
 
 // What the boundary saw, for the feed's health: a payload let through, one outside the contract or with a link it
@@ -57,6 +57,7 @@ export const openThroughBoundary = async (
   policy: SourcePolicy,
   sink: (payload: Payload) => void,
   report: BoundaryReport = () => {},
+  subscriber?: Subscriber,
 ): Promise<Close> => {
 
   const schema = payloadSchema(policy.limits)
@@ -125,7 +126,7 @@ export const openThroughBoundary = async (
     sink(payload)
   }
 
-  const opened = await adapter.open(context, params, guarded)
+  const opened = await adapter.open(context, params, guarded, subscriber)
   close = opened
   // The feed may have failed while the adapter was still opening it.
   if (ended) { opened() }

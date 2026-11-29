@@ -7,7 +7,7 @@ import AgentControl, { agentControlFromQuery } from '../lib/AgentControl'
 import RoomClient from '../room/RoomClient'
 import SelectionBridge from '../lib/SelectionBridge'
 import HeadsetController from '../lib/headset/HeadsetController'
-import Selection from '../viewmodel/Selection'
+import Selection, { mergedInto } from '../viewmodel/Selection'
 import FeedStatus from '../viewmodel/FeedStatus'
 import EventLog from '../viewmodel/EventLog'
 import { find } from '../viewmodel/find'
@@ -24,6 +24,7 @@ import { createDefaultEncoding } from '../engine/render/defaultEncoding'
 import InteractionModeManager from '../lib/InteractionModeManager'
 import FocusManager from '../lib/FocusManager'
 import { parseBenchParams } from '../bench/fixtures'
+import { declaresGeo, geoPinning } from './geoPins'
 import { startBenchmark } from '../bench/BenchmarkRunner'
 import { Inspector, Presence, SceneCounts, Viewer, ViewerActions } from './Viewer'
 
@@ -57,6 +58,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
 
   const scene = new EventsGraphRenderer('events-graph', element)
   const renderer = scene.renderer
+  const geo = geoPinning(renderer)
   const selection = new Selection()
   const bridge = new SelectionBridge(selection, scene.legacyFocus())
   const room = new RoomClient(socket)
@@ -91,6 +93,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       }
       if (message.type === 'delta' && outcome.changes) {
         const { changes, previous } = outcome
+        if (changes.removedNodes.length) { selection.follow(mergedInto([...changes.addedNodes, ...changes.updatedNodes], (id) => renderer.record(id)?.attrs)) }
         changes.removedNodes.forEach((id) => log.removed(id, previous?.get(id)?.label))
         changes.addedNodes.forEach((id) => log.added(id, renderer.record(id)?.label))
         changes.updatedNodes.forEach((id) => {
@@ -210,6 +213,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const useContext = (context: ManifestContext | undefined): void => {
     const meaning = new Semantics(context)
     encoding = scene.setEncoding(context?.encoding, meaning)
+    geo.setEnabled(declaresGeo(context))
     semantics.set(meaning)
     meaningVersion++
     log.setErrorTest((activity) => meaning.outcomeOf(activity) === 'error')
@@ -304,6 +308,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       headset.dispose()
       countThrottle.dispose()
       offScene.forEach((off) => off())
+      geo.dispose()
       offRoom()
       unobserve()
       status.dispose()

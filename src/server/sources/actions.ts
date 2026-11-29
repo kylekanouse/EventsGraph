@@ -120,7 +120,7 @@ export const prepareAction = (call: ActionCall): PreparedAction => {
     effect,
     run: async (): Promise<ActionResult> => {
       try {
-        const raw = await (call.adapter.run as NonNullable<OracleAdapter['run']>)(call.context, action, call.target, params)
+        const raw = await (call.adapter.run as NonNullable<OracleAdapter['run']>)(call.context, action, call.target, params, { session: call.caller.session, feed: call.request.feed })
         const result = checkResult(raw, action, call)
         audit(call, effect, 'ok', started)
         return result

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { normalize } from '../math'
+import { normalize, rigPositionFacing } from '../math'
 import { addNewLinesToWords } from '../text'
 
 describe('addNewLinesToWords', () => {
@@ -46,5 +46,16 @@ describe('normalize', () => {
 describe('addNewLinesToWords line breaks', () => {
   it('breaks every numWords words', () => {
     expect(addNewLinesToWords('a b c d e f g', 3)).toBe('a b c\n d e f\n g')
+  })
+})
+
+describe('rigPositionFacing', () => {
+  it('puts the camera the given distance in front of the point, along the way it already looks', () => {
+    // The camera has flown 40 up and 10 right of the rig's origin and looks along -x.
+    const rig = { x: 0, y: 0, z: 300 }, camera = { x: 10, y: 40, z: 300 }, forward = { x: -1, y: 0, z: 0 }
+    const point = { x: 100, y: 200, z: -50 }
+    const moved = rigPositionFacing(rig, camera, forward, point, 50)
+    const cameraAfter = { x: moved.x + camera.x - rig.x, y: moved.y + camera.y - rig.y, z: moved.z + camera.z - rig.z }
+    expect(cameraAfter).toEqual({ x: 150, y: 200, z: -50 })
   })
 })

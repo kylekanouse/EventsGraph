@@ -125,6 +125,18 @@ describe('EngineRenderer', () => {
     expect(b.distanceTo(a)).toBeLessThan(15)
   })
 
+  it('pins a node where it is told, and keeps it there while the layout runs', async () => {
+    load()
+    await settle(renderer)
+    renderer.pinAt('a', 40, -20, 10)
+
+    renderer.applyDelta({ upsertNodes: [{ id: 'd' }], upsertLinks: [{ source: 'd', target: 'a' }] })
+    await wait(30)
+    renderer.tick(0, 16)
+
+    expect(renderer.node('a')!.position()!.distanceTo(new Vector3(40, -20, 10))).toBeLessThan(0.01)
+  })
+
   it('keeps a pinned node in place while the layout runs', async () => {
     load()
     await settle(renderer)

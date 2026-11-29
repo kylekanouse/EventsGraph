@@ -1,12 +1,13 @@
 import { Link, Manifest, ManifestSchema, Node, OpenFeedRequest, Payload, RunActionRequest, checkParams } from '../../contract'
 import { PreparedAction, prepareAction } from './actions'
+import ControlGate, { ControlCaller } from './controls'
 import { logger } from '../platform/logger'
 import { BoundaryReport, DEFAULT_POLICY, SourcePolicy, openThroughBoundary } from './boundary'
 import { Withheld, effectiveManifest, withheldFields } from './effectiveManifest'
-import { Close, OracleAdapter } from './OracleAdapter'
+import { Close, ControlDescriptor, OracleAdapter, Subscriber } from './OracleAdapter'
 
 export interface PreparedFeed {
-  start(sink: (payload: Payload) => void, report?: BoundaryReport): Promise<Close>
+  start(sink: (payload: Payload) => void, report?: BoundaryReport, subscriber?: Subscriber): Promise<Close>
 }
 
 interface Entry {
@@ -25,6 +26,8 @@ interface Entry {
 export default class OracleRegistry {
 
   private _entries: Map<string, Entry> = new Map()
+
+  private _controls: ControlGate = new ControlGate()
 
   // An id already taken is refused, so a configured source cannot shadow another.
   register(adapter: OracleAdapter, policy: SourcePolicy = DEFAULT_POLICY): boolean {
@@ -105,7 +108,7 @@ export default class OracleRegistry {
     const params = checkParams(context.params, request.params || {})
     if (!params.ok) { throw new Error(params.reason) }
 
-    return { start: (sink, report) => openThroughBoundary(id, entry.adapter, context, params.params, entry.policy, sink, report) }
+    return { start: (sink, report, subscriber) => openThroughBoundary(id, entry.adapter, context, params.params, entry.policy, sink, report, subscriber) }
   }
 
   // The session's ActionRunner port: resolves the oracle and its served context, then hands over to the broker.
@@ -121,6 +124,23 @@ export default class OracleRegistry {
     const served = this.listManifests().find((m) => m.oracle.id === entry.adapter.id)?.contexts.find((c) => c.id === context.contextId)
     if (!served) { throw new Error(`${id} has no context ${context.contextId}`) }
     return prepareAction({ oracleId: id, adapter: entry.adapter, policy: entry.policy, context: served, request, target, caller })
+  }
+
+  // Every context's operator controls, for the operator only.
+  listControls(): Array<{ oracle: string, context: string, controls: ControlDescriptor[] }> {
+    return [...this._entries.values()].flatMap(({ adapter }) => (adapter.manifest()?.contexts ?? []).flatMap((context) => {
+      const controls = adapter.controls?.(context) ?? []
+      return controls.length ? [{ oracle: adapter.id, context: context.id, controls }] : []
+    }))
+  }
+
+  async runControl(oracleId: string, contextId: string, control: string, params: unknown, caller: ControlCaller): Promise<string> {
+    const id = oracleId.toLowerCase()
+    const entry = this._entries.get(id)
+    if (!entry) { throw new Error(`Unable to find oracle ${id}`) }
+    const context = entry.adapter.manifest()?.contexts.find((c) => c.id === contextId)
+    if (!context) { throw new Error(`${id} has no context ${contextId}`) }
+    return this._controls.run({ oracleId: id, adapter: entry.adapter, context, control, params, caller })
   }
 
   async open(request: OpenFeedRequest, sink: (payload: Payload) => void): Promise<Close> {

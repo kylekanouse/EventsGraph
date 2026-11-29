@@ -1,4 +1,4 @@
-import { EntityRef, sameRef } from './refs'
+import { EntityRef, isNodeRef, sameRef } from './refs'
 import { Store, createStore } from './store'
 
 export interface SelectionState {
@@ -11,6 +11,17 @@ export interface SelectionState {
 }
 
 const HISTORY: number = 20
+
+// Which nodes merged into which, from the newline-separated `mergedFrom` attr a source sets on the node that
+// absorbed them, until identity events are in the contract.
+export const mergedInto = (changed: ReadonlyArray<string>, attrsOf: (id: string) => Record<string, unknown> | undefined): Map<string, string> => {
+  const into = new Map<string, string>()
+  changed.forEach((id) => {
+    const from = attrsOf(id)?.mergedFrom
+    if (typeof from === 'string') { from.split('\n').forEach((merged) => into.set(merged, id)) }
+  })
+  return into
+}
 
 /**
  * Selection
@@ -56,6 +67,13 @@ export default class Selection {
   closeDetails(): void {
     if (!this.state.details) { return }
     this.store.set({ ...this.state, details: false })
+  }
+
+  // Moves the selection to the node that absorbed it, when a source merges two entities into one.
+  follow(into: ReadonlyMap<string, string>): void {
+    const selected = this.state.selected
+    const survivor = selected && isNodeRef(selected) ? into.get(selected.node) : undefined
+    if (survivor) { this.select({ node: survivor }, { details: this.state.details }) }
   }
 
   // Drops refs that no longer exist from the hover and history; the selection itself stays, so its panel can say

@@ -22,8 +22,17 @@ the spec, §8), and `?bench=` runs the renderer benchmark (`src/client/bench/REA
 
 ## Sources
 
-Two sources are built in: `dummydata` (fixed graphs) and `basicnetwork` (a mock network that changes while it
-streams). Others are configured, not compiled:
+Three sources are built in:
+
+- `dummydata`: fixed graphs.
+- `basicnetwork`: a mock network that changes while it streams.
+- `quakes`: live earthquakes from the USGS and the EMSC, matched into one quake per event and pinned on a globe. It
+  calls both agencies' public APIs while a viewer has it open (`src/server/sources/inprocess/quakes/`). A quake keeps
+  its id when the agencies' reports are matched or one agency is disconnected. What a viewer's *Quakes nearby* finds
+  appears in that viewer's scene only. Disconnecting and reconnecting an agency are operator controls (spec, §5.3).
+  The shared merge rules and stable ids are in `src/compose/`.
+
+Others are configured, not compiled:
 
 - **Remote sources** speak HTTP and server-sent events from their own process, in any language.
 - **MCP sources** are MCP servers whose tools and resources become contexts.
@@ -39,6 +48,7 @@ the graph contract, the source protocols, encoding profiles, the viewer protocol
 | Path | Holds |
 | :-- | :-- |
 | `src/contract/` | The graph contract: Zod schemas for nodes, links, activities, payloads, messages, manifests, params and encoding profiles. Server and client both import it |
+| `src/compose/` | What several sources say about one world, merged by identity under stable ids, and the event-matching rule EMSC's EventID service documents. Pure; server and client may both import it |
 | `src/server/sources/` | The oracle registry, the feed boundary every payload passes, and the source adapters (in-process, HTTP + SSE, MCP) |
 | `src/server/session/` | One session per viewer: feeds, seqs, the graph each feed has sent, domain events |
 | `src/server/transport/` | The Socket.IO viewer protocol and the HTTP API |
@@ -83,6 +93,8 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - No rendering limits (node counts, activity rates) have been measured; the benchmark is the place to record them.
 - The viewer protocol limits actions per connection, but not how often a connection opens and closes feeds (spec, §7).
 - Write actions are declared in the contract but never run.
+- Operator controls have an HTTP API only; the status bar does not offer them yet.
+- A viewer's *Quakes nearby* answers last until their feed closes; nothing clears them sooner.
 
 ## Licence
 

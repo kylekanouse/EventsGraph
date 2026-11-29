@@ -81,7 +81,7 @@ app.get('/', (req:Request, res:Response) => {
     res.sendFile('/dist/index.html')
 })
 
-app.use('/api', createApiRouter(registry))
+app.use('/api', createApiRouter(registry, process.env.EVENTSGRAPH_OPERATOR_TOKEN || undefined))
 
 app.get('*', function(req, res) {
   logger.warn({ path: req.path }, 'Unknown route')

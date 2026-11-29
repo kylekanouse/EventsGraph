@@ -438,7 +438,27 @@ export const example = defineOracle({
 ```
 
 Register it in `src/server/sources/inprocess/index.ts`. `dummydata` (fixed graphs, one snapshot per variant) and
-`basicnetwork` (a mock network that changes while it streams) are the examples.
+`basicnetwork` (a mock network that changes while it streams) are the examples. `quakes` merges two public APIs into
+one world; its context declares `lat` and `lon` node fields, which makes the viewer pin those nodes on a globe.
+
+**Per viewer.** `open` and each action's `run` receive a third argument, the subscriber (`{ session, feed }`): the
+viewer the feed or action is for. A context that keeps state per viewer, such as `quakes` keeping each viewer's
+Nearby answers out of everyone else's scene, keys it on this; an action runs with the same subscriber as the feed it
+was asked from.
+
+**Operator controls.** A context may list `controls`: changes to Events Graph's own shared state for that context,
+such as connecting or disconnecting what it reads. They reach every viewer, so they never appear in the manifest and
+viewers cannot run them. The operator runs them over HTTP when `EVENTSGRAPH_OPERATOR_TOKEN` is set:
+
+```text
+GET  /api/operator/controls                             → { controls: [{ oracle, context, controls: [{ id, label, description?, params? }] }] }
+POST /api/operator/controls/<oracle>/<context>/<id>     body { params } → { ok: true, text } | { ok: false, reason }
+     Authorization: Bearer <EVENTSGRAPH_OPERATOR_TOKEN>
+```
+
+Params are checked against the control's schema (§4.7). One control runs at a time across the server, and every
+attempt writes one audit line (`audit: 'control'`) with the oracle, context, control, parameter keys and outcome.
+Without the token, the routes answer 404 and no control runs.
 
 ### 5.4 The feed boundary
 

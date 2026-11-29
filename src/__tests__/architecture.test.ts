@@ -25,7 +25,8 @@ const RETIRED: Array<{ name: string, pattern: RegExp, reason: string, allowedIn?
   { name: 'mongoose', pattern: /mongoose/, reason: 'Events Graph has no database' },
   { name: 'twitter', pattern: /twitter/i, reason: 'the Twitter oracle is removed' },
   { name: 'tweet', pattern: /tweet/i, reason: 'the Twitter oracle is removed' },
-  { name: '…V1 identifiers', pattern: /[A-Za-z]V1\b|\bv1(?!\/)\b/, reason: 'contract v1 is removed' },
+  // USGS's real-time feeds live under /feed/v1.0/, which is the agency's path, not this contract's version.
+  { name: '…V1 identifiers', pattern: /[A-Za-z]V1\b|\bv1(?!\/)\b/, reason: 'contract v1 is removed', allowedIn: ['src/server/sources/inprocess/quakes/apis.ts'] },
   { name: 'v1ToV2', pattern: /v1ToV2/, reason: 'contract v1 is removed' },
   { name: 'getGraphData', pattern: /getGraphData/, reason: 'feeds are the only way to request a graph' },
   { name: 'getDataStream', pattern: /getDataStream/, reason: 'feeds are the only way to request a graph' },
@@ -63,6 +64,16 @@ describe('architecture: dependency rules', () => {
     const outside = graph.files.filter((file) => file.startsWith('src/contract/') && !isTestFile(file)).flatMap((file) => [
       ...[...graph.imports.get(file) || []].filter((target) => !target.startsWith('src/contract/')).map((target) => `${file} -> ${target}`),
       ...[...graph.packages.get(file) || []].filter((pkg) => pkg !== 'zod').map((pkg) => `${file} -> ${pkg}`),
+    ])
+    expect(outside).toEqual([])
+  })
+
+  it('the shared composition module imports only the contract and itself; no packages', () => {
+    const files = graph.files.filter((file) => file.startsWith('src/compose/') && !isTestFile(file))
+    expect(files.length).toBeGreaterThan(0)
+    const outside = files.flatMap((file) => [
+      ...[...graph.imports.get(file) || []].filter((target) => !target.startsWith('src/contract/') && !target.startsWith('src/compose/')).map((target) => `${file} -> ${target}`),
+      ...[...graph.packages.get(file) || []].map((pkg) => `${file} -> ${pkg}`),
     ])
     expect(outside).toEqual([])
   })

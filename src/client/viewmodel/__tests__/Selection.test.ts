@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import Selection from '../Selection'
+import Selection, { mergedInto } from '../Selection'
 import { createStore, createThrottle } from '../store'
 
 const a = { node: 'a' }, b = { node: 'b' }, ab = { link: { source: 'a', target: 'b' } }
@@ -73,6 +73,18 @@ describe('Selection', () => {
     selection.step(order, 1)
     expect(selection.state.selected).toEqual(a)
     expect(selection.state.details).toBe(true)
+  })
+
+  it('follows a merged node to the node that absorbed it, keeping the details view', () => {
+    const selection = new Selection()
+    selection.select({ node: 'Quake:usgs:1' }, { details: true })
+    const attrs: Record<string, Record<string, unknown>> = { 'Quake:emsc:9': { mergedFrom: 'Quake:usgs:1\nQuake:usgs:2' }, other: { mergedFrom: 3 } }
+    const into = mergedInto(['Quake:emsc:9', 'other', 'missing'], (id) => attrs[id])
+    expect([...into]).toEqual([['Quake:usgs:1', 'Quake:emsc:9'], ['Quake:usgs:2', 'Quake:emsc:9']])
+    selection.follow(into)
+    expect(selection.state).toMatchObject({ selected: { node: 'Quake:emsc:9' }, details: true })
+    selection.follow(new Map([['elsewhere', 'x']]))
+    expect(selection.state.selected).toEqual({ node: 'Quake:emsc:9' })
   })
 
   it('forgets removed refs in hover and history but keeps the selection', () => {

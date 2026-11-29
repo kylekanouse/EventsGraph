@@ -474,6 +474,11 @@ export default class EngineRenderer implements SceneRenderer {
     this._layout.pin(slot, p[slot * 3], p[slot * 3 + 1], p[slot * 3 + 2])
   }
 
+  pinAt(id: Id, x: number, y: number, z: number): void {
+    const slot = this.store.slotOf(id)
+    if (slot !== undefined) { this._layout.pin(slot, x, y, z) }
+  }
+
   unpin(id: Id): void {
     const slot = this.store.slotOf(id)
     if (slot !== undefined) { this._layout.unpin(slot) }

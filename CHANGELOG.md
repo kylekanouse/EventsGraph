@@ -8,6 +8,21 @@ conventions.
 
 ### Added
 
+- **Earthquakes from two agencies, one world (spike).** A built-in `quakes` oracle polls the USGS and the EMSC while a
+  viewer watches and matches their reports into one quake per event: by EMSC's EventID service from magnitude 4.5,
+  and by the same published rule run in Events Graph below that. Each value says which agency reported it, and
+  disagreements show. Actions: *Quakes nearby* asks both agencies the same radius query and merges the answers into
+  the asking viewer's scene only; links out to both agencies' event pages.
+- **Shared composition module** (`src/compose/`): a world that merges entities from several sources by identity,
+  with per-source values, conflicts, stubs and retraction. Entities keep a stable id through matches, splits and
+  retractions (`IdentityTable`), and the world reports merges and splits. Until the contract carries identity events,
+  a node that absorbs another names it in a hidden `mergedFrom` attr, and the viewer's selection follows it.
+- **Operator controls.** In-process contexts can declare controls over their shared state, run only by the operator
+  through `/api/operator/controls` with `EVENTSGRAPH_OPERATOR_TOKEN`, one at a time, each attempt audited. The quakes
+  oracle's *Disconnect* and *Reconnect* are controls, no longer viewer actions.
+- **Per-viewer subscriber.** Adapters' `open` and `run` receive the viewer (`{ session, feed }`) they serve.
+- **Geographic pinning.** A context that declares `lat` and `lon` node fields has its nodes pinned on a globe, with
+  `depthKm` below the surface; the scene port gains `pinAt`.
 - **Contract version 3: what data means.** All of it optional, so version 2 sources keep working and a manifest may
   say `'2'` or `'3'`. Manifests can describe fields (label, type, unit, format, role, and a health field with a value
   map) and kinds (labels, plurals, link phrases both ways, an activity kind's outcome). Activities take an `outcome`;
