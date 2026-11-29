@@ -173,6 +173,35 @@ export default class SceneControl {
     return { session: session.id, ...answer }
   }
 
+  private _feedOf(session: Session, feed?: string) {
+    return feed ? session.openFeeds.find((sub) => sub.feed === feed) : session.openFeeds.length === 1 ? session.openFeeds[0] : undefined
+  }
+
+  // What the viewer's feed holds, the shared world and their own overlay, as the server sent it: by type and property.
+  queryWorld(input: { session?: string, feed?: string, type?: string, where?: Record<string, string | number | boolean>, limit?: number }): Record<string, unknown> {
+    const session = this._resolve(input.session)
+    const sub = this._feedOf(session, input.feed)
+    if (!sub) { return { session: session.id, ok: false, reason: 'name the feed: the session has none or several open' } }
+    const matching = sub.graph.toGraph().nodes.filter((node) => (input.type === undefined || node.kind === input.type)
+      && Object.entries(input.where ?? {}).every(([key, value]) => node.attrs?.[key] === value))
+    const limit = Math.max(0, Math.min(input.limit ?? 50, 500))
+    return {
+      session: session.id, feed: sub.feed, ok: true, total: matching.length,
+      entities: matching.slice(0, limit).map((node) => ({ id: node.id, type: node.kind, label: node.label, properties: node.attrs ?? {} })),
+    }
+  }
+
+  // An intent is a read on an entity; this runs one on a node and returns what each source answered.
+  async runIntent(input: { session?: string, feed?: string, intent: string, node: string, params?: Record<string, unknown> }): Promise<Record<string, unknown>> {
+    const session = this._resolve(input.session)
+    const sub = this._feedOf(session, input.feed)
+    if (!sub) { return { session: session.id, ok: false, reason: 'name the feed: the session has none or several open' } }
+    const manifests = await this._manifests()
+    const action = manifests.find((m) => m.oracle.id === sub.context.oracleId.toLowerCase())?.contexts.find((c) => c.id === sub.context.contextId)?.actions?.find((a) => a.id === input.intent)
+    if (!action || action.effect !== 'read' || action.target !== 'node') { return { session: session.id, ok: false, reason: `${input.intent} is not a read intent of this context` } }
+    return this.runAction({ session: session.id, feed: sub.feed, action: input.intent, node: input.node, params: input.params })
+  }
+
   async describeScene(input: { session?: string, kind?: string, limit?: number }): Promise<Record<string, unknown>> {
     const session = this._resolve(input.session)
     const scene = await this._ask(session, { command: 'describeScene', kind: input.kind, limit: input.limit ?? 50 })

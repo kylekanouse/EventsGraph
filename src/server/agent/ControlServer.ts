@@ -100,6 +100,30 @@ const createMcpServer = (control: SceneControl): McpServer => {
     },
   }, async (input) => result(await control.runAction(input)))
 
+  server.registerTool('query_world', {
+    title: 'Query the world',
+    description: 'Lists the entities a viewer\'s feed holds (the shared world and their own overlay), by type and property values',
+    inputSchema: {
+      type: z.string().max(100).optional().describe('An ontology type, the nodes\' kind'),
+      where: z.record(z.union([z.string().max(200), z.number(), z.boolean()])).optional().describe('Property values every entity must have'),
+      limit: z.number().int().min(0).max(500).default(50).describe('How many entities to list'),
+      feed: z.string().max(256).optional().describe('Feed id, when the session has several open'),
+      session,
+    },
+  }, async (input) => result(control.queryWorld(input)))
+
+  server.registerTool('run_intent', {
+    title: 'Run a read intent',
+    description: 'Runs a read intent (such as Nearby) on an entity: on every source that can, or the one that holds it. Answers with each source\'s outcome, naming any that failed; what they find joins the viewer\'s overlay. Only reads the operator allows run',
+    inputSchema: {
+      intent: z.string().max(100).describe('Intent id, from the context\'s actions'),
+      node: z.string().max(256).describe('Entity id'),
+      params: z.record(z.unknown()).optional().describe('Parameters, per the intent\'s params schema'),
+      feed: z.string().max(256).optional().describe('Feed id, when the session has several open'),
+      session,
+    },
+  }, async (input) => result(await control.runIntent(input)))
+
   return server
 }
 

@@ -47,6 +47,16 @@ conventions.
 - **Scene engine.** The scene port gains `constrain` (hold any set of axes), `pull` (positioning forces towards an
   axis value or a radius), `setForces` (centring on or off) and a world transform that picking and node positions
   follow.
+- **Read intents, and the earthquake world as configuration.** Translated sources and composites declare read
+  intents; the World routes each to every source that binds it (`all`) or to the one holding the entity (`owner`), in
+  parallel within a time limit, and adds what they find to the asking viewer's overlay or, when shared, to everyone's.
+  `<Intent>Requested` and `Completed`, `Partial` or `Failed` mark the entity, the answer names any source that failed,
+  and every step is audited. Inputs perform intents with `operations` whose URLs read the target and params
+  (`{=…}`); composites bind them to member actions, and their Details fan out to members. The in-code quakes oracle is
+  retired: `quakes` is now `src/server/sources/builtin/quakes.json`, with Nearby as an intent, health nodes, regions
+  at the centroid of their quakes, per-agency links and announcements of new, matched and revised quakes, and it
+  builds the same world from the same answers. Agents gain `query_world` and `run_intent`; the hover card and the
+  headset tag say what can be asked.
 - **Composite contexts and the server World.** `composites` in `sources.json` merge member contexts of any sources
   into one World per context, shared by every viewer and opened with the first. Members' nodes and links become facts,
   resolvers apply across members, and each member's health is a `Source` node. Details are attributed to members; a

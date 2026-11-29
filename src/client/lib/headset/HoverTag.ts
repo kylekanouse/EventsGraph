@@ -37,7 +37,8 @@ export default class HoverTag {
 
   show(summary: HoverSummary, node: Point, radius: number, camera: Point): void {
     this._title.set({ content: clip(summary.header.title, 26) + '\n' })
-    this._line.set({ content: clip(summary.values.map((v) => `${v.label} ${v.display}`).join(' - ') || (summary.header.kindLabel ?? ''), 40) })
+    const line = summary.values.map((v) => `${v.label} ${v.display}`).join(' - ') || (summary.header.kindLabel ?? '')
+    this._line.set({ content: clip(summary.asks.length ? `${line}\nAsk: ${summary.asks.join(' - ')}` : line, 80) })
     const dx = camera.x - node.x, dy = camera.y - node.y, dz = camera.z - node.z
     const distance = Math.max(0.5, Math.hypot(dx, dy, dz))
     const pull = Math.min(radius * 1.2, distance * 0.3) / distance

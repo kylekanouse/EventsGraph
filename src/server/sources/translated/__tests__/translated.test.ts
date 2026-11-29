@@ -3,9 +3,7 @@ import path from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Payload, PayloadSchema } from '../../../../contract'
 import World from '../../../../compose/World'
-import QuakeHub from '../../inprocess/quakes/QuakeHub'
-import { httpQuakeApis } from '../../inprocess/quakes/apis'
-import { EMSC_SIMEULUE, EMSC_VANUATU, USGS_VANUATU } from '../../inprocess/quakes/__tests__/fixtures'
+import { FROZEN, USGS_FEATURES, fakeFetch, summaryOf } from '../../builtin/__tests__/fixtures'
 import { SourcesConfigSchema, TranslatedSourceConfig } from '../../config'
 import TranslatedOracle from '../TranslatedOracle'
 import { buildRegistry } from '../..'
@@ -15,34 +13,10 @@ const NOW = Date.parse('2026-11-29T01:00:00Z')
 
 const usgsFeature = (id: string, props: Record<string, unknown>, coordinates: [number, number, number]) => ({ type: 'Feature', id, geometry: { type: 'Point', coordinates }, properties: { type: 'earthquake', ...props } })
 
-// Made-up reports beside the real Vanuatu one: a regional network's quake, a USGS report EMSC also has, a blast.
-const USGS_FEATURES = [
-  USGS_VANUATU,
-  usgsFeature('test-ak-1', { mag: 3.1, magType: 'ml', place: 'test place, Alaska', time: Date.parse('2026-11-29T00:10:00Z'), net: 'ak', tsunami: 0, status: 'automatic' }, [-150.1, 61.2, 35]),
-  usgsFeature('test-us-simeulue', { mag: 3.9, magType: 'mb', place: 'test place, Indonesia', time: Date.parse('2026-11-29T00:41:06.5Z'), net: 'us', tsunami: 1, alert: 'yellow' }, [95.47, 2.62, 12]),
-  usgsFeature('test-blast', { mag: 2.6, place: 'a quarry', time: Date.parse('2026-11-29T00:20:00Z'), net: 'us', type: 'quarry blast' }, [-117, 34, 0]),
-]
-
-const fakeFetch = (calls: string[] = []) => async (url: string) => {
-  calls.push(url)
-  const answer = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body })
-  if (url.includes('earthquake.usgs.gov')) { return answer({ type: 'FeatureCollection', features: USGS_FEATURES }) }
-  if (url.includes('/eventid/')) { return url.includes('us6000ue7w') ? answer([{ catalog: 'EMSC', eventid: '2096890', misfit: 1.2 }]) : answer({}, 404) }
-  if (url.includes('seismicportal.eu/fdsnws')) { return answer({ type: 'FeatureCollection', features: [EMSC_VANUATU, EMSC_SIMEULUE] }) }
-  return answer({}, 404)
-}
-
 const files = (text: () => string): FileSystem => ({ stat: async () => ({ size: Buffer.byteLength(text()) }), read: async (_path, start, end) => Buffer.from(text()).subarray(start, end).toString('utf8') })
 
 const example = (): TranslatedSourceConfig => SourcesConfigSchema.parse(JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../../examples/translated/quakes.sources.json'), 'utf8'))).oracles[0] as TranslatedSourceConfig
 
-const IN_CODE_PROPS = ['id', 'time', 'updated', 'lat', 'lon', 'depthKm', 'magnitude', 'magnitudeType', 'region', 'place', 'alert', 'tsunami', 'significance', 'status', 'url']
-
-// The world, reduced to what both pipelines claim: each entity's id, the keys it merged, its properties, and relations.
-const summary = (world: World) => ({
-  entities: world.entities().map((e) => ({ id: e.id, aliases: [...e.aliases].sort(), props: Object.fromEntries(Object.entries(e.props).filter(([key]) => e.type !== 'Quake' || IN_CODE_PROPS.includes(key)).sort()) })).sort((a, b) => a.id.localeCompare(b.id)),
-  relations: world.relations().map((r) => `${r.type} ${r.from} ${r.to}`).sort(),
-})
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -53,21 +27,17 @@ afterEach(() => { vi.useRealTimers() })
 
 describe('the earthquake world from configuration', () => {
 
-  it('matches the in-code oracle on the same answers: the same quakes, merged the same way, with the same regions, centres and relations', async () => {
-    const hub = new QuakeHub({ apis: httpQuakeApis(fakeFetch() as never) })
-    const offHub = hub.subscribe(() => {}, 'compare')
+  it('builds the world the retired in-code oracle built from the same answers: the same quakes, merged the same way, with the same regions, centres and relations', async () => {
     const oracle = new TranslatedOracle(example(), { fetch: fakeFetch() as never, files: files(() => ''), now: () => Date.now() })
     const close = oracle.open(oracle.manifest().contexts[0], {}, () => {})
     await vi.advanceTimersByTimeAsync(10)
     await vi.advanceTimersByTimeAsync(1000)
 
-    const inCode = summary((hub as unknown as { _world: World })._world)
-    const configured = summary((oracle as unknown as { _hub: { _world: World } })._hub._world)
-    expect(configured).toEqual(inCode)
+    const configured = summaryOf((oracle as unknown as { _hub: { _world: World } })._hub._world)
+    expect(configured).toEqual({ entities: FROZEN.entities, relations: FROZEN.relations })
     expect(configured.entities.find((e) => e.id === 'Quake:usgs:us6000ue7w')?.aliases).toEqual(['emsc:20261128_0000382', 'usgs:us6000ue7w'])
     expect(configured.entities.some((e) => e.id === 'Quake:usgs:test-blast')).toBe(false)
     expect(configured.entities.filter((e) => e.id.startsWith('Agency:')).map((e) => e.id)).toEqual(['Agency:emsc/BMKG', 'Agency:NEIC', 'Agency:usgs/ak'])
-    offHub()
     close()
   })
 

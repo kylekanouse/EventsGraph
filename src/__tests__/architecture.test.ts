@@ -26,7 +26,7 @@ const RETIRED: Array<{ name: string, pattern: RegExp, reason: string, allowedIn?
   { name: 'twitter', pattern: /twitter/i, reason: 'the Twitter oracle is removed' },
   { name: 'tweet', pattern: /tweet/i, reason: 'the Twitter oracle is removed' },
   // USGS's real-time feeds live under /feed/v1.0/, which is the agency's path, not this contract's version.
-  { name: '…V1 identifiers', pattern: /[A-Za-z]V1\b|\bv1(?!\/)\b/, reason: 'contract v1 is removed', allowedIn: ['src/server/sources/inprocess/quakes/apis.ts'] },
+  { name: '…V1 identifiers', pattern: /[A-Za-z]V1\b|\bv1(?!\/)\b/, reason: 'contract v1 is removed', allowedIn: ['src/server/sources/builtin/quakes.json'] },
   { name: 'v1ToV2', pattern: /v1ToV2/, reason: 'contract v1 is removed' },
   { name: 'getGraphData', pattern: /getGraphData/, reason: 'feeds are the only way to request a graph' },
   { name: 'getDataStream', pattern: /getDataStream/, reason: 'feeds are the only way to request a graph' },
@@ -59,6 +59,7 @@ const RETIRED: Array<{ name: string, pattern: RegExp, reason: string, allowedIn?
   { name: 'MAIN_PLANE_COLOR', pattern: /MAIN_PLANE_COLOR/, reason: 'the red ground plane is removed; foundations draw reference geometry' },
   { name: 'mergedFrom', pattern: /mergedFrom/, reason: 'merges reach viewers as identity events on the delta' },
   { name: 'built-in views', pattern: /BUILTIN_VIEWS|viewsFor|valueLabels|kindLayer|\bCATALOGUE\b/, reason: 'views come from manifests and overlays; assets from the served catalogue' },
+  { name: 'in-code quakes', pattern: /QuakeHub|createQuakesOracle|httpQuakeApis|inprocess\/quakes/, reason: 'the earthquake world is configuration (src/server/sources/builtin/quakes.json)' },
   { name: 'ContractAdapter', pattern: /ContractAdapter|FromContract\b/, reason: 'the scene\'s types are the contract\'s' },
 ]
 

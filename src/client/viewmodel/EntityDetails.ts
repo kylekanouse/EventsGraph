@@ -52,6 +52,8 @@ export interface HoverSummary {
   header: EntityHeader
   values: ResolvedField[]
   errors60s: number
+  // What can be asked of the entity: the reads it offers besides its details.
+  asks: string[]
 }
 
 export interface DetailsInputs {
@@ -176,7 +178,8 @@ export const buildDetails = (ref: EntityRef, inputs: DetailsInputs, previous?: E
 export const buildHoverSummary = (ref: EntityRef, inputs: DetailsInputs): HoverSummary | undefined => {
   const details = buildDetails(ref, inputs)
   if (details.removed) { return undefined }
-  return { ref, header: details.header, values: [...details.summary, ...details.fields].slice(0, 3), errors60s: details.activity.errors60s }
+  const asks = details.actions.filter((action) => action.effect === 'read' && action.id !== 'describe').map((action) => action.label)
+  return { ref, header: details.header, values: [...details.summary, ...details.fields].slice(0, 3), errors60s: details.activity.errors60s, asks }
 }
 
 export interface Overview {

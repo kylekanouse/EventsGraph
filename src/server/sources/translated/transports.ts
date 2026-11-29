@@ -1,4 +1,5 @@
 import fs from 'fs'
+import { compile } from '../../../compose/translate/expression'
 
 export type Stop = () => void
 
@@ -16,10 +17,14 @@ export type Fetch = (url: string, init: { headers: Record<string, string>, signa
 
 const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, '')
 
-// An endpoint's URL now: `{since:N}` the time N seconds ago, `{value}` the value given, percent-encoded.
-export const renderUrl = (template: string, now: number, value?: string): string => template
+const text = (value: unknown): string => typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : ''
+
+// An endpoint's URL now: `{since:N}` the time N seconds ago, `{value}` the value given, `{=expression}` what the
+// expression reads from `scope`; each percent-encoded.
+export const renderUrl = (template: string, now: number, value?: string, scope?: unknown): string => template
   .replace(/\{since:(\d+)\}/g, (_m, seconds: string) => encodeURIComponent(iso(now - Number(seconds) * 1000)))
   .replace(/\{value\}/g, encodeURIComponent(value ?? ''))
+  .replace(/\{=([^{}]+)\}/g, (_m, expression: string) => encodeURIComponent(text(compile(expression)(scope))))
 
 export const fetchJson = async (fetch: Fetch, url: string, timeoutMs: number): Promise<unknown> => {
   const response = await fetch(url, { headers: { 'User-Agent': 'events-graph', Accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) })

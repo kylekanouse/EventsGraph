@@ -5,6 +5,7 @@ import TranslatedOracle, { TranslatedDeps } from './translated/TranslatedOracle'
 import CompositeOracle, { CompositeDeps, SourcePort } from '../world/CompositeOracle'
 import { inProcessOracles } from './inprocess'
 import { catalogueOf } from './catalogue'
+import { builtinSources } from './builtin'
 import McpOracle, { McpDeps } from './McpOracle'
 import OracleRegistry from './OracleRegistry'
 import RemoteHttpSseOracle, { RemoteDeps } from './RemoteHttpSseOracle'
@@ -35,6 +36,9 @@ const portOf = (registry: OracleRegistry): SourcePort => ({
 export const buildRegistry = (config: SourcesConfig = { oracles: [], assets: [], views: {}, composites: [] }, deps: RegistryDeps = {}, ontology?: Ontology): OracleRegistry => {
   const registry = new OracleRegistry({ overlays: config.views, assets: catalogueOf(config.assets) }, ontology)
   inProcessOracles().forEach((oracle) => registry.register(oracle))
+  // Shipped with Events Graph like the in-process oracles, so their reads may run as theirs do.
+  builtinSources().filter((source) => !config.oracles.some((configured) => configured.id === source.id))
+    .forEach((source) => registry.register(new TranslatedOracle(source, deps.translated), { ...policyFor(source), actions: undefined }))
   config.oracles.forEach((source) => {
     const adapter = source.adapter === 'mcp' ? new McpOracle(source, deps.mcp)
       : source.adapter === 'translated' ? new TranslatedOracle(source, deps.translated)

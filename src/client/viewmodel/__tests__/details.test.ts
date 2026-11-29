@@ -71,6 +71,8 @@ describe('EntityDetails', () => {
   })
 
   it('summarises hover in at most three values, and the scene by kind with the worst nodes first', () => {
+    const asked = buildHoverSummary({ node: 'svc-7' }, { ...inputs(), actions: () => [{ id: 'describe', label: 'Details', effect: 'read' }, { id: 'nearby', label: 'Quakes nearby', effect: 'read' }, { id: 'open', label: 'Open', effect: 'navigate', url: 'https://example.com' }] })
+    expect(asked?.asks).toEqual(['Quakes nearby'])
     const hover = buildHoverSummary({ node: 'svc-7' }, inputs())
     expect(hover?.values.map((v) => v.key)).toEqual(['status', 'weight'])
     expect(hover?.errors60s).toBe(1)

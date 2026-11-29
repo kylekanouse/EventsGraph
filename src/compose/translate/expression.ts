@@ -6,6 +6,12 @@ const defined = (value: unknown): boolean => value !== undefined && value !== nu
 
 const text = (value: unknown): string | undefined => typeof value === 'string' ? value : typeof value === 'number' || typeof value === 'boolean' ? String(value) : undefined
 
+const arithmetic = (a: unknown, b: unknown, op: (x: number, y: number) => number): number | undefined => {
+  if (typeof a !== 'number' || typeof b !== 'number') { return undefined }
+  const n = op(a, b)
+  return Number.isFinite(n) ? n : undefined
+}
+
 // The helpers JMESPath lacks, registered here and nowhere else: configuration can call them, never define them.
 const HELPERS: Record<string, (...args: unknown[]) => unknown> = {
   // Milliseconds since the epoch, from milliseconds or an ISO 8601 time.
@@ -30,6 +36,10 @@ const HELPERS: Record<string, (...args: unknown[]) => unknown> = {
   round: (value, digits) => typeof value === 'number' && Number.isFinite(value) ? Number(value.toFixed(typeof digits === 'number' ? Math.max(0, Math.min(10, digits)) : 0)) : undefined,
   fixed: (value, digits) => typeof value === 'number' && Number.isFinite(value) ? value.toFixed(typeof digits === 'number' ? Math.max(0, Math.min(10, digits)) : 0) : undefined,
   coalesce: (...values) => values.find(defined),
+  add: (a, b) => arithmetic(a, b, (x, y) => x + y),
+  sub: (a, b) => arithmetic(a, b, (x, y) => x - y),
+  mul: (a, b) => arithmetic(a, b, (x, y) => x * y),
+  div: (a, b) => arithmetic(a, b, (x, y) => y === 0 ? NaN : x / y),
 }
 
 export const HELPER_NAMES: string[] = Object.keys(HELPERS)

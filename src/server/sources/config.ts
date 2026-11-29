@@ -1,7 +1,7 @@
 import fs from 'fs'
 import { search } from 'jmespath'
 import { z } from 'zod'
-import { ActionDescriptorSchema, AssetSchema, EncodingProfileSchema, EntityTypeSchema, ExpressionSchema, ManifestContextSchema, ResolverSchema, TranslationSchema, ViewOverlaySchema } from '../../contract'
+import { ActionDescriptorSchema, AssetSchema, EncodingProfileSchema, EntityTypeSchema, ExpressionSchema, IntentSchema, ManifestContextSchema, OperationSchema, ResolverSchema, TranslationSchema, ViewOverlaySchema } from '../../contract'
 import { compile } from '../../compose/translate/expression'
 import { compileProjection } from '../../compose/translate/project'
 import { compileTranslation } from '../../compose/translate/translate'
@@ -98,10 +98,34 @@ export const McpSourceConfigSchema = z.object({
   actions: ActionPolicy,
 }).strict()
 
-// An operator-named URL. `{since:N}` becomes the ISO time N seconds ago, `{value}` the value a resolver sends.
+// An operator-named URL. `{since:N}` becomes the ISO time N seconds ago, `{value}` the value a resolver sends, and
+// `{=expression}` what the expression reads from an intent's target and params. Only the path and query can vary.
+const PLACEHOLDER = /\{since:\d+\}|\{value\}|\{=[^{}]+\}/g
+
 const EndpointUrl = z.string().max(2000).refine((url) => {
-  try { return /^https?:$/.test(new URL(url.replace(/\{since:\d+\}|\{value\}/g, 'x')).protocol) } catch { return false }
-}, 'an http or https URL; placeholders {since:N} and {value} only').refine((url) => !/\{(?!since:\d+\}|value\})/.test(url), 'unknown placeholder')
+  try { return /^https?:$/.test(new URL(url.replace(PLACEHOLDER, 'x')).protocol) } catch { return false }
+}, 'an http or https URL').refine((url) => !/\{/.test(url.replace(PLACEHOLDER, '')), 'unknown placeholder')
+  .refine((url) => { const origin = /^https?:\/\/[^/?#]*/.exec(url)?.[0] ?? ''; return !origin.includes('{') }, 'placeholders only after the host')
+  .refine((url) => { try { (url.match(/\{=([^{}]+)\}/g) ?? []).forEach((m) => compile(m.slice(2, -1))); return true } catch { return false } }, 'an expression in the URL cannot be read')
+
+const AnnounceSchema = z.object({
+  added: z.string().min(1).max(100).optional(),
+  merged: z.string().min(1).max(100).optional(),
+  changed: z.string().min(1).max(100).optional(),
+  property: z.string().min(1).max(100).optional(),
+  occurrence: z.string().min(1).max(100),
+}).strict().refine((rule) => [rule.added, rule.merged, rule.changed].filter(Boolean).length === 1, 'one of added, merged or changed')
+  .refine((rule) => !rule.changed || !!rule.property, 'changed needs the property that changes')
+
+const AggregateSchema = z.object({
+  type: z.string().min(1).max(100),
+  relation: z.string().min(1).max(100),
+  count: z.string().min(1).max(100).optional(),
+  centroid: z.object({ lat: z.string().min(1).max(100), lon: z.string().min(1).max(100) }).strict().optional(),
+}).strict()
+
+// Read intents only: writes wait for their own gate.
+const ReadIntents = z.array(IntentSchema).max(50).default([]).refine((intents) => intents.every((intent) => intent.effect === 'read'), 'only read intents can be declared here')
 
 const TransportSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('http-json'), endpoint: z.string().min(1).max(100), intervalSec: z.number().min(5).max(86400), timeoutMs: z.number().int().positive().max(120000).default(10000) }).strict(),
@@ -116,6 +140,7 @@ const InputSchema = z.object({
   label: z.string().max(200).optional(),
   transport: TransportSchema,
   translate: TranslationSchema,
+  operations: z.array(OperationSchema).max(20).default([]),
   // Pushed and streamed entities are kept this long after they were last reported; polled ones until the next poll.
   keepSec: z.number().positive().max(30 * 86400).default(86400),
 }).strict()
@@ -131,8 +156,10 @@ export const TranslatedSourceConfigSchema = z.object({
   resolvers: z.array(ResolverSchema).max(20).default([]),
   // Types whose properties' merge rules and tolerances the world follows.
   types: z.array(EntityTypeSchema).max(100).default([]),
-  // An occurrence announced when an entity of a type first appears.
-  announce: z.array(z.object({ added: z.string().min(1).max(100), occurrence: z.string().min(1).max(100) }).strict()).max(20).default([]),
+  announce: z.array(AnnounceSchema).max(20).default([]),
+  intents: ReadIntents,
+  // A node per input saying how it is doing.
+  health: z.boolean().default(false),
   context: z.object({
     id: z.string().min(1).max(100),
     label: z.string().max(200),
@@ -142,6 +169,9 @@ export const TranslatedSourceConfigSchema = z.object({
     views: ManifestContextSchema.innerType().shape.views,
     labels: z.record(z.string().min(1).max(100), ExpressionSchema).optional(),
     attrs: z.record(z.string().min(1).max(100), ExpressionSchema).optional(),
+    aggregates: z.array(AggregateSchema).max(20).optional(),
+    // Links out, per source: navigate actions whose URLs read the projection's attrs.
+    actions: z.array(ActionDescriptorSchema).max(20).default([]).refine((actions) => actions.every((action) => action.effect === 'navigate'), 'only navigate actions; reads are intents'),
   }).strict(),
   // Without one, the context's declared fields are the policy.
   fieldPolicy: FieldPolicyObject.optional(),
@@ -155,6 +185,11 @@ export const TranslatedSourceConfigSchema = z.object({
     if (input.transport.kind !== 'json-lines' && !config.endpoints[input.transport.endpoint]) { issue(['inputs', i, 'transport'], `no endpoint ${input.transport.endpoint}`) }
     if (input.transport.kind === 'ws-json' && input.transport.snapshot && !config.endpoints[input.transport.snapshot]) { issue(['inputs', i, 'transport'], `no endpoint ${input.transport.snapshot}`) }
     try { compileTranslation(input.translate) } catch (err) { issue(['inputs', i, 'translate'], (err as Error).message) }
+    input.operations.forEach((operation, j) => {
+      if (!config.endpoints[operation.endpoint]) { issue(['inputs', i, 'operations', j], `no endpoint ${operation.endpoint}`) }
+      if (!config.intents.some((intent) => intent.intent === operation.intent)) { issue(['inputs', i, 'operations', j], `no intent ${operation.intent}`) }
+      try { compileTranslation(operation.translate) } catch (err) { issue(['inputs', i, 'operations', j, 'translate'], (err as Error).message) }
+    })
   })
   config.resolvers.forEach((resolver, i) => {
     const named = resolver.kind === 'association' ? resolver.between : resolver.kind === 'service' ? [resolver.from, resolver.to] : []
@@ -184,7 +219,10 @@ export const CompositeConfigSchema = z.object({
   endpoints: z.record(z.string().min(1).max(100), EndpointUrl).default({}),
   resolvers: z.array(ResolverSchema).max(20).default([]),
   types: z.array(EntityTypeSchema).max(100).default([]),
-  announce: z.array(z.object({ added: z.string().min(1).max(100), occurrence: z.string().min(1).max(100) }).strict()).max(20).default([]),
+  announce: z.array(AnnounceSchema).max(20).default([]),
+  intents: ReadIntents,
+  // Which member action performs which intent.
+  bindings: z.array(z.object({ intent: z.string().min(1).max(100), source: SourceId, action: z.string().min(1).max(100) }).strict()).max(50).default([]),
   // At most this many entities are shown; the longest known go first.
   cap: z.number().int().positive().max(100000).default(10000),
   fields: ManifestContextSchema.innerType().shape.fields,
@@ -193,9 +231,14 @@ export const CompositeConfigSchema = z.object({
   views: ManifestContextSchema.innerType().shape.views,
   labels: z.record(z.string().min(1).max(100), ExpressionSchema).optional(),
   attrs: z.record(z.string().min(1).max(100), ExpressionSchema).optional(),
+  aggregates: z.array(AggregateSchema).max(20).optional(),
 }).strict().superRefine((config, ctx) => {
   const issue = (path: Array<string | number>, message: string): void => { ctx.addIssue({ code: z.ZodIssueCode.custom, path, message }) }
   const members = new Set<string>()
+  config.bindings.forEach((binding, i) => {
+    if (!config.sources.some((m) => m.id === binding.source)) { issue(['bindings', i], `no member ${binding.source}`) }
+    if (!config.intents.some((intent) => intent.intent === binding.intent)) { issue(['bindings', i], `no intent ${binding.intent}`) }
+  })
   config.sources.forEach((source, i) => {
     if (members.has(source.id)) { issue(['sources', i, 'id'], `member ${source.id} appears twice`) }
     members.add(source.id)

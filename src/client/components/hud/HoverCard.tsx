@@ -52,6 +52,7 @@ const HoverCard = ({ viewer }: { viewer: Viewer }) => {
         <Typography key={field.key} variant="body2"><Box component="span" sx={{ color: 'text.secondary' }}>{field.label}:</Box> {field.display}</Typography>
       ))}
       {summary.errors60s > 0 && <Typography variant="body2" sx={{ color: 'error.main' }}>{summary.errors60s} errors in the last minute</Typography>}
+      {summary.asks.length > 0 && <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }}>Ask: {summary.asks.join(' · ')}</Typography>}
       <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>Click to select · double-click for details</Typography>
     </Paper>
   )

@@ -866,6 +866,11 @@
         "attrs": {
           "lens": "(length(sources) > `1` && 'both') || sources[0]"
         }
+      },
+      "actions": {
+        "allow": [
+          "describe"
+        ]
       }
     }
   ]

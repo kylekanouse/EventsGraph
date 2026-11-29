@@ -300,11 +300,12 @@ property from the type first; automatic layers take the type's `layer.label`, an
 starts hidden. Two contexts that declare the same type therefore share one label, legend row, layer and look.
 
 - **Merge rules** drive how the composition World chooses a property's value when sources differ, and when they are
-  said to disagree. The quakes oracle's own merge rules are a `Quake` type of this kind.
+  said to disagree. The built-in earthquake world's merge rules are a `Quake` type of this kind.
 - **Retention** bounds a stream's occurrences: a snapshot's backlog is cut to what each type retains before it
   reaches the session, and the viewer's event log keeps no more of a type than its rule allows (`retained` in
   `src/contract/ontology.ts`, so both apply the same rule).
-- **Intents** are declared and served; actions still do the running until intents are routed to sources.
+- **Intents** in the ontology are declarations, served with it. Translated sources and composites declare the intents
+  they run and how (§5.4).
 
 **Actions** (`src/contract/actions.ts`) say what a viewer can do with an entity beyond looking at it.
 
@@ -516,13 +517,12 @@ export const example = defineOracle({
 ```
 
 Register it in `src/server/sources/inprocess/index.ts`. `dummydata` (fixed graphs, one snapshot per variant) and
-`basicnetwork` (a mock network that changes while it streams) are the examples. `quakes` merges two public APIs into
-one world, shown on a map table or a globe (§6.1).
+`basicnetwork` (a mock network that changes while it streams) are the examples.
 
 **Per viewer.** `open` and each action's `run` receive a third argument, the subscriber (`{ session, feed }`): the
-viewer the feed or action is for. A context that keeps state per viewer, such as `quakes` keeping each viewer's
-Nearby answers out of everyone else's scene, keys it on this; an action runs with the same subscriber as the feed it
-was asked from.
+viewer the feed or action is for. A context that keeps state per viewer, such as a World keeping each viewer's
+overlay out of everyone else's scene, keys it on this; an action runs with the same subscriber as the feed it was
+asked from.
 
 **Operator controls.** A context may list `controls`: changes to Events Graph's own shared state for that context,
 such as connecting or disconnecting what it reads. They reach every viewer, so they never appear in the manifest and
@@ -595,6 +595,32 @@ only while someone watches. A working example, the earthquake world from USGS, E
   `announce` adds one when an entity of a type first appears after every input has delivered once.
 - **Policy.** Without a `fieldPolicy`, the context's declared fields are the policy, so undeclared attrs never leave
   the server.
+
+**Built-in sources as configuration.** The earthquake world, `quakes`, ships as a translated source
+(`src/server/sources/builtin/quakes.json`): USGS and EMSC inputs, EventID and the association rule, health nodes,
+regions placed at their quakes, Nearby as an intent, and links out to each agency. An operator source with the id
+`quakes` replaces it. Built-in sources' reads run without an allow-list, as in-process oracles' do.
+
+**Intents.** A translated source or composite declares the read intents it runs (`intents`, each as the ontology
+declares one: `intent`, `on` a type, `label`, `params`, `scope`, `result`, `decomposition`). Each is an action of the
+context, on nodes of its type; a `details` intent answers with a details document, any other with a line of text.
+
+- **Bindings.** In a translated source, an input's `operations` perform an intent: an endpoint whose URL may read
+  the target's merged properties (`{=target.lat}`), that input's own (`{=own.id}`) and the intent's params
+  (`{=params.radiusKm}`), with bindings for the answer. In a composite, `bindings` name the member action that
+  performs it.
+- **Routing.** `decomposition: all` (the default) asks every bound source; `owner` the first bound source that
+  contributes the entity. Sources run in parallel, each within 20 s by default. What they find joins the asking
+  viewer's overlay, or the shared World for `scope: shared`.
+- **Occurrences.** `<Intent>Requested` marks the entity when it starts, then `<Intent>Completed`, `<Intent>Partial`
+  (some sources failed) or `<Intent>Failed`, labelled with what each source answered.
+- **Partial failure.** The answer names each source's count, or its failure and why; nothing is hidden.
+- **Audit.** Every step writes an audit line (`audit: 'intent'`): requested, one per source with its outcome and time,
+  and completed with how many entities were added.
+- **Details.** A translated source's and a composite's built-in `describe` attributes values to sources; a composite
+  also fans out to each member that has its own `describe` and adds its answer under the member's name.
+- **Links out per source.** A translated source's `context.actions` takes navigate actions; projection `attrs` can read
+  `bySource.<input>.<property>`, so each link names the right source's id.
 
 **Composite contexts.** `composites` in `sources.json` lists contexts of the composite oracle (id `composite`), each
 merging member contexts of any other sources into one World (a composite cannot contain a composite). An example is
@@ -882,6 +908,8 @@ control on". With one such session, tools act on it; with several, they need its
 | `filter_kinds` | `{ kinds? }`. Shows only nodes of those kinds; no kinds shows all. Opening another context clears it |
 | `describe_scene` | `{ kind?, limit? }`. Node and link counts, counts by kind, the selected node, the filter, the open feeds and a list of nodes |
 | `run_action` | `{ action, node? \| link?, params?, feed? }`. Runs a read action the context declares (`list_oracles` lists them), under the same policy as a viewer's; a delta answer is applied to the viewer's scene |
+| `query_world` | `{ type?, where?, limit?, feed? }`. The entities the viewer's feed holds (the shared world and their overlay), by type and property values |
+| `run_intent` | `{ intent, node, params?, feed? }`. Runs a read intent on an entity and answers with each source's outcome; what it finds joins the viewer's overlay |
 
 ## 9. Rooms and presence
 

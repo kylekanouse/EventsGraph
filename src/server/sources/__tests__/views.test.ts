@@ -6,9 +6,10 @@ import { BUILTIN_ASSETS, catalogueOf } from '../catalogue'
 import { SourcesConfigSchema } from '../config'
 import { withViews } from '../effectiveManifest'
 import { buildRegistry } from '..'
-import { quakes } from '../inprocess/quakes/quakes'
+import TranslatedOracle from '../translated/TranslatedOracle'
+import { builtinSources } from '../builtin'
 
-const quakesManifest = () => ManifestSchema.parse(quakes.manifest())
+const quakesManifest = () => ManifestSchema.parse(new TranslatedOracle(builtinSources()[0]).manifest())
 
 const served = (views: Record<string, unknown> = {}, policy?: { node: string[] }) => {
   const reported: string[] = []

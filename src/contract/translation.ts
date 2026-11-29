@@ -102,3 +102,14 @@ export type MappingResolver = z.infer<typeof MappingResolverSchema>
 export type AssociationResolver = z.infer<typeof AssociationResolverSchema>
 export type ServiceResolver = z.infer<typeof ServiceResolverSchema>
 export type Resolver = z.infer<typeof ResolverSchema>
+
+// How one input performs an intent: an operator-named endpoint, whose URL may read the target and the intent's
+// params (`{=expression}`), and bindings for what it answers.
+export const OperationSchema = z.object({
+  intent: Key,
+  endpoint: Key,
+  translate: TranslationSchema,
+  timeoutMs: z.number().int().positive().max(60000).optional(),
+}).strict()
+
+export type Operation = z.infer<typeof OperationSchema>

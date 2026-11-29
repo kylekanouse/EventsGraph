@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { ManifestSchema } from '../../../contract'
 import { implicitOntology } from '../../../compose/ontology'
 import { inProcessOracles } from '../inprocess'
+import TranslatedOracle from '../translated/TranslatedOracle'
+import { builtinSources } from '../builtin'
 import { loadOperatorOntology } from '../ontology'
 
 const scratch = (content: string): string => {
@@ -35,7 +37,7 @@ describe('implicit ontologies of the built-in sources', () => {
         expect(ontology.entities?.map((e) => e.type), `${adapter.id}/${context.id}`).toEqual(expect.arrayContaining(declared))
       })
     })
-    const quakes = ManifestSchema.parse(inProcessOracles().find((adapter) => adapter.id === 'quakes')?.manifest())
-    expect(implicitOntology(quakes.contexts[0]).entities?.map((e) => e.type)).toEqual(['Quake', 'Region', 'Agency', 'Feed'])
+    const quakes = ManifestSchema.parse(new TranslatedOracle(builtinSources()[0]).manifest())
+    expect(implicitOntology(quakes.contexts[0]).entities?.map((e) => e.type)).toEqual(['Quake', 'Region', 'Agency', 'Source'])
   })
 })

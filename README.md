@@ -27,11 +27,11 @@ Three sources are built in:
 - `dummydata`: fixed graphs.
 - `basicnetwork`: a mock network that changes while it streams.
 - `quakes`: live earthquakes from the USGS and the EMSC, matched into one quake per event and placed at their depth
-  on a map table, or on a globe with `?view=globe`. It
-  calls both agencies' public APIs while a viewer has it open (`src/server/sources/inprocess/quakes/`). A quake keeps
-  its id when the agencies' reports are matched or one agency is disconnected. What a viewer's *Quakes nearby* finds
-  appears in that viewer's scene only. Disconnecting and reconnecting an agency are operator controls (spec, §5.3).
-  The shared merge rules and stable ids are in `src/compose/`.
+  on a map table, or on a globe with `?view=globe`. It is configuration, not code
+  (`src/server/sources/builtin/quakes.json`), and calls both agencies' public APIs while a viewer has it open. A quake
+  keeps its id when the agencies' reports are matched or one agency is disconnected. *Quakes nearby* is an intent
+  that asks both agencies and adds what they find to that viewer's scene only. Disconnecting and reconnecting an
+  agency are operator controls (spec, §5.4). The shared merge rules and stable ids are in `src/compose/`.
 
 Others are configured, not compiled:
 
@@ -114,16 +114,14 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
   API.
 - A viewer's *Quakes nearby* answers last until their feed closes; nothing clears them sooner.
 - The operator's view overlays, assets and ontology are read once at startup; changing them needs a restart.
-- Ontology intents are declared and served, but actions still do the running.
-- The earthquake world from configuration has no Nearby (a read that fans out to every agency) and no region
-  centroids; the built-in quakes oracle keeps them until intents arrive.
+- Intents run reads only; write intents wait for their gate.
 - A composite's members can only attach occurrences to their own nodes; a log that names another source's entities
   belongs in a translated source with that source as an input.
 - The operator menu names controls without their context, so two composites' controls read alike.
 - The headset Layers page and its menu-button binding have not been tried on a headset.
 - An implicit ontology gives every type all of its context's node fields, since contract fields are per context,
   not per kind; a quake's panel can list a region's empty fields.
-- A viewer's selection following a merge is covered by tests of each part (the quakes hub's identity events, the
+- A viewer's selection following a merge is covered by tests of each part (the World's identity events, the
   session's rules, the selection), but has not been watched end to end in a live merge.
 - The agencies' terms in the credits (USGS public domain, EMSC CC BY 4.0) have not been checked against the
   agencies' own published terms.

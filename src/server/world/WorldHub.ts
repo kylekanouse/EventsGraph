@@ -1,4 +1,4 @@
-import { Activity, DetailsDocument, DetailsSection, EntityType, Link, Node, Payload, Resolver, ServiceResolver } from '../../contract'
+import { ActionDescriptor, Activity, DetailsDocument, DetailsSection, EntityType, FieldRef, Intent, Link, Node, Payload, Resolver, ServiceResolver } from '../../contract'
 import World, { Contribution, EntityFact, MergedEntity, Props } from '../../compose/World'
 import { deliverable } from '../../compose/IdentityTable'
 import { mergeRulesOf } from '../../compose/ontology'
@@ -22,6 +22,42 @@ export interface SourceHealth {
   error?: string
 }
 
+// An occurrence the world itself announces: when an entity of a type first appears, absorbs another, or changes a
+// property.
+export interface Announcement {
+  added?: string
+  merged?: string
+  changed?: string
+  property?: string
+  occurrence: string
+}
+
+// What one source answered for an intent: facts, sections of a details document, or a line of text.
+export interface Performed {
+  facts?: Contribution
+  details?: DetailsSection[]
+  text?: string
+}
+
+export interface IntentRun {
+  intent: Intent
+  target: string
+  params: Record<string, unknown>
+  viewer?: string
+  caller: { session: string, by: 'viewer' | 'agent' }
+  // The sources that can perform the intent, in precedence order.
+  bound: string[]
+  perform(source: string, target: { id: string, props: Props, own: Props }): Promise<Performed>
+  label(source: string): string
+  timeoutMs?: number
+}
+
+export type IntentAnswer = { type: 'message', text: string } | { type: 'details', details: DetailsDocument }
+
+const INTENT_TIMEOUT_MS: number = 20000
+
+const capitalised = (name: string): string => name.charAt(0).toUpperCase() + name.slice(1)
+
 export interface WorldHubOptions {
   // For logs and activity ids.
   id: string
@@ -29,7 +65,7 @@ export interface WorldHubOptions {
   sources: string[]
   resolvers: Resolver[]
   types: EntityType[]
-  announce: Array<{ added: string, occurrence: string }>
+  announce: Announcement[]
   projection: Projection
   endpoints: Record<string, string>
   fetch: Fetch
@@ -52,7 +88,27 @@ const MAX_LOOKUPS_IN_FLIGHT: number = 2
 
 const RETRY_LOOKUP_MS: number = 60000
 
+export const HEALTH_KIND: string = 'Source'
+
+// The attrs of a health node, for a context to declare.
+export const HEALTH_FIELDS: FieldRef[] = [
+  { key: 'status', label: 'Status', role: 'primary' },
+  { key: 'received', label: 'Payloads received', type: 'number', role: 'secondary' },
+  { key: 'lastPayloadAt', label: 'Last payload', type: 'time', format: 'time', role: 'secondary' },
+  { key: 'error', label: 'Last error', role: 'detail' },
+  { key: 'evicted', label: 'Entities over the cap', type: 'number', role: 'detail' },
+]
+
+// An intent as the action a viewer runs: details for a details intent, otherwise a line saying what was found.
+export const intentAction = (intent: Intent): ActionDescriptor => ({
+  id: intent.intent, label: intent.label, ...(intent.description ? { description: intent.description } : {}),
+  target: 'node', match: { kind: intent.on }, effect: 'read', result: intent.result === 'details' ? 'details' : 'message',
+  ...(intent.params ? { params: intent.params } : {}),
+})
+
 export const OVERLAY_PREFIX: string = 'overlay:'
+
+export const RESULTS_PREFIX: string = 'results:'
 
 const slot = (fact: { type: string, key: string }): string => `${fact.type}\u0000${fact.key}`
 
@@ -91,6 +147,8 @@ export default class WorldHub {
 
   private _contributions: Map<string, Contribution> = new Map()
 
+  private _results: Map<string, Contribution> = new Map()
+
   private _health: Map<string, SourceHealth> = new Map()
 
   private _viewers: Map<string, Viewer> = new Map()
@@ -121,7 +179,13 @@ export default class WorldHub {
     this._world = this._newWorld()
   }
 
-  private _newWorld(sources: string[] = this._options.sources): World { return new World(mergeRulesOf(this._options.types, sources)) }
+  private _sharedSources(): string[] { return [...this._options.sources, ...this._options.sources.map((source) => RESULTS_PREFIX + source)] }
+
+  private _newWorld(): World { return new World(mergeRulesOf(this._options.types, this._sharedSources())) }
+
+  private _shared(): Map<string, Contribution> {
+    return new Map([...this._contributions, ...[...this._results].map(([source, c]): [string, Contribution] => [RESULTS_PREFIX + source, c])])
+  }
 
   get viewers(): number { return this._viewers.size }
 
@@ -152,11 +216,18 @@ export default class WorldHub {
     entry.overlay.contributions.set(OVERLAY_PREFIX + source, { entities: [...before.entities, ...contribution.entities], relations: [...before.relations, ...contribution.relations] })
   }
 
-  private _overlaySources(): string[] { return [...this._options.sources, ...this._options.sources.map((source) => OVERLAY_PREFIX + source)] }
+  private _overlaySources(): string[] { return [...this._sharedSources(), ...this._options.sources.map((source) => OVERLAY_PREFIX + source)] }
+
+  // Adds what a shared intent found, for every viewer, until the World is reset.
+  addResults(source: string, contribution: Contribution): void {
+    const before = this._results.get(source) ?? { entities: [], relations: [] }
+    this._results.set(source, { entities: [...before.entities, ...contribution.entities], relations: [...before.relations, ...contribution.relations] })
+  }
 
   // Forgets everything but the matching service's answers, which stay true.
   reset(): void {
     this._contributions.clear()
+    this._results.clear()
     this._health.clear()
     this._pending = []
     this._world = this._newWorld()
@@ -173,7 +244,7 @@ export default class WorldHub {
   private _byInput(contributions: ReadonlyMap<string, Contribution>): Map<string, EntityFact[]> {
     const out = new Map<string, EntityFact[]>()
     contributions.forEach((contribution, source) => {
-      const input = source.startsWith(OVERLAY_PREFIX) ? source.slice(OVERLAY_PREFIX.length) : source
+      const input = source.startsWith(OVERLAY_PREFIX) ? source.slice(OVERLAY_PREFIX.length) : source.startsWith(RESULTS_PREFIX) ? source.slice(RESULTS_PREFIX.length) : source
       out.set(input, [...(out.get(input) ?? []), ...contribution.entities])
     })
     return out
@@ -213,7 +284,7 @@ export default class WorldHub {
 
   refresh(): void {
     const now = this._options.now()
-    this._resolution = this._fill(this._world, this._contributions, this._options.sources)
+    this._resolution = this._fill(this._world, this._shared(), this._sharedSources())
     const events = this._world.takeEvents()
     const previous = this._graph
     const next = this._project(this._world, now)
@@ -229,7 +300,7 @@ export default class WorldHub {
     this._viewers.forEach((viewer) => {
       const overlay = viewer.overlay
       if (!overlay) { return }
-      const contributions = new Map([...this._contributions, ...overlay.contributions])
+      const contributions = new Map([...this._shared(), ...overlay.contributions])
       this._fill(overlay.world, contributions, this._overlaySources())
       const before = overlay.graph, after = this._project(overlay.world, now)
       overlay.graph = after
@@ -240,7 +311,7 @@ export default class WorldHub {
     })
 
     // The first world every source has filled is the starting point; only what appears after it is announced.
-    if (this._settled) { this._announce(previous, next, now) }
+    if (this._settled) { this._announce(previous, next, events, now) }
     this._settled = this._options.ready()
     const pending = this._pending
     this._pending = []
@@ -254,13 +325,94 @@ export default class WorldHub {
     this._askServices()
   }
 
-  private _announce(previous: Graph, next: Graph, now: number): void {
+  private _announce(previous: Graph, next: Graph, events: ReturnType<World['takeEvents']>, now: number): void {
     if (!this._options.announce.length) { return }
-    const before = ids(previous)
-    next.nodes.filter((node) => !before.has(node.id)).forEach((node) => this._options.announce.filter((rule) => rule.added === node.kind).forEach((rule) => {
+    const before = new Map(previous.nodes.map((node) => [node.id, node])), after = new Map(next.nodes.map((node) => [node.id, node]))
+    const send = (rule: Announcement, node: Node): void => {
       const activity: Activity = { id: this._activityId(), kind: rule.occurrence, at: new Date(now).toISOString(), node: node.id, ...(node.label ? { label: node.label } : {}) }
       this._viewers.forEach((viewer) => viewer.sink({ type: 'activity', activity }))
-    }))
+    }
+    this._options.announce.forEach((rule) => {
+      if (rule.added) { next.nodes.filter((node) => node.kind === rule.added && !before.has(node.id)).forEach((node) => send(rule, node)) }
+      if (rule.merged) {
+        new Set(events.filter((e) => e.type === 'merged' && e.entityType === rule.merged).map((e) => e.into)).forEach((id) => { const node = after.get(id); if (node && before.has(id)) { send(rule, node) } })
+      }
+      if (rule.changed && rule.property) {
+        next.nodes.filter((node) => node.kind === rule.changed && before.has(node.id)).forEach((node) => {
+          const was = before.get(node.id)?.attrs?.[rule.property as string], is = node.attrs?.[rule.property as string]
+          if (was !== undefined && is !== undefined && was !== is) { send(rule, node) }
+        })
+      }
+    })
+  }
+
+  private _audit(run: IntentRun, step: string, fields: Record<string, unknown>): void {
+    logger.info({ audit: 'intent', world: this._options.id, intent: run.intent.intent, target: run.target, session: run.caller.session, by: run.caller.by, step, paramKeys: Object.keys(run.params), ...fields }, 'intent')
+  }
+
+  /**
+   * runIntent
+   *
+   * @description Runs a read intent on an entity: on every source that binds it (`all`), or on the first source that
+   *              both binds it and contributes the entity (`owner`), in parallel and each within a time limit. What
+   *              the sources find joins the asking viewer's overlay, or the shared World when the intent's scope is
+   *              shared. Pending and finished occurrences mark the entity, a source that fails is named in the answer,
+   *              and every step leaves an audit line.
+   */
+
+  async runIntent(run: IntentRun): Promise<IntentAnswer> {
+    const { intent } = run
+    if (intent.effect !== 'read') { throw new Error(`${intent.label} is not a read; only reads run here`) }
+    const decomposition = intent.decomposition ?? 'all'
+    if (decomposition === 'sequence') { throw new Error(`${intent.label}: a sequence is for writes`) }
+    const entity = this.entity(run.target, run.viewer)
+    if (!entity) { throw new Error('that entity is not in the world') }
+    const shared = intent.scope === 'shared'
+    if (!shared && !run.viewer) { throw new Error(`${intent.label} answers to a viewer`) }
+    const sources = decomposition === 'owner' ? run.bound.filter((source) => entity.sources.includes(source)).slice(0, 1) : run.bound
+    if (!sources.length) { throw new Error(`no source can ${intent.label.toLowerCase()} this`) }
+
+    const started = this._options.now(), name = capitalised(intent.intent), on = { type: entity.type, key: entity.key }
+    const audience = shared ? undefined : run.viewer
+    this._audit(run, 'requested', { sources })
+    this.occur([{ type: `${name}Requested`, on }], audience)
+    this.refresh()
+    const before = ids(this.graph(run.viewer))
+
+    const timeoutMs = run.timeoutMs ?? INTENT_TIMEOUT_MS
+    const settled = await Promise.allSettled(sources.map((source) => Promise.race([
+      run.perform(source, { id: entity.id, props: entity.props, own: entity.bySource[source] ?? {} }),
+      new Promise<never>((_resolve, reject) => { setTimeout(() => reject(new Error(`no answer within ${Math.round(timeoutMs / 1000)} s`)), timeoutMs).unref?.() }),
+    ])))
+    const outcomes = sources.map((source, i) => {
+      const result = settled[i]
+      const ok = result.status === 'fulfilled'
+      this._audit(run, 'source', { source, outcome: ok ? 'ok' : 'failed', ...(ok ? {} : { reason: (result.reason as Error).message }), ms: this._options.now() - started })
+      return { source, ok, performed: ok ? result.value : undefined, reason: ok ? undefined : (result.reason as Error).message }
+    })
+    outcomes.forEach(({ source, performed }) => {
+      if (!performed?.facts) { return }
+      if (shared) { this.addResults(source, performed.facts) } else { this.addToOverlay(run.viewer as string, source, performed.facts) }
+    })
+    this.refresh()
+    const added = this.graph(run.viewer).nodes.filter((node) => !before.has(node.id)).length
+
+    const failed = outcomes.filter((o) => !o.ok)
+    const outcome = failed.length === outcomes.length ? 'Failed' : failed.length ? 'Partial' : 'Completed'
+    const counts = outcomes.map((o) => o.ok ? `${run.label(o.source)} ${o.performed?.facts?.entities.filter((e) => e.type === intent.on).length ?? 0}` : `${run.label(o.source)} failed (${o.reason})`)
+    const summary = `${counts.join(', ')}${intent.result === 'details' ? '' : `; ${added} new`}`
+    this.occur([{ type: `${name}${outcome}`, on, label: summary.slice(0, 2000) }], audience)
+    this.refresh()
+    this._audit(run, 'completed', { outcome: outcome.toLowerCase(), added, ms: this._options.now() - started })
+
+    if (intent.result === 'details') {
+      const sections: DetailsSection[] = outcomes.flatMap((o) => o.ok
+        ? (o.performed?.details ?? []).map((section) => ({ ...section, title: `${run.label(o.source)}: ${section.title}`.slice(0, 200) }))
+        : [{ title: `${run.label(o.source)} failed`.slice(0, 200), fields: [{ label: 'Reason', value: (o.reason ?? 'unknown').slice(0, 2000) }] }])
+      return { type: 'details', details: { sections: sections.slice(0, 12) } }
+    }
+    const texts = outcomes.flatMap((o) => o.performed?.text ? [`${run.label(o.source)}: ${o.performed.text}`] : [])
+    return { type: 'message', text: [summary, ...texts].join('. ').slice(0, 2000) }
   }
 
   private _activityId(): string { return `${this._options.id}-${++this._activities}` }

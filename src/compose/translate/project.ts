@@ -8,14 +8,39 @@ export interface Projection {
   labels?: Record<string, string>
   // Attrs every node gains, read the same way.
   attrs?: Record<string, string>
+  // Attrs from related entities: how many there are, and the centre of their positions.
+  aggregates?: Aggregate[]
+}
+
+// For entities of `type`, the entities that relate to them by `relation`.
+export interface Aggregate {
+  type: string
+  relation: string
+  count?: string
+  centroid?: { lat: string, lon: string }
+}
+
+const RAD: number = Math.PI / 180
+
+// The mean direction of points on a sphere, so a group across the antimeridian is centred where it is.
+export const centroid = (points: ReadonlyArray<{ lat: number, lon: number }>): { lat: number, lon: number } | undefined => {
+  if (!points.length) { return undefined }
+  let x = 0, y = 0, z = 0
+  points.forEach(({ lat, lon }) => {
+    x += Math.cos(lat * RAD) * Math.cos(lon * RAD)
+    y += Math.cos(lat * RAD) * Math.sin(lon * RAD)
+    z += Math.sin(lat * RAD)
+  })
+  const round = (v: number): number => Number(v.toFixed(4))
+  return { lat: round(Math.atan2(z, Math.hypot(x, y)) / RAD), lon: round(Math.atan2(y, x) / RAD) }
 }
 
 const isValue = (value: unknown): value is Value => typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))
 
-// What a projection's expressions read: the merged properties, with the entity's type, key, contributing sources and
-// the properties they disagree on.
+// What a projection's expressions read: the merged properties, with the entity's type, key, contributing sources,
+// what each source said, and the properties they disagree on.
 const viewOf = (entity: MergedEntity): Record<string, unknown> =>
-  ({ ...entity.props, type: entity.type, key: entity.key, sources: entity.sources, conflicts: entity.conflicts.map((c) => c.property), stub: entity.stub })
+  ({ ...entity.props, type: entity.type, key: entity.key, sources: entity.sources, bySource: entity.bySource, conflicts: entity.conflicts.map((c) => c.property), stub: entity.stub })
 
 export interface CompiledProjection {
   graph(world: World): { nodes: Node[], links: Link[] }
@@ -34,9 +59,25 @@ export const compileProjection = (projection: Projection = {}): CompiledProjecti
   const labels: Record<string, Evaluate> = compileAll(projection.labels ?? {})
   const derived: Record<string, Evaluate> = compileAll(projection.attrs ?? {})
 
-  const node = (entity: MergedEntity): Node => {
+  const aggregates = projection.aggregates ?? []
+
+  const aggregated = (world: World, entity: MergedEntity): Props => {
+    const out: Props = {}
+    aggregates.filter((rule) => rule.type === entity.type).forEach((rule) => {
+      const related = world.relations().filter((r) => r.type === rule.relation && r.to === entity.id).flatMap((r) => { const e = world.entity(r.from); return e ? [e] : [] })
+      if (rule.count) { out[rule.count] = related.length }
+      if (rule.centroid) {
+        const { lat, lon } = rule.centroid
+        const centre = centroid(related.flatMap((e) => typeof e.props[lat] === 'number' && typeof e.props[lon] === 'number' ? [{ lat: e.props[lat] as number, lon: e.props[lon] as number }] : []))
+        if (centre) { out[lat] = centre.lat; out[lon] = centre.lon }
+      }
+    })
+    return out
+  }
+
+  const node = (world: World, entity: MergedEntity): Node => {
     const view = viewOf(entity)
-    const attrs: Props = { ...entity.props }
+    const attrs: Props = { ...entity.props, ...(aggregates.length ? aggregated(world, entity) : {}) }
     Object.entries(derived).forEach(([name, evaluate]) => {
       const value = evaluate(view)
       if (isValue(value)) { attrs[name] = value }
@@ -48,7 +89,7 @@ export const compileProjection = (projection: Projection = {}): CompiledProjecti
 
   return {
     graph: (world) => ({
-      nodes: world.entities().map(node),
+      nodes: world.entities().map((entity) => node(world, entity)),
       links: world.relations().map((relation) => ({ source: relation.from, target: relation.to, kind: relation.type })),
     }),
     activity: (world, occurrence, id, now) => {
