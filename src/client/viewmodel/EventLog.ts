@@ -1,10 +1,24 @@
-import { Activity } from '../../contract'
+import { Activity, Node } from '../../contract'
 import { Scheduler, Store, createStore, createThrottle, realScheduler } from './store'
 
 export interface FieldChange {
   key: string
   from: unknown
   to: unknown
+}
+
+const COMPARED: Array<keyof Node> = ['label', 'kind', 'group', 'val', 'color', 'icon', 'desc', 'url']
+
+// What changed between two versions of a node: its top-level fields and each attrs key.
+export const fieldChanges = (before: Readonly<Node>, after: Readonly<Node>): FieldChange[] => {
+  const changes: FieldChange[] = []
+  COMPARED.forEach((key) => { if (before[key] !== after[key]) { changes.push({ key, from: before[key], to: after[key] }) } })
+  const keys = new Set([...Object.keys(before.attrs || {}), ...Object.keys(after.attrs || {})])
+  keys.forEach((key) => {
+    const from = before.attrs?.[key], to = after.attrs?.[key]
+    if (from !== to) { changes.push({ key: 'attrs.' + key, from, to }) }
+  })
+  return changes
 }
 
 export type LogEntry =
@@ -108,6 +122,8 @@ export default class EventLog {
 
   private _version: number = 0
 
+  private _updated: Map<string, number> = new Map()
+
   constructor(options: { scheduler?: Scheduler, isError?: (activity: Activity) => boolean } = {}) {
     this._scheduler = options.scheduler || realScheduler
     this._isError = options.isError || ((activity) => activity.kind.toLowerCase() === 'error')
@@ -137,6 +153,14 @@ export default class EventLog {
     this._throttle.mark()
   }
 
+  // When the viewer last received each node, for "received … ago".
+  touch(ids: Iterable<string>): void {
+    const now = this._scheduler.now()
+    for (const id of ids) { this._updated.set(id, now) }
+  }
+
+  updatedAt(id: string): number | undefined { return this._updated.get(id) }
+
   setErrorTest(isError: (activity: Activity) => boolean): void { this._isError = isError }
 
   activity(activity: Activity): void {
@@ -158,6 +182,7 @@ export default class EventLog {
   added(node: string, label?: string): void { this._push({ n: ++this._n, at: this._scheduler.now(), type: 'added', node, label }) }
 
   removed(node: string, label?: string): void {
+    this._updated.delete(node)
     ;[...this._entities.keys()].filter((key) => key === 'node:' + node || key.startsWith(`link:${node}→`) || key.endsWith(`→${node}`))
       .forEach((key) => this._entities.delete(key))
     this._push({ n: ++this._n, at: this._scheduler.now(), type: 'removed', node, label })
@@ -199,6 +224,7 @@ export default class EventLog {
 
   reset(): void {
     this._ring = []
+    this._updated.clear()
     this._entities.clear()
     this._all = new Buckets()
     this._errors = new Buckets()

@@ -28,6 +28,13 @@ export interface NodeInteractionDeps {
 
 type Target = { distance: number, ui?: any, entity?: Entity<any>, graph?: PickTarget }
 
+// Where pointer gestures go once a selection model exists. A click on a node still reaches the node's entity, whose
+// focus the selection follows; links, empty space and double-clicks come here.
+export interface PointerHandlers {
+  hover(target: PickTarget | null): void
+  select(target: PickTarget | null, details: boolean): void
+}
+
 /**
  * NodeInteractionManager
  *
@@ -52,6 +59,10 @@ export default class NodeInteractionManager {
 
   private _raycastTargetsVersion: number | undefined
 
+  private _handlers: PointerHandlers | undefined
+
+  private _modeAtPointerDown: InteractionMode = 'scene-focus'
+
   constructor(deps: NodeInteractionDeps) {
     this._deps = deps
   }
@@ -61,6 +72,8 @@ export default class NodeInteractionManager {
   set currentNode(node: Entity<any> | undefined) { this._currentNode = node }
 
   get isIntersecting(): boolean { return this._isIntersecting }
+
+  setHandlers(handlers: PointerHandlers | undefined): void { this._handlers = handlers }
 
   /**
    * init
@@ -84,7 +97,8 @@ export default class NodeInteractionManager {
 
   private _initWindowListeners(): void {
 
-    window.addEventListener('pointerdown', (): void => { this._selectState = true })
+    // Pointer events come before mouse events, so this sees the mode before a canvas mousedown switches it.
+    window.addEventListener('pointerdown', (): void => { this._selectState = true; this._modeAtPointerDown = InteractionModeManager.mode })
     window.addEventListener('pointerup', (): void => { this._selectState = false })
     window.addEventListener('touchstart', (): void => { this._selectState = true })
     window.addEventListener('touchend', (): void => { this._selectState = false })
@@ -101,7 +115,11 @@ export default class NodeInteractionManager {
     const isCanvas = target.tagName === 'CANVAS' && target.closest('a-scene') !== null
     if (!isCanvas) { return }
 
-    if (!this._currentNode) { return }
+    if (!this._currentNode) {
+      if (!this._handlers) { return }
+      if (this._hover?.kind === 'link') { this._handlers.select(this._hover, false) } else if (!this._hover && this._modeAtPointerDown === 'scene-focus') { this._handlers.select(null, false) }
+      return
+    }
 
     const nodeEvent = event as NodePointerEventMessage
     if (this._currentNode instanceof Node) { nodeEvent.node = this._currentNode }
@@ -109,6 +127,10 @@ export default class NodeInteractionManager {
   }
 
   private _onDblClick(event: MouseEvent): void {
+    if (this._handlers) {
+      if (this._hover) { this._handlers.select(this._hover, true) }
+      return
+    }
     if (!this._currentNode) { return }
     this._currentNode.onDblClick(event)
   }
@@ -127,6 +149,8 @@ export default class NodeInteractionManager {
       target.ui.setState('selected')
     } else if (target?.entity) {
       target.entity.onClick()
+    } else if (this._handlers) {
+      this._handlers.select(target?.graph?.kind === 'link' ? target.graph : null, false)
     }
   }
 
@@ -194,7 +218,7 @@ export default class NodeInteractionManager {
 
     return {
       distance: pick.distance,
-      graph: { kind: pick.kind, id: pick.id },
+      graph: { kind: pick.kind, id: pick.id, ...(pick.ends ? { ends: pick.ends } : {}) },
       entity: (pick.kind === 'node') ? this._deps.resolveNode(pick.id) : undefined,
     }
   }
@@ -206,6 +230,7 @@ export default class NodeInteractionManager {
 
     this._hover = target
     this._deps.renderer.setHover(target)
+    this._handlers?.hover(target)
 
     const canvas = document.querySelector('a-scene canvas')
     canvas?.classList.toggle('a-mouse-cursor-hover', !!target && !this._deps.pointer.isImmersive && !document.pointerLockElement)

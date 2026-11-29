@@ -2,6 +2,9 @@
   position: absolute;
   z-index: 1100;
   pointer-events: none;
+  color: #e6edf3;
+  text-align: left;
+  font-family: "Roboto", "Helvetica", "Arial", sans-serif;
 }
 
 .hud-status {
@@ -12,31 +15,32 @@
   z-index: 2;
 }
 
-.hud-sidebar-panel {
+.hud-left {
+  position: fixed;
+  z-index: 1;
+  top: 40px;
+  left: 0;
+  bottom: 40px;
+  pointer-events: none;
+}
+
+.hud-right {
   position: fixed;
   z-index: 1;
   top: 40px;
   right: 0;
-  width: 340px;
-  height: calc(100% - 40px);
-  text-align: left;
+  bottom: 40px;
+  display: flex;
+  flex-direction: column;
   pointer-events: none;
 }
 
-.hud-sidebar-panel .toggle-btn {
-  top: 0;
-  margin: 8px;
-  transition: all .3s ease-in-out;
-}
-
-.hud-sidebar-panel.open .toggle-btn {
-  right: auto;
-  left: -64px;
-}
-
-.hud-sidebar-panel.closed .toggle-btn {
+.hud-bottom {
+  position: fixed;
+  z-index: 2;
+  left: 0;
   right: 0;
-  left: auto;
+  bottom: 0;
 }
 
 .display-window {
@@ -50,24 +54,17 @@
   font-size: 13px;
   text-align: left;
   transition: all .3s ease-in-out;
-  border-radius: 0 0 0 8px;
+  border-radius: 0 0 8px 0;
   pointer-events: auto;
   background-color: #15171c;
   color: #e6edf3;
   border: 1px solid #30363d;
   border-top: 0;
+  border-left: 0;
 }
 
 .display-window *, .display-window *::before, .display-window *::after {
   box-sizing: border-box;
-}
-
-.display-window.open {
-  right: 0;
-}
-
-.display-window.closed {
-  right: -360px;
 }
 
 .display-window .MuiGrid-container {
@@ -84,13 +81,6 @@
 #hud .display-window .MuiInputBase-root {
   width: 100%;
   min-width: 0;
-}
-
-#bottomToggle {
-  position: fixed;
-  bottom: 20px;
-  left: 49%;
-  pointer-events: auto;
 }
 
 /* ─── Scene Focus: HUD is click-through ─── */
@@ -116,6 +106,9 @@
 }
 
 .events-graph-app[data-mode="hud"] #hud .display-window,
-.events-graph-app[data-mode="hud"] #hud .hud-status {
+.events-graph-app[data-mode="hud"] #hud .hud-status,
+.events-graph-app[data-mode="hud"] #hud .hud-bottom,
+.events-graph-app[data-mode="hud"] #hud .eg-left-rail > *,
+.events-graph-app[data-mode="hud"] #hud .eg-context-panel {
   pointer-events: auto;
 }

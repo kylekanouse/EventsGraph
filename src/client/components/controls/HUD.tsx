@@ -1,123 +1,68 @@
-import React from "react"
-import { OpenFeedRequest } from "../../../contract"
-import IHUDProps from "../../domain/IHUDProps"
-import RequestControls from './requests/RequestControls'
-import Button from '../form/EGCircularButton'
-import RoomControls from './room/RoomControls'
-import BottomDrawer from './BottomDrawer'
-import InteractionModeManager from '../../lib/InteractionModeManager'
+import React, { useEffect, useState } from 'react'
+import { Box } from '@mui/material'
+import IHUDProps from '../../domain/IHUDProps'
 import StatusBar from '../hud/StatusBar'
 import Toasts from '../hud/Toasts'
+import ContextPanel from '../hud/ContextPanel'
+import HoverCard from '../hud/HoverCard'
+import EventDock from '../hud/EventDock'
+import LeftRail, { RailPanel } from '../hud/LeftRail'
 import { typing } from '../hud/hudKeys'
-/**
- * requestTogglerBtnIcon
- *
- * @description Semantic icon ID to be used for requests toggler button
- * @constant
- */
-
-const requestTogglerBtnIcon: string = 'plus'
-
-/**
- * IHUDState
- *
- * @description Interface for request controls state object
- * @interface
- */
-
-interface IHUDState {
-  requestControlsVisible: boolean
-}
 
 /**
  * HUD
  *
- * @class
- * @extends {React.Component}
+ * @description The desktop renderer: status bar, sources and room on the left, the context panel on the right,
+ *              the event dock along the bottom, the hover card and failure toasts. <kbd>`</kbd> hides and shows the
+ *              panels, Enter opens details for the selection, and Esc in the HUD closes details, then the selection.
  */
 
-export default class HUD extends React.Component<IHUDProps, IHUDState> {
+const HUD = ({ onRequestControlsUpdate, room, selectedRequest, viewer }: IHUDProps) => {
 
-  /**
-   * constructor
-   *
-   * @param {any} props 
-   */
+  const [panels, setPanels] = useState(true)
+  const [rail, setRail] = useState<RailPanel>('sources')
+  const [dock, setDock] = useState(false)
+  const [errorsOnly, setErrorsOnly] = useState(false)
 
-  constructor(props: any) {
-
-    super(props)
-
-    this.state             = {requestControlsVisible: true}
-
-    this.onKeyUp           = this.onKeyUp.bind(this)
-  }
-
-  /**
-   * onRequestControlUpdate
-   *
-   * @param {OpenFeedRequest} resp
-   */
-
-  onRequestControlsUpdate = (resp: OpenFeedRequest): void => {
-    this.props.onRequestControlsUpdate(resp)
-  }
-
-  /**
-   * toggleSideBar
-   */
-
-  toggleSideBar = (event?: React.MouseEvent<HTMLButtonElement>): void => {
-    const willBeVisible = !this.state.requestControlsVisible
-    this.setState({requestControlsVisible: willBeVisible})
-
-    if (willBeVisible) {
-      InteractionModeManager.enterHudMode()
-    } else {
-      InteractionModeManager.enterSceneFocus()
+  useEffect(() => {
+    if (!viewer) { return }
+    const onKey = (event: KeyboardEvent): void => {
+      if (typing() || document.querySelector('.MuiModal-root')) { return }
+      if (event.code === 'Backquote') {
+        setPanels((visible) => {
+          if (visible) { viewer.useScene() } else { viewer.useHud() }
+          return !visible
+        })
+      }
+      if (event.key === 'Enter' && viewer.selection.state.selected) { viewer.selection.openDetails() }
+      if (event.key === 'Escape' && viewer.hudActive()) {
+        if (viewer.selection.state.details) { viewer.selection.closeDetails(); event.stopPropagation() } else if (viewer.selection.state.selected) { viewer.selection.clear(); event.stopPropagation() }
+      }
     }
-  }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [viewer])
 
-  onKeyUp = (event: KeyboardEvent): void => {
-    if (event.code === 'Backquote' && !typing()) {
-      this.toggleSideBar()
-    }
-  }
+  const showErrors = (): void => { setDock(true); setErrorsOnly(true) }
 
-  componentDidMount(){
-    document.addEventListener("keydown", this.onKeyUp, false)
-  }
-
-  componentWillUnmount(){
-    document.removeEventListener("keydown", this.onKeyUp, false)
-  }
-
-  /**
-   * render
-   *
-   * @returns
-   */
-
-   render() {
-    return (
-      <div id='hud'>
-        {this.props.viewer && <div className='hud-status'><StatusBar viewer={this.props.viewer} /></div>}
-        <div className={'hud-sidebar-panel ' + (this.state.requestControlsVisible ? 'open' : 'closed')}>
-          <div className='toggle-btn'>
-            <Button onClick={this.toggleSideBar} icon={requestTogglerBtnIcon} toggleState={this.state.requestControlsVisible}></Button>
-          </div>
-          <div 
-            className={this.state.requestControlsVisible 
-            ? "display-window open"
-            : "display-window closed"}
-          >
-            <RequestControls onControlsUpdate={this.onRequestControlsUpdate} selected={this.props.selectedRequest}></RequestControls>
-            {this.props.room && <RoomControls room={this.props.room} />}
-          </div>
+  return (
+    <div id='hud'>
+      {viewer && <div className='hud-status'><StatusBar viewer={viewer} onShowErrors={showErrors} /></div>}
+      {panels && (
+        <div className='hud-left'>
+          <LeftRail panel={rail} onPanel={setRail} onOpen={onRequestControlsUpdate} selectedRequest={selectedRequest} room={room} />
         </div>
-        <BottomDrawer></BottomDrawer>
-        {this.props.viewer && <Toasts viewer={this.props.viewer} />}
-      </div>
-    )
-  }
+      )}
+      {viewer && panels && <div className='hud-right'><ContextPanel viewer={viewer} /></div>}
+      {viewer && (
+        <Box className='hud-bottom'>
+          <EventDock viewer={viewer} open={dock} onOpen={setDock} errorsOnly={errorsOnly} onErrorsOnly={setErrorsOnly} />
+        </Box>
+      )}
+      {viewer && <HoverCard viewer={viewer} />}
+      {viewer && <Toasts viewer={viewer} />}
+    </div>
+  )
 }
+
+export default HUD

@@ -44,10 +44,11 @@ the graph contract, the source protocols, encoding profiles, the viewer protocol
 | `src/server/transport/` | The Socket.IO viewer protocol and the HTTP API |
 | `src/server/agent/`, `src/server/room/` | Agent control over MCP; rooms and presence |
 | `src/client/app/` | The composition root: builds the scene, feed, view models and bridges, and opens feeds |
-| `src/client/viewmodel/` | Plain TypeScript view models every renderer reads: selection and, as they are added, feed status, the event log, filters and details. No React, three.js or A-Frame |
+| `src/client/viewmodel/` | Plain TypeScript view models every renderer reads: selection, feed status, the event log, the view filter, resolved meaning, entity details and the legend. No React, three.js or A-Frame |
 | `src/client/feed/` | The viewer's feed and how its messages reach the scene and its observers |
 | `src/client/engine/` | The scene engine: store, worker layout, instanced rendering, activity and audio |
-| `src/client/lib/`, `src/client/components/` | Interaction, VR controls and panels, and the React HUD |
+| `src/client/components/hud/` | The desktop HUD: status bar, context panel, details, legend, hover card, event dock, Find. It reads view models only |
+| `src/client/lib/`, `src/client/components/` | Interaction, VR controls and panels, and the request and room forms |
 
 ## Checks
 

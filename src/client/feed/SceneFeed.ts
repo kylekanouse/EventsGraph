@@ -14,7 +14,7 @@ export interface FeedOutcome {
   changes?: ChangeSet
   // Why the scene refused a delta.
   rejected?: string
-  // Each upserted node as it was before the delta; only for observers that ask.
+  // Each upserted or removed node as it was before the delta; only for observers that ask.
   previous?: ReadonlyMap<Id, Readonly<SceneNode>>
 }
 
@@ -93,7 +93,7 @@ export default class SceneFeed {
         break
       case 'delta': {
         this._beforeData()
-        const previous = this._previous(valid.delta.upsertNodes)
+        const previous = this._previous([...(valid.delta.upsertNodes || []), ...(valid.delta.removeNodes || []).map((id) => ({ id }))])
         const result = this._renderer.applyDelta({ feed: valid.feed, seq: valid.seq, ...valid.delta })
         outcome = result.ok ? { changes: result.changes, previous } : { rejected: result.reason }
         break

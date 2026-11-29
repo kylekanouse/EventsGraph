@@ -17,7 +17,7 @@ import CommandPrev from './commands/CommandPrev'
 import KeysController from './KeysController'
 import Entity from './Entity'
 import Stats from 'stats.js'
-import { Id, SceneRenderer } from '../engine/scene/SceneRenderer'
+import { Id, NodeState, SceneRenderer } from '../engine/scene/SceneRenderer'
 import SceneFeed, { FeedObserver } from '../feed/SceneFeed'
 import SceneEntityBridge from './SceneEntityBridge'
 import AFramePointerSource from '../engine/host/AFramePointerSource'
@@ -34,7 +34,9 @@ import FocusManager from './FocusManager'
 import InteractionModeManager from './InteractionModeManager'
 import NodeFocusedObserved from './observers/NodeFocusedObserved'
 import { NodeFocusedMessage } from '../types/NodeFocusedMessage'
-import { LegacyFocus } from './SelectionBridge'
+import SelectionBridge, { LegacyFocus } from './SelectionBridge'
+import ViewFilter from '../viewmodel/ViewFilter'
+import { EntityRef } from '../viewmodel/refs'
 
 /**
  * CONST
@@ -75,9 +77,13 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
   private _feed                       : SceneFeed
 
-  private _kindFilter                 : Set<string> | undefined
+  private _filter                     : ViewFilter                    = new ViewFilter()
 
-  private _hiddenByFilter             : Set<Id>                       = new Set()
+  private _selected                   : () => EntityRef | undefined   = () => undefined
+
+  private _drawn                      : Map<Id, NodeState>            = new Map()
+
+  private _offFilter                  : Array<() => void>             = []
 
   /**
    * constructor
@@ -109,8 +115,8 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
                                   pointer: new AFramePointerSource(() => ele.querySelector('a-scene'), () => this.camera),
                                   resolveNode: (id: Id) => this._bridge.node(id),
                                 })
-    this._renderer.on('loaded', () => this._applyKindFilter())
-    this._renderer.on('changed', () => this._applyKindFilter())
+    this._renderer.on('loaded', () => this._applyFilter())
+    this._renderer.on('changed', () => this._applyFilter())
 
     // Create instance of VR controls
     this._vrControlsUI        = new VRControlsUI()
@@ -294,20 +300,13 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     return this
   }
 
-  // Re-applied after every change, so nodes that arrive later follow the filter too.
-  private _applyKindFilter(): void {
-    const filter = this._kindFilter
-    for (const node of this._renderer.nodes()) {
-      const hide = filter !== undefined && !filter.has(node.kind ?? '')
-      if (hide && !this._hiddenByFilter.has(node.id)) {
-        this._renderer.setNodeState(node.id, 'hidden')
-        this._hiddenByFilter.add(node.id)
-      } else if (!hide && this._hiddenByFilter.has(node.id)) {
-        this._renderer.setNodeState(node.id, 'default')
-        this._hiddenByFilter.delete(node.id)
-      }
-    }
-    ;[...this._hiddenByFilter].forEach((id) => { if (!this._renderer.node(id)) { this._hiddenByFilter.delete(id) } })
+  // Re-applied after every change, so nodes that arrive later follow the filter too. Only changed states are sent.
+  private _applyFilter(): void {
+    const states = this._filter.states(this._renderer, this._selected())
+    states.forEach((state, id) => {
+      if ((this._drawn.get(id) ?? 'default') !== state) { this._renderer.setNodeState(id, state) }
+    })
+    this._drawn = states
   }
 
   /**
@@ -367,7 +366,11 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
    * @returns {EventsGraph}
    */
 
-  activateControls(node: Node): EventsGraph { this._vrControlsUI.activate(node); return this }
+  // On a desktop the HUD selects and pages; the 3D prev/next controls are for a headset only.
+  activateControls(node: Node): EventsGraph {
+    if (this._sceneManager.renderer?.xr?.isPresenting) { this._vrControlsUI.activate(node) }
+    return this
+  }
 
   /**
    * activateCursor
@@ -393,8 +396,8 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     this._interactionManager.deactivateAllNodes(() => this.getFocusedNode())
     this._vrControlsUI.deactivate()
     this._renderer.clear()
-    this._kindFilter = undefined
-    this._hiddenByFilter.clear()
+    this._filter.reset()
+    this._drawn.clear()
 
     return this
   }
@@ -514,7 +517,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     if (!node) { return { ok: false, reason: `no node ${ref} in the scene` } }
 
     const handle = this._renderer.node(String(node.id))
-    if (this._hiddenByFilter.has(String(node.id))) { return { ok: false, reason: `node ${ref} is hidden by the kind filter` } }
+    if (this._filter.isHidden(handle?.kind)) { return { ok: false, reason: `node ${ref} is hidden by the kind filter` } }
 
     this.focusEntity(node)
     return { ok: true, node: { id: String(node.id), label: handle?.label, kind: handle?.kind } }
@@ -540,11 +543,22 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
   get renderer(): SceneRenderer { return this._renderer }
 
+  // The filter and selection the scene draws; the HUD, Find and the agent all change these view models.
+  attachViewModels(filter: ViewFilter, selected: () => EntityRef | undefined, onChange: Array<(cb: () => void) => () => void>, bridge: SelectionBridge): EventsGraph {
+    this._offFilter.forEach((off) => off())
+    this._filter = filter
+    this._selected = selected
+    this._offFilter = [filter.subscribe(() => this._applyFilter()), ...onChange.map((subscribe) => subscribe(() => this._applyFilter()))]
+    this._interactionManager.setHandlers(bridge)
+    this._applyFilter()
+    return this
+  }
+
   // No kinds shows every node again.
   setKindFilter(kinds?: string[] | null): { shown: number, hidden: number } {
-    this._kindFilter = kinds ? new Set(kinds) : undefined
-    this._applyKindFilter()
-    return { shown: this._renderer.size - this._hiddenByFilter.size, hidden: this._hiddenByFilter.size }
+    this._filter.showOnly(kinds ?? null, new Set([...this._renderer.nodes()].map((node) => node.kind ?? '')))
+    const hidden = [...this._drawn.values()].filter((state) => state === 'hidden').length
+    return { shown: this._renderer.size - hidden, hidden }
   }
 
   describeScene(options: { kind?: string, limit?: number } = {}): Record<string, unknown> {
@@ -557,7 +571,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
       const kind = node.kind ?? '(none)'
       kinds[kind] = (kinds[kind] || 0) + 1
       if (listed.length < limit && (options.kind === undefined || node.kind === options.kind)) {
-        listed.push({ id: node.id, label: node.label, kind: node.kind, ...(this._hiddenByFilter.has(node.id) ? { hidden: true as const } : {}) })
+        listed.push({ id: node.id, label: node.label, kind: node.kind, ...(this._filter.isHidden(node.kind) ? { hidden: true as const } : {}) })
       }
     }
 
@@ -568,7 +582,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
       linkCount: stats.links,
       kinds,
       focused: focused ? { id: String(focused.id), label: focused.label, kind: focused.kind } : null,
-      filter: this._kindFilter ? [...this._kindFilter] : null,
+      filter: this._filter.state.hiddenKinds.size ? [...new Set([...this._renderer.nodes()].map((node) => node.kind ?? ''))].filter((kind) => !this._filter.isHidden(kind)) : null,
       nodes: listed,
     }
   }

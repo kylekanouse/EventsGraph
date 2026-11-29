@@ -1,5 +1,5 @@
 import React from 'react'
-import { Box, Tooltip, Typography } from '@mui/material'
+import { Box, Chip, Tooltip, Typography } from '@mui/material'
 import WarningAmberIcon from '@mui/icons-material/WarningAmber'
 import SmartToyIcon from '@mui/icons-material/SmartToy'
 import GroupsIcon from '@mui/icons-material/Groups'
@@ -29,9 +29,10 @@ const Sep = () => <Box component="span" sx={{ color: 'divider', mx: 0.5 }}>|</Bo
  *              rate, warnings, Find, room and agent control.
  */
 
-const StatusBar = ({ viewer }: { viewer: Viewer }) => {
+const StatusBar = ({ viewer, onShowErrors }: { viewer: Viewer, onShowErrors?: () => void }) => {
 
   const status = useStore(viewer.status.store)
+  const filter = useStore(viewer.filter.store)
   const log = useStore(viewer.log.store)
   const counts = useStore(viewer.counts)
   const presence = useStore(viewer.presence)
@@ -70,6 +71,15 @@ const StatusBar = ({ viewer }: { viewer: Viewer }) => {
             <Typography variant="body2">{status.warnings}</Typography>
           </Box>
         </Tooltip>
+      )}
+      {log.errors60s > 0 && (
+        <Chip size="small" color="error" variant="outlined" label={`${log.errors60s} errors/min`} onClick={onShowErrors} sx={{ height: 22 }} />
+      )}
+      {filter.isolate && (
+        <Chip size="small" color="primary" label={`Isolated: ${viewer.inspector.title(filter.isolate)}`} onDelete={() => viewer.filter.isolate(undefined)} sx={{ height: 22 }} />
+      )}
+      {filter.hiddenKinds.size > 0 && (
+        <Chip size="small" variant="outlined" label={`${filter.hiddenKinds.size} kind${filter.hiddenKinds.size === 1 ? '' : 's'} hidden`} onDelete={() => viewer.filter.showOnly(null, [])} sx={{ height: 22 }} />
       )}
       <Box sx={{ flex: 1 }} />
       <FindBox viewer={viewer} />

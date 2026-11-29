@@ -44,6 +44,10 @@ const RETIRED: Array<{ name: string, pattern: RegExp, reason: string, allowedIn?
   { name: 'GraphDataService', pattern: /GraphDataService/, reason: 'FeedClient holds the viewer\'s feed' },
   { name: 'ActiveNodesDisplay', pattern: /ActiveNodesDisplay/, reason: 'the status bar shows what is loaded' },
   { name: 'Active Node count', pattern: /Active Node count/, reason: 'the HUD shows feed and selection, not open 3D panels' },
+  { name: 'BottomDrawer', pattern: /BottomDrawer|bottomToggle/, reason: 'the legend in the context panel is the kind filter' },
+  { name: 'NodeTypesSelectDisplay', pattern: /NodeTypesSelectDisplay/, reason: 'the legend in the context panel is the kind filter' },
+  { name: 'ActiveType', pattern: /ActiveType/, reason: 'the kind filter is called a kind filter' },
+  { name: '_applyKindFilter', pattern: /_applyKindFilter|_hiddenByFilter/, reason: 'ViewFilter decides what is hidden' },
   { name: 'ContractAdapter', pattern: /ContractAdapter|FromContract\b/, reason: 'the scene\'s types are the contract\'s' },
 ]
 
@@ -98,7 +102,7 @@ describe('architecture: client layers', () => {
       return [
         ...[...graph.imports.get(file) || []]
           .filter((target) => !target.startsWith('src/contract/') && !target.startsWith('src/client/viewmodel/'))
-          .filter((target) => target !== SCENE_PORT || !/import type [^;]*SceneRenderer'/.test(text) || /^import (?!type)[^;]*SceneRenderer'/m.test(text))
+          .filter((target) => target !== SCENE_PORT || /^import (?!type )[^\n]*\/SceneRenderer'/m.test(text))
           .map((target) => `${file} -> ${target}`),
         ...[...graph.packages.get(file) || []].map((pkg) => `${file} -> ${pkg}`),
       ]

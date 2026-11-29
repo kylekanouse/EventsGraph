@@ -79,7 +79,8 @@ export interface SceneEncoding {
   activity(activity: SceneActivity, context: ActivityContext): ActivityInstruction
 }
 
-export interface PickTarget { kind: 'node' | 'link', id: Id }
+// A link target names its ends as well as its key.
+export interface PickTarget { kind: 'node' | 'link', id: Id, ends?: { source: Id, target: Id } }
 
 export type PickResult = (PickTarget & { distance: number }) | null
 

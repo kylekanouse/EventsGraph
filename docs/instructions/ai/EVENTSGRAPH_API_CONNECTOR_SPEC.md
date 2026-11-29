@@ -424,11 +424,22 @@ type EncodingProfile = {
 
 ### 6.4 Interaction
 
-- **Hover** brightens a node and shows its label.
-- **Select** (click, gaze or controller) draws the node in the active colour at 1.3× size, opens its panel (label,
-  `desc`, `url`) and moves the camera to it.
-- **Next / previous** step through nodes, optionally only those of the kinds chosen in the HUD.
-- **Filter by kind** hides other nodes, with their links and activities, including nodes that arrive later.
+- **Hover** brightens a node or link and, after a short delay, shows a card with its title, kind and up to three
+  values.
+- **Select** (click, gaze or controller trigger) a node: it is drawn in the active colour at 1.3× size, the camera
+  moves to it, and the right-hand panel shows it: its key fields and what each sets in the encoding, its other
+  fields, its connections with direction and kind, and its activity in the last minute. A click on a link selects the
+  link. A click on empty space, <kbd>Esc</kbd> in the HUD, or ✕ clears the selection.
+- **Details** (double-click, <kbd>Enter</kbd>, or *Details*) widens the panel to the full record: every field and
+  connection, recent activity and field changes, the record as received, and the node's `url` if it is http(s).
+- **Next / previous** (‹ › in the panel) step through visible nodes by title.
+- **Isolate** keeps the selected entity and its neighbours bright and dims the rest.
+- **Filter by kind** (the kind rows of the legend in the panel's Overview) hides nodes of a kind, with their links and
+  activities, including nodes that arrive later.
+- **Legend.** The Overview reads the encoding back: every colour a rule sets, what sets size, how activities look,
+  and a sampled row for nodes no rule colours.
+- **Events.** The dock along the bottom lists activities and graph changes as they arrive, newest first, with an
+  errors-only filter and pause.
 
 ### 6.5 Budgets
 

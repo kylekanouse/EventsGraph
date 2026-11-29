@@ -400,7 +400,7 @@ export default class EngineRenderer implements SceneRenderer {
       const distance = onRay.distanceTo(o)
       if (!best || distance < best.distance) {
         const link = store.linkAt(slot)
-        if (link) { best = { kind: 'link', id: link.key, distance } }
+        if (link) { best = { kind: 'link', id: link.key, ends: { source: link.source, target: link.target }, distance } }
       }
     }
 

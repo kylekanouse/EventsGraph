@@ -9,12 +9,21 @@ import Selection from '../viewmodel/Selection'
 import FeedStatus from '../viewmodel/FeedStatus'
 import EventLog from '../viewmodel/EventLog'
 import { find } from '../viewmodel/find'
-import { createStore } from '../viewmodel/store'
+import { createStore, createThrottle } from '../viewmodel/store'
+import ViewFilter from '../viewmodel/ViewFilter'
+import Semantics from '../viewmodel/Semantics'
+import { fieldChanges } from '../viewmodel/EventLog'
+import { DetailsInputs, buildDetails, buildHoverSummary, buildOverview, nodeOrder } from '../viewmodel/EntityDetails'
+import { legendFromEncoding } from '../viewmodel/legend'
+import { EntityRef, isNodeRef, sameRef } from '../viewmodel/refs'
+import { Rgb, SceneEncoding } from '../engine/scene/SceneRenderer'
+import { createProfileEncoding } from '../encoding/encode'
+import { createDefaultEncoding } from '../engine/render/defaultEncoding'
 import InteractionModeManager from '../lib/InteractionModeManager'
 import FocusManager from '../lib/FocusManager'
 import { parseBenchParams } from '../bench/fixtures'
 import { startBenchmark } from '../bench/BenchmarkRunner'
-import { Presence, SceneCounts, Viewer } from './Viewer'
+import { Inspector, Presence, SceneCounts, Viewer } from './Viewer'
 
 export interface ComposedViewer extends Viewer {
   scene: EventsGraphRenderer
@@ -51,7 +60,9 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const room = new RoomClient(socket)
   const status = new FeedStatus()
   const log = new EventLog()
-  const counts = createStore<SceneCounts>({ nodes: 0, links: 0 })
+  const filter = new ViewFilter()
+  const semantics = createStore<Semantics>(Semantics.empty)
+  const counts = createStore<SceneCounts>({ nodes: 0, links: 0, version: 0 })
   const presence = createStore<Presence>({ people: 0 })
   const agentAllowed = agentControlFromQuery(search)
   let manifests: Manifest[] = []
@@ -67,15 +78,68 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     })
 
   const unobserve = scene.observeFeed({
+    wantsPrevious: true,
     onMessage: (message, outcome): void => {
       status.message(message, outcome)
       if (message.type === 'activity') { log.activity(message.activity) }
+      if (message.type === 'snapshot') { log.touch(message.graph.nodes.map((node) => node.id)) }
+      if (message.type === 'delta' && outcome.changes) {
+        const { changes, previous } = outcome
+        changes.removedNodes.forEach((id) => log.removed(id, previous?.get(id)?.label))
+        changes.addedNodes.forEach((id) => log.added(id, renderer.record(id)?.label))
+        changes.updatedNodes.forEach((id) => {
+          const before = previous?.get(id), after = renderer.record(id)
+          if (before && after) { log.changed(id, fieldChanges(before, after), after.label) }
+        })
+        log.touch([...changes.addedNodes, ...changes.updatedNodes])
+      }
     },
     onInvalid: (): void => { status.invalid() },
   })
 
-  const countScene = (): void => { counts.set({ nodes: renderer.size, links: renderer.stats().links }) }
-  const offScene = [renderer.on('loaded', countScene), renderer.on('changed', countScene)]
+  let version = 0
+  const countThrottle = createThrottle(() => counts.set({ nodes: renderer.size, links: renderer.stats().links, version: ++version }), 250)
+  const exists = (ref: EntityRef): boolean => isNodeRef(ref) ? renderer.record(ref.node) !== undefined : renderer.linkRecord(ref.link.source, ref.link.target) !== undefined
+  const onScene = (): void => {
+    countThrottle.mark()
+    selection.forget(exists)
+    const isolated = filter.state.isolate
+    if (isolated && !exists(isolated)) { filter.isolate(undefined) }
+  }
+  const offScene = [renderer.on('loaded', onScene), renderer.on('changed', onScene)]
+
+  let lastSelected: EntityRef | undefined
+  scene.attachViewModels(filter, () => selection.state.selected, [(cb) => selection.subscribe((state) => {
+    if (sameRef(state.selected, lastSelected)) { return }
+    lastSelected = state.selected
+    cb()
+  })], bridge)
+
+  // The same encoding the scene draws with, so swatches match what is on screen.
+  let encoding: SceneEncoding = createDefaultEncoding()
+  const swatch = (node: Parameters<SceneEncoding['node']>[0]): Rgb => encoding.node(node).color
+  const inputs = (): DetailsInputs => ({
+    reader: renderer,
+    log,
+    semantics: semantics.get(),
+    source: status.state.title,
+    swatch,
+  })
+  const titleOf = (ref: EntityRef): string => {
+    const title = (id: string): string => renderer.record(id)?.label || id
+    return isNodeRef(ref) ? title(ref.node) : `${title(ref.link.source)} → ${title(ref.link.target)}`
+  }
+  const inspector: Inspector = {
+    details: (ref, previous) => buildDetails(ref, inputs(), previous),
+    hover: (ref) => buildHoverSummary(ref, inputs()),
+    overview: () => buildOverview(inputs()),
+    legend: () => legendFromEncoding(semantics.get().profile, [...renderer.nodes()].flatMap((handle) => {
+      const record = renderer.record(handle.id)
+      return record ? [record] : []
+    }), swatch),
+    step: (by) => selection.step(nodeOrder(inputs(), (kind) => !filter.isHidden(kind)), by),
+    title: titleOf,
+  }
   const offRoom = room.onChange((state) => presence.set({ room: state.room, people: state.room ? state.participants.length + 1 : 0 }))
   const logTimer = setInterval(() => log.tick(), LOG_TICK_MS)
 
@@ -89,12 +153,19 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     return context
   }
 
+  const useContext = (context: ManifestContext | undefined): void => {
+    scene.setEncodingProfile(context?.encoding)
+    encoding = context?.encoding ? createProfileEncoding(context.encoding) : createDefaultEncoding()
+    semantics.set(new Semantics(context))
+    countThrottle.mark()
+  }
+
   const applyEncodingFor = async (request: OpenFeedRequest): Promise<void> => {
     try {
-      scene.setEncodingProfile((await contextFor(request))?.encoding)
+      useContext(await contextFor(request))
     } catch (err) {
       console.warn('EventsGraph | could not read the oracle manifests', err)
-      scene.setEncodingProfile(undefined)
+      useContext(undefined)
     }
   }
 
@@ -114,6 +185,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       status.describe(found.title, found.streamable)
     })
     selection.reset()
+    filter.reset()
     log.reset()
     scene.clear().showLoader()
     const answer = await feeds.open(request)
@@ -138,16 +210,22 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   if (benchParams) { startBenchmark(scene, benchParams) }
 
   return {
-    scene, feeds, room, selection, status, log, counts, presence, agentAllowed, open,
+    scene, feeds, room, selection, filter, semantics, inspector, status, log, counts, presence, agentAllowed, open,
+    navigate: (url: string): void => {
+      if (!/^https?:\/\//i.test(url)) { return }
+      window.open(url, '_blank', 'noopener,noreferrer')
+    },
     retry: (): void => { if (lastRequest) { void open(lastRequest) } },
     find: (query) => find(renderer, query),
     useHud: (): void => { InteractionModeManager.enterHudMode() },
+    hudActive: (): boolean => InteractionModeManager.mode === 'hud',
     useScene: (): void => {
       InteractionModeManager.enterSceneFocus()
       FocusManager.restoreSceneFocus()
     },
     dispose: (): void => {
       clearInterval(logTimer)
+      countThrottle.dispose()
       offScene.forEach((off) => off())
       offRoom()
       unobserve()
