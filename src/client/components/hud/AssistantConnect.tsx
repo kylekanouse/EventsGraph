@@ -29,7 +29,7 @@ const OpenRouterSetup = ({ assistant, onConnected }: { assistant: AssistantContr
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         <Typography variant="body2">Use your own OpenRouter account. Signing in leaves this page and comes back to it; OpenRouter makes a key with the spending limit you set.</Typography>
-        <TextField size="small" label="Spending limit, US dollars" value={limit} onChange={(event) => setLimit(event.target.value)} inputProps={{ inputMode: 'decimal' }} />
+        <TextField size="small" label="Spending limit, US dollars" value={limit} onChange={(event) => setLimit(event.target.value)} slotProps={{ htmlInput: { inputMode: 'decimal' } }} />
         <FormControlLabel control={<Checkbox size="small" checked={remember} onChange={(event) => setRemember(event.target.checked)} />} label={<Typography variant="caption">Keep the key until this tab closes (otherwise until the page reloads)</Typography>} />
         <Button size="small" variant="outlined" onClick={() => { const value = Number(limit); void openRouter.signIn({ limit: Number.isFinite(value) && value > 0 ? value : undefined, remember }) }}>Sign in with OpenRouter</Button>
         {!pasting && <Button size="small" onClick={() => setPasting(true)}>Paste a key instead</Button>}

@@ -146,7 +146,7 @@ const AssistantPanel = ({ assistant }: { assistant: AssistantControls }) => {
           event.stopPropagation()
           if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send() }
         }}
-        inputProps={{ 'aria-label': 'Ask the assistant', maxLength: 2000 }}
+        slotProps={{ htmlInput: { 'aria-label': 'Ask the assistant', maxLength: 2000 } }}
       />
       <Box sx={{ display: 'flex', alignItems: 'center', mt: 0.5 }}>
         <Tooltip title="Slower, for questions that need analysis; this question only">

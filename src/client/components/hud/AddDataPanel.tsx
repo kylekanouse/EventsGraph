@@ -71,7 +71,7 @@ const AddDataPanel = ({ composition }: { composition: CompositionControls }) => 
         <ToggleButton value="translation">Bindings</ToggleButton>
       </ToggleButtonGroup>
       {format === 'translation' && (
-        <TextField label="Bindings (JSON)" value={translation} onChange={(e) => setTranslation(e.target.value)} multiline minRows={4} maxRows={12} fullWidth size="small" sx={{ mt: 1 }} inputProps={{ spellCheck: false, style: { fontFamily: 'monospace', fontSize: 12 } }} />
+        <TextField label="Bindings (JSON)" value={translation} onChange={(e) => setTranslation(e.target.value)} multiline minRows={4} maxRows={12} fullWidth size="small" sx={{ mt: 1 }} slotProps={{ htmlInput: { spellCheck: false, style: { fontFamily: 'monospace', fontSize: 12 } } }} />
       )}
 
       <SectionTitle>From a URL</SectionTitle>
@@ -85,7 +85,7 @@ const AddDataPanel = ({ composition }: { composition: CompositionControls }) => 
             <MenuItem value="socket">WebSocket</MenuItem>
           </Select>
         </FormControl>
-        {transport === 'fetch' && <TextField label="Every, s" value={every} onChange={(e) => setEvery(e.target.value)} size="small" inputProps={{ inputMode: 'numeric' }} />}
+        {transport === 'fetch' && <TextField label="Every, s" value={every} onChange={(e) => setEvery(e.target.value)} size="small" slotProps={{ htmlInput: { inputMode: 'numeric' } }} />}
       </Box>
       <Button variant="outlined" size="small" sx={{ mt: 1 }} disabled={!url.trim()} onClick={addUrl}>Add URL</Button>
 

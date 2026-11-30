@@ -1,5 +1,5 @@
 import React from "react"
-import { Box, Grid, Typography, FormControl, Select, MenuItem, SelectChangeEvent } from "@mui/material"
+import { Box, Stack, Typography, FormControl, Select, MenuItem, SelectChangeEvent } from "@mui/material"
 import { OpenFeedRequest, ManifestContext } from "../../../../contract"
 import IControlProps from "../../../domain/IControlsProps"
 import GeneratedRequestControls from './GeneratedRequestControls'
@@ -92,7 +92,7 @@ export default class RequestControls extends React.Component<IRequestControlsPro
     return (
       <div className='control-btn-container'>
         <Box>
-          <Grid container direction="column">
+          <Stack>
             <Typography variant="h6" sx={{ mb: 1 }}>Request graph</Typography>
             <FormControl size="small" fullWidth>
               <Select displayEmpty value={this.state.selected} onChange={this.handleSelectChange} MenuProps={{ disableRestoreFocus: true }}>
@@ -103,16 +103,16 @@ export default class RequestControls extends React.Component<IRequestControlsPro
               </Select>
             </FormControl>
             {this.state.problem && <Typography variant="body2" role="alert" sx={{ color: 'error.main', mt: 1 }}>{this.state.problem}</Typography>}
-          </Grid>
+          </Stack>
         </Box>
         {this.state.selected !== '' &&
-        <Grid container direction="column">
-          <Grid item>
+        <Stack>
+          <Box>
           {this.state.options.filter((opt) => opt.value === this.state.selected).map((opt) => (
             <GeneratedRequestControls key={`${opt.value}:${this.state.formKey}`} oracleId={opt.oracleId} context={opt.context} params={this.state.prefill} onControlsUpdate={this.handleControlsUpdate}></GeneratedRequestControls>
           ))}
-          </Grid>
-        </Grid>
+          </Box>
+        </Stack>
         }
       </div>
     )

@@ -288,6 +288,9 @@ conventions.
   up on exit. Its panels stay open and drafts are kept. View models and the headset panel are unaffected.
 - **React 19.** The client runs on React 19.3 and its types. The HUD renders as before. An error the HUD's error
   boundary catches is now also reported by React itself in the console.
+- **MUI 7.** The HUD uses @mui/material and @mui/icons-material 7.3, and renders as before. The Sources panel's
+  request form stacks with `Stack` instead of the legacy `Grid`, and inputs take their attributes through `slotProps`
+  instead of the deprecated `inputProps` and `secondaryTypographyProps`.
 - **zod 4.** The contract and server schemas use zod 4.6.7, which fixes GHSA-mrhx-c7xc-m3w5 (memory exhaustion while
   validating oversized collections, in every zod before 4.6.6). Messages in validation errors are worded as zod 4
   words them.

@@ -65,7 +65,7 @@ const Field = ({ name, property, value, onChange }: { name: string, property: Pa
       type={numeric ? 'number' : 'text'}
       value={Array.isArray(value) ? value.join(', ') : String(value ?? '')}
       helperText={property.description || (property.type === 'array' ? 'Separate values with commas' : undefined)}
-      inputProps={numeric ? { min: property.minimum, max: property.maximum, step: property.type === 'integer' ? 1 : 'any' } : { maxLength: property.maxLength }}
+      slotProps={{ htmlInput: numeric ? { min: property.minimum, max: property.maximum, step: property.type === 'integer' ? 1 : 'any' } : { maxLength: property.maxLength } }}
       onChange={(e) => onChange(e.target.value)}
     />
   )

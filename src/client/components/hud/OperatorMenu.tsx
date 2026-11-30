@@ -34,7 +34,7 @@ const OperatorMenu = ({ operator }: { operator: OperatorConsole }) => {
       <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
         {state.choices.map((choice) => (
           <MenuItem key={choice.key} disabled={state.busy} onClick={() => { setAnchor(null); void operator.run(choice) }}>
-            <ListItemText primary={choice.label} secondary={choice.description} secondaryTypographyProps={{ sx: { maxWidth: 320, whiteSpace: 'normal' } }} />
+            <ListItemText primary={choice.label} secondary={choice.description} slotProps={{ secondary: { sx: { maxWidth: 320, whiteSpace: 'normal' } } }} />
           </MenuItem>
         ))}
         {!state.choices.length && <MenuItem disabled>No controls this menu can run</MenuItem>}

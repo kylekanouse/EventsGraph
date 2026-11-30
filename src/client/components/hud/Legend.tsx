@@ -24,7 +24,7 @@ const Legend = React.memo(({ sections, layers }: { sections: LegendSection[], la
                 size="small"
                 checked={!layers.isKindHidden(row.kind)}
                 onChange={(e) => layers.setKindHidden(row.kind, !e.target.checked)}
-                inputProps={{ 'aria-label': `Show ${row.label}` }}
+                slotProps={{ input: { 'aria-label': `Show ${row.label}` } }}
                 sx={{ p: 0.25 }}
               />
             )}

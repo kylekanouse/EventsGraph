@@ -75,10 +75,6 @@
   box-sizing: border-box;
 }
 
-.display-window .MuiGrid-container {
-  align-items: stretch;
-}
-
 #hud .display-window .MuiFormControl-root {
   margin-bottom: 16px;
   display: block;
