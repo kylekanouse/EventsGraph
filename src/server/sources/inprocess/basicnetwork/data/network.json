@@ -8,7 +8,7 @@
       "val": 20,
       "icon": "./assets/images/content-provider.icon.png",
       "desc": "This is a description for a content provider A",
-      "url": "http://www.balancetheory.com"
+      "url": "https://example.com"
     },
     {
       "id": "com.ingestion-entity-b",
@@ -18,7 +18,7 @@
       "val": 20,
       "icon": "./assets/images/content-provider.icon.png",
       "desc": "This is a description for a content provider B",
-      "url": "http://www.balancetheory.com"
+      "url": "https://example.com"
     },
     {
       "id": "com.ingestion-entity-c",
@@ -28,7 +28,7 @@
       "val": 20,
       "icon": "./assets/images/content-provider.icon.png",
       "desc": "This is a description for a content provider C",
-      "url": "http://www.balancetheory.com"
+      "url": "https://example.com"
     },
     {
       "id": "com.distribution-entity-a",
@@ -38,7 +38,7 @@
       "val": 20,
       "icon": "./assets/images/publisher.icon.png",
       "desc": "This is a description for distribution service a",
-      "url": "http://www.balancetheory.com"
+      "url": "https://example.com"
     },
     {
       "id": "com.distribution-entity-b",
@@ -47,7 +47,7 @@
       "group": 1,
       "val": 20,
       "icon": "./assets/images/publisher.icon.png",
-      "url": "http://www.balancetheory.com"
+      "url": "https://example.com"
     },
     {
       "id": "com.distribution-entity-c",
@@ -57,7 +57,7 @@
       "val": 20,
       "icon": "./assets/images/publisher.icon.png",
       "desc": "This is a description for distribution service C",
-      "url": "http://www.balancetheory.com"
+      "url": "https://example.com"
     },
     {
       "id": "basicnetwork.ingestion",
@@ -66,7 +66,7 @@
       "group": 2,
       "val": 35,
       "icon": "./assets/images/ingestion.icon.png",
-      "url": "http://www.balancetheory.com"
+      "url": "https://example.com"
     },
     {
       "id": "basicnetwork.distribution",
@@ -76,7 +76,7 @@
       "val": 35,
       "icon": "./assets/images/distribution.icon.png",
       "desc": "This is a description for Distribution Service",
-      "url": "http://www.balancetheory.com"
+      "url": "https://example.com"
     },
     {
       "id": "basicnetwork.catalog",
@@ -85,7 +85,7 @@
       "group": 3,
       "val": 30,
       "icon": "./assets/images/catalog-service.icon.png",
-      "url": "http://www.balancetheory.com"
+      "url": "https://example.com"
     },
     {
       "id": "basicnetwork.assets",
@@ -94,7 +94,7 @@
       "group": 3,
       "val": 30,
       "icon": "./assets/images/assets-service.icon.png",
-      "url": "http://www.balancetheory.com"
+      "url": "https://example.com"
     },
     {
       "id": "basicnetwork.contracts",
@@ -103,7 +103,7 @@
       "group": 3,
       "val": 30,
       "icon": "./assets/images/contracts-service.icon.png",
-      "url": "http://www.balancetheory.com"
+      "url": "https://example.com"
     }
   ],
   "links": [
