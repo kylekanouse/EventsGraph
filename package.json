@@ -38,7 +38,7 @@
     "d3-force-3d": "^3.0.6",
     "dotenv": "^9.0.2",
     "express": "^4.22.3",
-    "express-rate-limit": "^8.3.2",
+    "express-rate-limit": "^8.7.5",
     "helmet": "^8.1.0",
     "jmespath": "0.16.0",
     "pino": "^10.3.1",
@@ -78,7 +78,7 @@
     "sass": "^1.32.13",
     "typescript": "^5.9.3",
     "vite": "^6.4.6",
-    "vitest": "^4.1.4"
+    "vitest": "^4.1.12"
   },
   "overrides": {
     "aframe-extras": {
