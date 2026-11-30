@@ -215,6 +215,8 @@ export default class Conversation {
 
   setThinking(thinking: boolean): void { this._patch({ thinking }) }
 
+  note(notice: string): void { this._patch({ notice }) }
+
   requestOpen(): void { this._patch({ openRequests: this.state.openRequests + 1 }) }
 
   presets(): Preset[] {

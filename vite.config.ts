@@ -1,12 +1,25 @@
-import { defineConfig, loadEnv } from 'vite'
+import { Plugin, defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { resolve } from 'path'
+
+// A-Frame's bundled layout-bmfont-text builds property getters with new Function, which a Content Security Policy
+// without 'unsafe-eval' refuses; the same getters without eval. The build fails if A-Frame stops matching.
+const BMFONT_GETTER = /function (\w)\((\w)\)\{return new Function\(\["return function "\+\2\+"\(\) \{","  return this\._"\+\2,"\}"\]\.join\("\\n"\)\)\(\)\}/
+
+const aframeWithoutEval = (): Plugin => ({
+  name: 'aframe-without-eval',
+  transform(code, id) {
+    if (!/[\\/]aframe[\\/]dist[\\/]aframe-[^\\/]*\.js$/.test(id)) { return null }
+    if (!BMFONT_GETTER.test(code)) { this.error(`A-Frame no longer matches the getter this build rewrites (${id}); check it for new Function`) }
+    return { code: code.replace(BMFONT_GETTER, 'function $1($2){return function(){return this["_"+$2]}}'), map: null }
+  },
+})
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, resolve(__dirname, 'src/server'), '')
 
   return {
-    plugins: [react()],
+    plugins: [react(), aframeWithoutEval()],
     root: 'src/client',
     publicDir: resolve(__dirname, 'public'),
     build: {

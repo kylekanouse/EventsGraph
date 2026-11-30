@@ -1,5 +1,8 @@
 import { Manifest, OpenFeedAnswer, OpenFeedRequest, RunActionAnswer, RunActionRequest } from '../../contract'
 import type ProviderDirectory from '../assistant/directory'
+import { OPENROUTER, listOpenRouterModels, openRouterConnection, openRouterProvider } from '../assistant/openrouter'
+import { finishSignIn, signInUrl } from '../assistant/oauth'
+import type { Fetch } from '../../models/stream'
 import type { EntityDetails, Overview } from '../viewmodel/EntityDetails'
 import type { LegendSection } from '../viewmodel/legend'
 import type Semantics from '../viewmodel/Semantics'
@@ -34,6 +37,36 @@ export interface AssistantDeps {
   rate(): { rate: number, errors60s: number }
   onContext(listener: () => void): () => void
   storage?: () => Storage | undefined
+  page?: PagePort
+  fetch?: Fetch
+}
+
+// The page's address, for a sign-in that leaves it and comes back.
+export interface PagePort {
+  search(): string
+  origin(): string
+  // Where a sign-in comes back to: this page, without its sign-in parameters.
+  callback(): string
+  go(url: string): void
+  forget(params: string[]): void
+  session(): Storage | undefined
+}
+
+export const browserPage: PagePort = {
+  search: () => window.location.search,
+  origin: () => window.location.origin,
+  callback: () => {
+    const url = new URL(window.location.href)
+    ;['code', 'state'].forEach((name) => url.searchParams.delete(name))
+    return url.toString()
+  },
+  go: (url) => { window.location.assign(url) },
+  forget: (params) => {
+    const url = new URL(window.location.href)
+    params.forEach((name) => url.searchParams.delete(name))
+    window.history.replaceState(window.history.state, '', url.toString())
+  },
+  session: () => { try { return window.sessionStorage } catch { return undefined } },
 }
 
 const CONNECTION_KEY: string = 'eventsgraph:assistant:connection'
@@ -138,6 +171,10 @@ export const createAssistant = (deps: AssistantDeps): AssistantControls & { disp
   }
 
   const providers = createStore<ProvidersState>({ loading: false, options: [], preferred: remembered() })
+  const fetcher: Fetch = deps.fetch ?? ((...args) => fetch(...args))
+  const page = deps.page ?? browserPage
+  const credentials = deps.directory.credentials
+  deps.directory.add(openRouterProvider(credentials, () => providers.get().preferred, () => page.origin(), fetcher))
 
   const connect = (optionId: string, credential?: { value: string, remember: boolean }): boolean => {
     const option = providers.get().options.find((candidate) => candidate.id === optionId)
@@ -163,6 +200,46 @@ export const createAssistant = (deps: AssistantDeps): AssistantControls & { disp
   const offContext = deps.onContext(() => conversation.contextChanged(deps.contextKey()))
   conversation.contextChanged(deps.contextKey())
 
+  const session = page.session()
+  if (session) {
+    void finishSignIn(page.search(), session, fetcher).then((signedIn) => {
+      if (!signedIn) { return }
+      page.forget(['code', 'state'])
+      credentials.set(OPENROUTER, signedIn.key, signedIn.remember)
+      conversation.note('Signed in to OpenRouter. Choose a model to use.')
+      conversation.requestOpen()
+    }).catch((err: Error) => {
+      page.forget(['code', 'state'])
+      conversation.note(`OpenRouter sign-in failed: ${err.message}`)
+      conversation.requestOpen()
+    })
+  }
+
+  const openRouter: AssistantControls['openRouter'] = {
+    hasKey: () => !!credentials.get(OPENROUTER),
+    setKey: (key, keep) => { if (key.trim()) { credentials.set(OPENROUTER, key.trim(), keep) } },
+    forget: () => {
+      credentials.clear(OPENROUTER)
+      if (conversation.state.connection?.provider === OPENROUTER) { conversation.disconnect() }
+    },
+    signIn: async ({ limit, remember: keep }) => {
+      const storage = page.session()
+      if (!storage) { conversation.note('Signing in needs this browser\'s session storage, which is not available; paste a key instead.'); return }
+      page.go(await signInUrl({ callback: page.callback(), limit, remember: keep, storage }))
+    },
+    models: () => listOpenRouterModels(fetcher),
+    connect: (model) => {
+      if (!credentials.get(OPENROUTER)) { return false }
+      const option = { id: `${OPENROUTER}:${model}`, available: true, connection: openRouterConnection(model) }
+      const port = deps.directory.port(option)
+      if (!port) { return false }
+      conversation.connect(port, option.connection)
+      remember(option.id)
+      providers.set({ ...providers.get(), preferred: option.id })
+      return true
+    },
+  }
+
   return {
     store: conversation.store,
     providers,
@@ -182,6 +259,7 @@ export const createAssistant = (deps: AssistantDeps): AssistantControls & { disp
       if (preset && conversation.state.connection) { void conversation.ask(preset.question) }
     },
     show: (ref) => { deps.commands.focus(ref) },
+    openRouter,
     dispose: () => {
       offContext()
       conversation.cancel()

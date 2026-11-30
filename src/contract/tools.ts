@@ -38,6 +38,9 @@ export const LINK_HANDLE = /^l\d{1,6}$/
 // Built on first use, so a bundle that never calls tools() leaves zod out.
 const build = (): ToolSpec[] => {
 
+  // Parsing without generated code, so a Content Security Policy without 'unsafe-eval' never refuses it.
+  z.config({ jitless: true })
+
   const NodeHandle = z.string().regex(NODE_HANDLE).describe('A node handle such as n12, from the scene data or a tool result')
 
   const LinkHandle = z.string().regex(LINK_HANDLE).describe('A link handle such as l3, from the scene data or a tool result')

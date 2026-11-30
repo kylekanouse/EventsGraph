@@ -11,6 +11,17 @@ export interface ProvidersState {
   preferred?: string
 }
 
+// OpenRouter with the viewer's own key: signed in through OpenRouter, or pasted.
+export interface OpenRouterControls {
+  hasKey(): boolean
+  setKey(key: string, remember: boolean): void
+  forget(): void
+  // Leaves the page for OpenRouter's sign-in; the page opens again with the key.
+  signIn(options: { limit?: number, remember: boolean }): Promise<void>
+  models(): Promise<Array<{ id: string, name: string }>>
+  connect(model: string): boolean
+}
+
 // What renderers may ask of the assistant.
 export interface AssistantControls {
   store: Store<AssistantState>
@@ -30,4 +41,5 @@ export interface AssistantControls {
   open(preset?: Preset): void
   // A citation's entity, selected and brought into view.
   show(ref: EntityRef): void
+  openRouter: OpenRouterControls
 }

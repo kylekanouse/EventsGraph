@@ -3,6 +3,7 @@ require('dotenv').config({ path: process.cwd() + '/src/server/.env' })
 
 import express, {Request, Response, Express} from 'express'
 import { logger } from './platform/logger'
+import { contentSecurityPolicy } from './platform/csp'
 import bodyParser from 'body-parser'
 import http, { Server } from "http"
 import helmet from 'helmet'
@@ -24,9 +25,7 @@ import RoomRegistry from './room/RoomRegistry'
 const app: Express = express() // define our app using express
 
 // Security middleware
-app.use(helmet({
-  contentSecurityPolicy: false  // Disable CSP initially (Three.js needs inline scripts)
-}))
+app.use(helmet({ contentSecurityPolicy: contentSecurityPolicy() }))
 
 const allowedOrigins = (process.env.CLIENT_BASE_URL || 'http://localhost:3000,http://localhost:3001,http://localhost:3002').split(',')
 

@@ -32,6 +32,10 @@ open another context. It runs on a model you bring:
 - **The server's model proxy**, for a headset or another device on the LAN: set `EVENTSGRAPH_ASSISTANT_MODEL_URL` and
   `EVENTSGRAPH_ASSISTANT_MODEL` (see `.env.example` and the spec, §7). Questions and scene text then go to the server
   and on to that model, with the operator's key if any.
+- **OpenRouter, with your own account.** Sign in from the panel (OpenRouter makes a key with the spending limit you
+  set) or paste a key, then choose a model that takes tools. The key stays in the browser: in memory, or until the tab
+  closes if you ask. Questions and scene text, including data you added yourself, go to OpenRouter and the model's
+  provider.
 
 View changes can be undone from their chips; reads and opening a context wait for your approval. Each answer has a
 trace of its model and tool calls. `npm run eval:assistant` runs the live evaluation against a local Ollama; it is
@@ -175,13 +179,16 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
   agencies' own published terms.
 - Grabbing, turning, scaling and teleporting in a headset have not been tried on a headset, nor has how large nodes
   and labels read at tabletop scale.
-- The assistant has no headset panel yet, and no cloud providers: keys held in the browser wait for a Content
-  Security Policy, which is still off.
+- The assistant has no headset panel yet. Its only cloud provider is OpenRouter; its sign-in and calls have been
+  checked against OpenRouter's documentation and with an invalid key, not with a real account.
 - Undoing an assistant's view change restores the selection, layers and view, not the camera; Home cannot be undone.
 - The assistant's live evaluation passed 100 of 100 runs (ten request types, ten each) with `gemma4:26b` on Ollama
   0.40.19, thinking off, over a synthetic scene on one machine; it says nothing about other models or versions. That
   model sometimes ends an answer with a leaked control token, which the panel removes.
 - Looking for LM Studio logs a refused connection in the browser console when it is not running.
+- The Content Security Policy keeps fetches open to any https origin and to localhost, because viewers add their own
+  sources by URL; `EVENTSGRAPH_CSP_CONNECT_SRC` narrows them. It was checked headless in Chromium with the built
+  client (three contexts and the assistant), not in a headset or other browsers.
 
 ## Licence
 

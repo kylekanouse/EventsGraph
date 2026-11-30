@@ -19,6 +19,13 @@ conventions.
   (`read`, `view`, `consequential`). The MCP control server registers its tools from it and gains `describe_entity`,
   `find`, `choose_view` and `home`; existing tool names and inputs are unchanged. The page answers agents and the
   assistant through one scene command seam.
+- **OpenRouter for the assistant.** Viewers sign in with OpenRouter (PKCE; the key it mints carries the spending
+  limit they set) or paste a key, and choose any model OpenRouter lists as taking tools. The key stays in the
+  browser, in memory unless they keep it for the tab.
+- **Content Security Policy.** The page runs only its own scripts: no inline scripts and no eval, so A-Frame's
+  bundled text layout is rewritten at build time without `new Function`, and zod parses without generated code.
+  Fetches stay open for viewers' own sources; `EVENTSGRAPH_CSP_CONNECT_SRC` narrows them and `EVENTSGRAPH_CSP=off`
+  turns the policy off.
 - **Model proxy** (`EVENTSGRAPH_ASSISTANT_*`): the server can carry viewers' model calls to one model its operator
   configures, over the viewer's socket, one call at a time per session, rate-, time- and output-limited, with no
   message text logged.
