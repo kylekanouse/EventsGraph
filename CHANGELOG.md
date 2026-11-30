@@ -286,6 +286,8 @@ conventions.
 - **The desktop HUD rests during an immersive session.** While the scene covers the page (a WebXR session, or
   A-Frame's fullscreen fallback) the HUD keeps what it last showed instead of re-rendering out of sight, and catches
   up on exit. Its panels stay open and drafts are kept. View models and the headset panel are unaffected.
+- **React 19.** The client runs on React 19.3 and its types. The HUD renders as before. An error the HUD's error
+  boundary catches is now also reported by React itself in the console.
 - **zod 4.** The contract and server schemas use zod 4.6.7, which fixes GHSA-mrhx-c7xc-m3w5 (memory exhaustion while
   validating oversized collections, in every zod before 4.6.6). Messages in validation errors are worded as zod 4
   words them.
