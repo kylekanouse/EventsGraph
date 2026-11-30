@@ -225,7 +225,7 @@ describe('agent control with a token', () => {
 describe('agent control sessions', () => {
 
   it('frees the slots of clients that left without ending their session', async () => {
-    const control = await startControlServer({ port: 0, idleSessionMs: 100, control: new SceneControl({ sessions: new SessionRegistry(), manifests: async () => [] }) })
+    const control = await startControlServer({ port: 0, idleSessionMs: 1000, control: new SceneControl({ sessions: new SessionRegistry(), manifests: async () => [] }) })
     try {
       for (let i = 0; i < 16; i++) {
         const left = new Client({ name: `left-${i}`, version: '1.0.0' })
@@ -235,7 +235,7 @@ describe('agent control sessions', () => {
       const refused = new Client({ name: 'too-soon', version: '1.0.0' })
       await expect(refused.connect(new StreamableHTTPClientTransport(new URL(control.url)))).rejects.toThrow()
 
-      await wait(150)
+      await wait(1100)
       const late = new Client({ name: 'late', version: '1.0.0' })
       await late.connect(new StreamableHTTPClientTransport(new URL(control.url)))
       expect((await late.listTools()).tools.length).toBe(15)
