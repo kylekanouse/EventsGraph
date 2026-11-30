@@ -6,8 +6,10 @@ const DEPTH: AxisSpec = { property: 'depthKm', domain: [0, 700], range: [1, 0.6]
 const DEPTHS = { values: [70, 300], labels: ['70 km', '300 km'] }
 
 const EARTH: FoundationSpec[] = [
-  { id: 'plates', label: 'Plate boundaries', primitive: 'lines', asset: 'pb2002-boundaries', style: { color: '#b07d48', opacity: 0.6 } },
-  { id: 'coastlines', label: 'Coastlines', primitive: 'lines', asset: 'ne-110m-coastlines', style: { color: '#8fb3d9', opacity: 0.75 } },
+  { id: 'plates', label: 'Plate boundaries', primitive: 'lines', asset: 'pb2002-boundaries', style: { color: '#ff6a3d', opacity: 0.85, dashed: true } },
+  { id: 'coastlines', label: 'Coastlines', primitive: 'lines', asset: 'ne-110m-coastlines', style: { color: '#e6eef7', opacity: 0.95 } },
+  { id: 'borders', label: 'Country borders', primitive: 'lines', asset: 'ne-110m-borders', style: { color: '#c8d2dc', opacity: 0.55 } },
+  { id: 'land', label: 'Land', primitive: 'areas', asset: 'ne-110m-land', style: { color: '#3f6b4a', opacity: 0.3 } },
   { id: 'graticule', label: 'Graticule 30°', primitive: 'grid', generate: { step: 30 }, style: { color: '#30363d', opacity: 0.5 } },
   { id: 'surface', label: 'Surface', primitive: 'surface', style: { color: '#0d2033', opacity: 0.55 } },
 ]
@@ -32,4 +34,6 @@ export const quakeViews = (): CompleteView[] => [
 export const quakeAssets: Asset[] = [
   { id: 'ne-110m-coastlines', primitive: 'lines', file: 'assets/foundation/ne-110m-coastlines.json', credit: 'Coastlines: Natural Earth', licence: 'public domain' },
   { id: 'pb2002-boundaries', primitive: 'lines', file: 'assets/foundation/pb2002-boundaries.json', credit: 'Plate boundaries: Peter Bird (2003), PB2002', licence: 'ODC-By 1.0' },
+  { id: 'ne-110m-borders', primitive: 'lines', file: 'assets/foundation/ne-110m-borders.json', credit: 'Country borders: Natural Earth', licence: 'public domain' },
+  { id: 'ne-110m-land', primitive: 'areas', file: 'assets/foundation/ne-110m-land.json', credit: 'Land: Natural Earth', licence: 'public domain' },
 ]

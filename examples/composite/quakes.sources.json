@@ -832,8 +832,9 @@
               "primitive": "lines",
               "asset": "pb2002-boundaries",
               "style": {
-                "color": "#b07d48",
-                "opacity": 0.6
+                "color": "#ff6a3d",
+                "opacity": 0.85,
+                "dashed": true
               }
             },
             {
@@ -842,8 +843,28 @@
               "primitive": "lines",
               "asset": "ne-110m-coastlines",
               "style": {
-                "color": "#8fb3d9",
-                "opacity": 0.75
+                "color": "#e6eef7",
+                "opacity": 0.95
+              }
+            },
+            {
+              "id": "borders",
+              "label": "Country borders",
+              "primitive": "lines",
+              "asset": "ne-110m-borders",
+              "style": {
+                "color": "#c8d2dc",
+                "opacity": 0.55
+              }
+            },
+            {
+              "id": "land",
+              "label": "Land",
+              "primitive": "areas",
+              "asset": "ne-110m-land",
+              "style": {
+                "color": "#3f6b4a",
+                "opacity": 0.3
               }
             },
             {
@@ -1010,8 +1031,9 @@
               "primitive": "lines",
               "asset": "pb2002-boundaries",
               "style": {
-                "color": "#b07d48",
-                "opacity": 0.6
+                "color": "#ff6a3d",
+                "opacity": 0.85,
+                "dashed": true
               }
             },
             {
@@ -1020,8 +1042,28 @@
               "primitive": "lines",
               "asset": "ne-110m-coastlines",
               "style": {
-                "color": "#8fb3d9",
-                "opacity": 0.75
+                "color": "#e6eef7",
+                "opacity": 0.95
+              }
+            },
+            {
+              "id": "borders",
+              "label": "Country borders",
+              "primitive": "lines",
+              "asset": "ne-110m-borders",
+              "style": {
+                "color": "#c8d2dc",
+                "opacity": 0.55
+              }
+            },
+            {
+              "id": "land",
+              "label": "Land",
+              "primitive": "areas",
+              "asset": "ne-110m-land",
+              "style": {
+                "color": "#3f6b4a",
+                "opacity": 0.3
               }
             },
             {

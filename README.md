@@ -194,6 +194,6 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 ## Licence
 
 MIT. Foundation assets in `public/assets/foundation/` keep their own terms and are credited in the context panel's
-footer while shown: coastlines from Natural Earth (public domain), and plate boundaries from Peter Bird (2003), PB2002, converted by
+footer while shown: coastlines, land and country borders from Natural Earth (public domain), and plate boundaries from Peter Bird (2003), PB2002, converted by
 Hugo Ahlenius, Nordpil (ODC-By 1.0). The sample floor plan is Events Graph's own (MIT). Routing data is credited to
 CAIDA AS Rank and to the RIPE NCC (RIPEstat, RIS Live) while shown. `npm run build:foundation` rebuilds them from their sources.

@@ -50,7 +50,7 @@ export const FoundationSpecSchema = z.object({
   id: Key,
   label: Label.optional(),
   hint: Label.optional(),
-  primitive: z.enum(['axis', 'grid', 'shells', 'bands', 'surface', 'lines', 'labels', 'image']),
+  primitive: z.enum(['axis', 'grid', 'shells', 'bands', 'surface', 'lines', 'areas', 'labels', 'image']),
   asset: AssetId.optional(),
   // step: grid spacing (degrees on a sphere). values: where shells, bands or ticks go, in the axis's own units.
   // axis: which axis bands and an axis line follow. labels: text for each value. An image lies flat across the
@@ -61,7 +61,7 @@ export const FoundationSpecSchema = z.object({
     axis: z.enum(['x', 'y', 'z', 'radius']).optional(),
     labels: z.array(z.string().max(200)).max(100).optional(),
   }).strict().optional(),
-  style: z.object({ color: z.string().min(1).max(64).optional(), opacity: z.number().min(0).max(1).optional() }).strict().optional(),
+  style: z.object({ color: z.string().min(1).max(64).optional(), opacity: z.number().min(0).max(1).optional(), dashed: z.boolean().optional() }).strict().optional(),
   visible: z.boolean().optional(),
   distance: Range.optional(),
 }).strict()
@@ -124,7 +124,7 @@ export const AssetFileSchema = z.string().max(300).regex(/^assets\/(?:[A-Za-z0-9
 
 export const AssetSchema = z.object({
   id: AssetId,
-  primitive: z.enum(['lines', 'labels', 'image']),
+  primitive: z.enum(['lines', 'areas', 'labels', 'image']),
   file: AssetFileSchema,
   credit: z.string().min(1).max(300),
   licence: z.string().min(1).max(100),

@@ -1,10 +1,13 @@
+import { ShapeUtils, Vector2 } from 'three'
 import type { ReferenceItem, Rgb } from '../../engine/scene/SceneRenderer'
 import { axisValue } from '../space/scales'
 import { Extent, SPHERE_RADIUS, extentOf, place } from '../space/systems'
 import { FoundationSpec, SpaceSpec } from '../../../contract'
-import { LabelAsset, LineAsset } from './catalogue'
+import { AreaAsset, LabelAsset, LineAsset } from './catalogue'
 
 type Xyz = [number, number, number]
+
+type LonLat = [number, number]
 
 const DEFAULT_COLOR: string = '#6e7681'
 
@@ -58,10 +61,19 @@ const graticule = (space: SpaceSpec, step: number, sample: number, radiusValue?:
   ...range(-90 + step, 90 - step, step).map((lat) => geoLine(space, range(-180, 180, sample).map((lon) => [lon, lat]), radiusValue)),
 ]
 
-const lines = (spec: FoundationSpec, segments: Float32Array, opacity: number = 0.4, space?: SpaceSpec): ReferenceItem => ({
-  id: spec.id, kind: 'lines', segments, color: rgb(spec.style?.color), opacity: spec.style?.opacity ?? opacity, ...(spec.distance ? { distance: spec.distance } : {}),
-  ...(space?.system === 'spherical' && space.projection !== 'table' ? { facing: [0, 0, 0] as Xyz } : {}),
-})
+const onGlobe = (space: SpaceSpec): boolean => space.system === 'spherical' && space.projection !== 'table'
+
+// Dashes scale with the space, so they look alike on a globe and on a table seen whole.
+const DASHES_ACROSS: number = 160
+
+const lines = (spec: FoundationSpec, space: SpaceSpec, segments: Float32Array, opacity: number = 0.4, facing: boolean = false): ReferenceItem => {
+  const dash = 2 * extentFor(space).radius / DASHES_ACROSS
+  return {
+    id: spec.id, kind: 'lines', segments, color: rgb(spec.style?.color), opacity: spec.style?.opacity ?? opacity, ...(spec.distance ? { distance: spec.distance } : {}),
+    ...(facing && onGlobe(space) ? { facing: [0, 0, 0] as Xyz } : {}),
+    ...(spec.style?.dashed ? { dash: [dash, dash * 0.5] as [number, number] } : {}),
+  }
+}
 
 const labels = (spec: FoundationSpec, items: Array<{ text: string, position: Xyz }>): ReferenceItem => ({
   id: `${spec.id}:labels`, kind: 'labels', labels: items, color: spec.style?.color ?? DEFAULT_COLOR, ...(spec.distance ? { distance: spec.distance } : {}),
@@ -87,13 +99,13 @@ const surface = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
 
 const grid = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
   if (space.system === 'polar') { return [] }
-  if (space.system === 'spherical') { return [lines(spec, segmentsOf(space, graticule(space, spec.generate?.step ?? 30, 3)), 0.3, space)] }
+  if (space.system === 'spherical') { return [lines(spec, space, segmentsOf(space, graticule(space, spec.generate?.step ?? 30, 3)), 0.3, true)] }
   const extent = extentFor(space), [hx, hy, hz] = extent.half, [cx, cy, cz] = extent.centre, y = cy - hy, step = spec.generate?.step ?? Math.max(hx, hz) / 5
   const out: Xyz[][] = [
     ...range(cx - hx, cx + hx, step).map((x): Xyz[] => [[x, y, cz - hz], [x, y, cz + hz]]),
     ...range(cz - hz, cz + hz, step).map((z): Xyz[] => [[cx - hx, y, z], [cx + hx, y, z]]),
   ]
-  return [lines(spec, segmentsOf(space, out), 0.3)]
+  return [lines(spec, space, segmentsOf(space, out), 0.3)]
 }
 
 const numericValues = (spec: FoundationSpec): number[] => (spec.generate?.values ?? []).map(Number).filter(Number.isFinite)
@@ -108,7 +120,7 @@ const rings = (spec: FoundationSpec, space: Extract<SpaceSpec, { system: 'polar'
     return r === undefined || r <= 0 ? [] : [{ r, text: labelFor(spec, i, value) }]
   })
   const polylines = levels.map(({ r }) => range(0, RING_SEGMENTS, 1).map((i): Xyz => [r * Math.sin(2 * Math.PI * i / RING_SEGMENTS), y, -r * Math.cos(2 * Math.PI * i / RING_SEGMENTS)]))
-  return [lines(spec, segmentsOf(space, polylines), 0.35), labels(spec, levels.map(({ r, text }) => ({ text, position: [0, y, r] as Xyz })))]
+  return [lines(spec, space, segmentsOf(space, polylines), 0.35), labels(spec, levels.map(({ r, text }) => ({ text, position: [0, y, r] as Xyz })))]
 }
 
 const shells = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
@@ -118,7 +130,7 @@ const shells = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
   const values = numericValues(spec)
   const polylines = values.flatMap((value) => graticule(space, spec.generate?.step ?? 30, 6, value))
   const text = values.flatMap((value, i) => { const at = project(space, (space.centreLon ?? 0) + 90, 0, value); return at ? [{ text: labelFor(spec, i, value), position: at }] : [] })
-  return [lines(spec, segmentsOf(space, polylines), 0.2, space), labels(spec, text)]
+  return [lines(spec, space, segmentsOf(space, polylines), 0.2, true), labels(spec, text)]
 }
 
 const bands = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
@@ -136,7 +148,7 @@ const bands = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
   if (space.system === 'cartesian' && axis !== 'y') { return [] }
   const corner = (y: number): Xyz => [extent.centre[0] + extent.half[0], y, extent.centre[2] + extent.half[2]]
   return [
-    lines(spec, segmentsOf(space, levels.map(({ y }) => outline(extent.half, extent.centre, y))), 0.35),
+    lines(spec, space, segmentsOf(space, levels.map(({ y }) => outline(extent.half, extent.centre, y))), 0.35),
     labels(spec, levels.map(({ y, text }) => ({ text, position: corner(y) }))),
   ]
 }
@@ -163,7 +175,70 @@ const axisLine = (spec: FoundationSpec, space: SpaceSpec): ReferenceItem[] => {
     const at = axisValue(axisSpec, value)
     return at === undefined ? [] : [{ text: labelFor(spec, i, value), position: point(at) }]
   })
-  return [lines(spec, segmentsOf(space, [[point(axisSpec.range[0]), point(axisSpec.range[1])]]), 0.6), labels(spec, ticks)]
+  return [lines(spec, space, segmentsOf(space, [[point(axisSpec.range[0]), point(axisSpec.range[1])]]), 0.6), labels(spec, ticks)]
+}
+
+const DEG: number = Math.PI / 180
+
+// On a globe a flat triangle cuts under the curve; triangles this many degrees across stay within a fraction of a
+// unit of it. A table is linear in longitude and latitude, so only the sizes that keep the edge test sound apply.
+const GLOBE_EDGE: number = 3
+const TABLE_EDGE: number = 45
+const SEAM_EDGE: number = 0.25
+const MAX_DEPTH: number = 18
+
+const pairs = (flat: number[]): LonLat[] => flat.flatMap((_v, i): LonLat[] => i % 2 ? [] : [[flat[i], flat[i + 1]]])
+
+// Longitudes continuous along the ring, so a ring across the antimeridian triangulates as one shape; a ring that
+// circles a pole comes back 360° from where it started and is closed through that pole.
+const unwrap = (ring: LonLat[], near?: number): LonLat[] => {
+  const out: LonLat[] = []
+  ring.forEach(([lon, lat]) => {
+    const prev = out.length ? out[out.length - 1][0] : near ?? lon
+    out.push([lon + 360 * Math.round((prev - lon) / 360), lat])
+  })
+  if (out.length && Math.abs(out[out.length - 1][0] - out[0][0]) > 180) {
+    const pole = out.reduce((sum, [, lat]) => sum + lat, 0) > 0 ? 90 : -90
+    out.push([out[out.length - 1][0], pole], [out[0][0], pole])
+  }
+  return out
+}
+
+const arc = (a: LonLat, b: LonLat, globe: boolean): number =>
+  Math.hypot((b[0] - a[0]) * (globe ? Math.cos((a[1] + b[1]) / 2 * DEG) : 1), b[1] - a[1])
+
+// Polygons in longitude and latitude, filled. On a table a triangle across the map's edge is split down to a sliver
+// and the sliver dropped, as lines are cut there.
+const areas = (spec: FoundationSpec, space: SpaceSpec, asset: AreaAsset | undefined): ReferenceItem[] => {
+  if (space.system !== 'spherical') { return [] }
+  const globe = space.projection !== 'table', seam = Math.PI * SPHERE_RADIUS, out: number[] = []
+  const emit = (tri: LonLat[], depth: number): void => {
+    const points = tri.map(([lon, lat]) => project(space, lon, lat))
+    if (points.some((p) => !p)) { return }
+    const xs = points.map((p) => (p as Xyz)[0]), crosses = !globe && Math.max(...xs) - Math.min(...xs) > seam
+    const edges = [0, 1, 2].map((i) => arc(tri[i], tri[(i + 1) % 3], globe))
+    const i = edges.indexOf(Math.max(...edges))
+    if (edges[i] > (crosses ? SEAM_EDGE : globe ? GLOBE_EDGE : TABLE_EDGE) && depth < MAX_DEPTH) {
+      const a = tri[i], b = tri[(i + 1) % 3], c = tri[(i + 2) % 3], m: LonLat = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+      emit([a, m, c], depth + 1)
+      emit([m, b, c], depth + 1)
+      return
+    }
+    if (!crosses) { points.forEach((p) => out.push(...(p as Xyz))) }
+  }
+  ;(asset?.areas ?? []).forEach(([outer, ...holes]) => {
+    if (!outer) { return }
+    const contour = unwrap(pairs(outer)).map(([lon, lat]) => new Vector2(lon, lat))
+    const mid = contour.reduce((sum, v) => sum + v.x, 0) / (contour.length || 1)
+    const inner = holes.map((hole) => unwrap(pairs(hole), mid).map(([lon, lat]) => new Vector2(lon, lat)))
+    const faces = ShapeUtils.triangulateShape(contour, inner)
+    const vertices = [...contour, ...inner.flat()]
+    faces.forEach((face) => emit(face.map((k): LonLat => [vertices[k].x, vertices[k].y]), 0))
+  })
+  return [{
+    id: spec.id, kind: 'fill', triangles: new Float32Array(out), color: rgb(spec.style?.color), opacity: spec.style?.opacity ?? 0.3,
+    ...(spec.distance ? { distance: spec.distance } : {}), ...(globe ? { facing: [0, 0, 0] as Xyz } : {}),
+  }]
 }
 
 /**
@@ -183,8 +258,9 @@ export const generate = (spec: FoundationSpec, space: SpaceSpec, asset?: unknown
     case 'axis': return axisLine(spec, space)
     case 'lines': {
       const polylines = ((asset as LineAsset | undefined)?.lines ?? []).map((flat) => geoLine(space, flat.flatMap((_v, i) => i % 2 ? [] : [[flat[i], flat[i + 1]] as [number, number]])))
-      return [lines(spec, segmentsOf(space, polylines), 0.7, space)]
+      return [lines(spec, space, segmentsOf(space, polylines), 0.7, true)]
     }
+    case 'areas': return areas(spec, space, asset as AreaAsset | undefined)
     case 'image': return image(spec, space, asset)
     case 'labels': {
       const items = ((asset as LabelAsset | undefined)?.labels ?? []).flatMap(({ text, lon, lat }) => { const at = project(space, lon, lat); return at ? [{ text, position: at }] : [] })

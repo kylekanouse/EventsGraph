@@ -1,6 +1,6 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DoubleSide, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry,
-  SphereGeometry, SRGBColorSpace, TextureLoader, Vector3,
+  BufferAttribute, BufferGeometry, Color, DoubleSide, Group, LineBasicMaterial, LineDashedMaterial, LineSegments, Material, Mesh, MeshBasicMaterial,
+  Object3D, PlaneGeometry, SphereGeometry, SRGBColorSpace, TextureLoader, Vector3,
 } from 'three'
 import SpriteText from 'three-spritetext'
 import type { ReferenceItem } from '../scene/SceneRenderer'
@@ -16,7 +16,7 @@ interface Built {
 }
 
 // Fades fragments on the far side of a sphere: the normal at a point is the direction from the sphere's centre.
-const fadeAway = (material: LineBasicMaterial, centre: [number, number, number]): void => {
+const fadeAway = (material: Material, centre: [number, number, number]): void => {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.egCentre = { value: new Vector3(...centre) }
     shader.vertexShader = shader.vertexShader
@@ -38,7 +38,8 @@ const centreOf = (positions: Float32Array): Vector3 => {
 }
 
 const sameGeometry = (a: ReferenceItem, b: ReferenceItem): boolean => {
-  if (a.kind === 'lines' && b.kind === 'lines') { return a.segments === b.segments && String(a.facing) === String(b.facing) }
+  if (a.kind === 'lines' && b.kind === 'lines') { return a.segments === b.segments && String(a.facing) === String(b.facing) && String(a.dash) === String(b.dash) }
+  if (a.kind === 'fill' && b.kind === 'fill') { return a.triangles === b.triangles && String(a.facing) === String(b.facing) }
   if (a.kind === 'surface' && b.kind === 'surface') { return a.shape === b.shape && String(a.centre) === String(b.centre) && String(a.size) === String(b.size) }
   if (a.kind === 'image' && b.kind === 'image') { return a.url === b.url && String(a.centre) === String(b.centre) && String(a.size) === String(b.size) }
   return a.kind === 'labels' && b.kind === 'labels' && a.labels === b.labels && a.color === b.color
@@ -66,7 +67,7 @@ const dispose = ({ object }: Built): void => {
 /**
  * ReferenceLayer
  *
- * @description Geometry that is not data: line sets in one draw each, translucent surfaces and labels, drawn behind
+ * @description Geometry that is not data: line sets and fills in one draw each, translucent surfaces and labels, drawn behind
  *              the data, never picked, each shown only while the camera is within its distance range.
  */
 
@@ -107,12 +108,26 @@ export default class ReferenceLayer {
     if (item.kind === 'lines') {
       const geometry = new BufferGeometry()
       geometry.setAttribute('position', new BufferAttribute(item.segments, 3))
-      const material = new LineBasicMaterial({ color: colorOf(item.color), transparent: true, opacity: item.opacity, depthWrite: false })
+      const look = { color: colorOf(item.color), transparent: true, opacity: item.opacity, depthWrite: false }
+      const material = item.dash ? new LineDashedMaterial({ ...look, dashSize: item.dash[0], gapSize: item.dash[1] }) : new LineBasicMaterial(look)
       if (item.facing) { fadeAway(material, item.facing) }
       const lines = new LineSegments(geometry, material)
+      if (item.dash) { lines.computeLineDistances() }
       lines.renderOrder = -1
       lines.frustumCulled = false
       return { item, object: lines, centre: centreOf(item.segments), labels: [] }
+    }
+
+    // Between the surface and the lines: lines drawn on a fill stay sharp.
+    if (item.kind === 'fill') {
+      const geometry = new BufferGeometry()
+      geometry.setAttribute('position', new BufferAttribute(item.triangles, 3))
+      const material = new MeshBasicMaterial({ color: colorOf(item.color), transparent: true, opacity: item.opacity, depthWrite: false, side: DoubleSide })
+      if (item.facing) { fadeAway(material, item.facing) }
+      const mesh = new Mesh(geometry, material)
+      mesh.renderOrder = -1.5
+      mesh.frustumCulled = false
+      return { item, object: mesh, centre: centreOf(item.triangles), labels: [] }
     }
 
     if (item.kind === 'surface') {

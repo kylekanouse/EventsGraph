@@ -48,7 +48,7 @@ describe('the quakes views', () => {
     const registry = buildRegistry(SourcesConfigSchema.parse({ views: { 'quakes/live': { default: 'globe' } } }))
     const manifest = (await registry.manifests()).find((m) => m.oracle.id === 'quakes')
     expect(manifest?.contexts[0].views?.map((v) => v.id)).toEqual(['globe', 'table'])
-    expect(registry.assets().map((asset) => asset.id)).toEqual(['ne-110m-coastlines', 'sample-floor-plan', 'pb2002-boundaries'])
+    expect(registry.assets().map((asset) => asset.id)).toEqual(['ne-110m-coastlines', 'sample-floor-plan', 'pb2002-boundaries', 'ne-110m-borders', 'ne-110m-land'])
   })
 })
 
@@ -61,16 +61,16 @@ describe('the asset catalogue', () => {
         expect(fs.existsSync(path.resolve(__dirname, '../../../../public', asset.file))).toBe(true)
         return
       }
-      const file = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../public', asset.file), 'utf8')) as { credit: string, licence: string, lines: number[][] }
+      const file = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../public', asset.file), 'utf8')) as { credit: string, licence: string, lines?: number[][], areas?: number[][][] }
       expect([file.credit, file.licence]).toEqual([asset.credit, asset.licence])
-      expect(file.lines.length).toBeGreaterThan(50)
+      expect((asset.primitive === 'areas' ? file.areas : file.lines)?.length).toBeGreaterThan(50)
       expect(creditLine(asset)).toMatch(/\(.+\)$/)
     })
   })
 
   it('lets the operator add assets and replace built-in ones by id', () => {
     const merged = catalogueOf([{ id: 'ne-110m-coastlines', primitive: 'lines', file: 'assets/mine/coast.json', credit: 'Mine', licence: 'CC0' }, { id: 'rivers', primitive: 'lines', file: 'assets/rivers.json', credit: 'Rivers', licence: 'CC0' }])
-    expect(merged.map((asset) => [asset.id, asset.credit])).toEqual([['ne-110m-coastlines', 'Mine'], ['sample-floor-plan', expect.any(String)], ['pb2002-boundaries', expect.any(String)], ['rivers', 'Rivers']])
+    expect(merged.map((asset) => [asset.id, asset.credit])).toEqual([['ne-110m-coastlines', 'Mine'], ['sample-floor-plan', expect.any(String)], ['pb2002-boundaries', expect.any(String)], ['ne-110m-borders', expect.any(String)], ['ne-110m-land', expect.any(String)], ['rivers', 'Rivers']])
   })
 
   it('refuses asset paths outside assets/, with dot segments or a scheme, assets without credit, and ids twice', () => {

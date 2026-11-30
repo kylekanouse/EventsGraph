@@ -34,6 +34,21 @@ describe('ReferenceLayer', () => {
     expect(layer.group.children).toHaveLength(0)
   })
 
+  it('draws a fill between the surface and the lines, and dashes a line set that asks', () => {
+    const layer = new ReferenceLayer()
+    layer.set([
+      { id: 'land', kind: 'fill', triangles: new Float32Array([0, 0, 0, 10, 0, 0, 0, 0, 10]), color: [0.1, 0.2, 0.1], opacity: 0.9 },
+      { id: 'plates', kind: 'lines', segments: new Float32Array([0, 0, 0, 10, 0, 0, 10, 0, 0, 20, 0, 0]), color: [1, 0.4, 0.2], opacity: 0.8, dash: [2, 1] },
+      { id: 'sea', kind: 'surface', shape: 'plane', centre: [0, -1, 0], size: [20, 10], color: [0, 0, 0.2], opacity: 0.5 },
+    ])
+    const [land, plates, sea] = layer.group.children as unknown as Array<{ renderOrder: number, material: { type: string }, geometry: { getAttribute(name: string): { array: ArrayLike<number> } | undefined } }>
+    expect([sea.renderOrder < land.renderOrder, land.renderOrder < plates.renderOrder]).toEqual([true, true])
+    expect(plates.material.type).toBe('LineDashedMaterial')
+    expect(Array.from(plates.geometry.getAttribute('lineDistance')?.array ?? [])).toEqual([0, 10, 10, 20])
+    layer.set([{ id: 'plates', kind: 'lines', segments: new Float32Array([0, 0, 0, 10, 0, 0]), color: [1, 0.4, 0.2], opacity: 0.8 }])
+    expect((layer.group.children[0] as unknown as { material: { type: string } }).material.type).toBe('LineBasicMaterial')
+  })
+
   it('replaces one group at a time, keeping the buffers of items whose geometry is unchanged', () => {
     const layer = new ReferenceLayer()
     const coast = new Float32Array([0, 0, 0, 10, 0, 0])

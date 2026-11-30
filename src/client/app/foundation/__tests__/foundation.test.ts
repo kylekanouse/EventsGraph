@@ -35,6 +35,61 @@ describe('generated foundations', () => {
     expect(Math.abs(s[3] - s[0])).toBeLessThan(100)
   })
 
+  const triangles = (items: ReferenceItem[]): Float32Array => {
+    const fill = items.find((item) => item.kind === 'fill')
+    return fill?.kind === 'fill' ? fill.triangles : new Float32Array()
+  }
+
+  const lons = (space: SpaceSpec, t: Float32Array): number[] => {
+    const out: number[] = []
+    for (let i = 0; i < t.length; i += 3) { out.push(space.system === 'spherical' && space.projection === 'table' ? t[i] / SPHERE_RADIUS * 180 / Math.PI + 150 : Math.atan2(t[i], t[i + 2]) * 180 / Math.PI + 150) }
+    return out
+  }
+
+  it('fill an area across the antimeridian as one shape, not one spanning the other way round the world', () => {
+    const t = triangles(generate({ id: 'land', primitive: 'areas', asset: 'x' }, table, { areas: [[[170, 60, -170, 60, -170, 70, 170, 70, 170, 60]]] }))
+    expect(t.length).toBeGreaterThan(0)
+    lons(table, t).forEach((lon) => expect(Math.abs(((lon - 180) % 360 + 540) % 360 - 180)).toBeLessThanOrEqual(10.001))
+  })
+
+  it('close an area that circles a pole through the pole, and fill it to there', () => {
+    const ring = [-180, -70, -60, -70, 60, -70, 180, -70, -180, -70]
+    const t = triangles(generate({ id: 'land', primitive: 'areas', asset: 'x' }, table, { areas: [[ring]] }))
+    let south = 0
+    for (let i = 2; i < t.length; i += 3) { south = Math.max(south, t[i]) }
+    expect(south).toBeCloseTo(SPHERE_RADIUS * Math.PI / 2, 3)
+  })
+
+  it('drop no more than a sliver of an area at the table\'s edge, and draw nothing across the map', () => {
+    // Longitude -30 is the edge of a table centred on 150.
+    const t = triangles(generate({ id: 'land', primitive: 'areas', asset: 'x' }, table, { areas: [[[-40, 0, -20, 0, -20, 10, -40, 10, -40, 0]]] }))
+    let area = 0
+    for (let i = 0; i < t.length; i += 9) {
+      expect(Math.max(t[i], t[i + 3], t[i + 6]) - Math.min(t[i], t[i + 3], t[i + 6])).toBeLessThan(100)
+      area += Math.abs((t[i + 3] - t[i]) * (t[i + 8] - t[i + 2]) - (t[i + 6] - t[i]) * (t[i + 5] - t[i + 2])) / 2
+    }
+    const degree = SPHERE_RADIUS * Math.PI / 180
+    expect(area / (degree * degree)).toBeGreaterThan(195)
+    expect(area / (degree * degree)).toBeLessThanOrEqual(200.001)
+  })
+
+  it('fill areas on the globe in triangles small enough to follow its surface, fading on the far side', () => {
+    const [fill] = generate({ id: 'land', primitive: 'areas', asset: 'x' }, globe, { areas: [[[0, 0, 40, 0, 40, 40, 0, 40, 0, 0]]] })
+    expect(fill).toMatchObject({ kind: 'fill', facing: [0, 0, 0] })
+    const t = triangles([fill])
+    for (let i = 0; i < t.length; i += 9) {
+      expect(Math.hypot((t[i] + t[i + 3] + t[i + 6]) / 3, (t[i + 1] + t[i + 4] + t[i + 7]) / 3, (t[i + 2] + t[i + 5] + t[i + 8]) / 3) / SPHERE_RADIUS).toBeGreaterThan(0.999)
+    }
+    expect(generate({ id: 'land', primitive: 'areas', asset: 'x' }, { system: 'cartesian' }, { areas: [[[0, 0, 1, 0, 1, 1, 0, 0]]] })).toEqual([])
+  })
+
+  it('dash a line set when its style asks, at a length set by the space', () => {
+    const dashed = generate({ id: 'p', primitive: 'lines', asset: 'x', style: { dashed: true } }, globe, { lines: [[0, 0, 10, 10]] })[0]
+    const solid = generate({ id: 'p', primitive: 'lines', asset: 'x' }, globe, { lines: [[0, 0, 10, 10]] })[0]
+    expect(dashed.kind === 'lines' && dashed.dash?.[0]).toBeGreaterThan(0)
+    expect(solid.kind === 'lines' && solid.dash).toBeUndefined()
+  })
+
   it('put depth bands where quakes of that depth sit, so a deeper quake hangs below them', () => {
     const items = generate({ id: 'd', primitive: 'bands', generate: { axis: 'radius', values: [70, 300], labels: ['70 km', '300 km'] } }, table)
     const s = segments(items)
@@ -72,9 +127,9 @@ describe('foundationControl', () => {
     const control = foundationControl({ setReference: (items) => drawn.push(items) }, () => catalogue, (ids) => reported.push(ids), async (url) => { loads.push(url); return { lines: [[0, 0, 10, 10]] } })
     await control.setView(view)
     await control.setView(view)
-    expect(loads).toHaveLength(2)
-    expect(drawn[0].map((item) => item.id)).toEqual(expect.arrayContaining(['surface', 'graticule', 'coastlines', 'plates', 'depths']))
-    expect(reported[0]).toEqual(['plates', 'coastlines', 'graticule', 'surface', 'depths'])
+    expect(loads).toHaveLength(4)
+    expect(drawn[0].map((item) => item.id)).toEqual(expect.arrayContaining(['surface', 'graticule', 'coastlines', 'borders', 'land', 'plates', 'depths']))
+    expect(reported[0]).toEqual(['plates', 'coastlines', 'borders', 'land', 'graticule', 'surface', 'depths'])
     await control.setView(undefined)
     expect(drawn[2]).toEqual([])
     expect(reported[2]).toEqual([])

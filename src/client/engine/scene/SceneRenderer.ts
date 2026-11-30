@@ -17,9 +17,11 @@ export interface WorldTransform {
 // Geometry in the scene's coordinates that is not data. `distance` shows it only while the camera is that far from
 // its centre.
 export type ReferenceItem = { id: string, visible?: boolean, distance?: [number, number] } & (
-  // Pairs of points, each pair one segment.
-  // `facing`: lines on a sphere about this centre fade out where they turn away from the camera.
-  | { kind: 'lines', segments: Float32Array, color: Rgb, opacity: number, facing?: [number, number, number] }
+  // Pairs of points, each pair one segment. `dash`: dash and gap lengths in scene units.
+  // `facing`: lines or fills on a sphere about this centre fade out where they turn away from the camera.
+  | { kind: 'lines', segments: Float32Array, color: Rgb, opacity: number, facing?: [number, number, number], dash?: [number, number] }
+  // Triples of points, each triple one triangle.
+  | { kind: 'fill', triangles: Float32Array, color: Rgb, opacity: number, facing?: [number, number, number] }
   // A sphere's radius, or a horizontal plane's width and depth.
   | { kind: 'surface', shape: 'sphere' | 'plane', centre: [number, number, number], size: [number] | [number, number], color: Rgb, opacity: number }
   | { kind: 'labels', labels: Array<{ text: string, position: [number, number, number] }>, color?: string }

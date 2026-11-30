@@ -189,6 +189,9 @@ conventions.
   flag them.
 - **CI on Linux** (`.github/workflows/ci.yml`): lint, both typechecks,
   tests and the client build.
+- **Land and country borders on the map table and globe.** Two Natural Earth 1:110m assets join the catalogue:
+  `ne-110m-land`, drawn by a new `areas` foundation primitive as a translucent fill between the surface and the lines,
+  and `ne-110m-borders`, the borders countries share. A foundation line set can be `style.dashed`.
 
 ### Changed (BREAKING)
 
@@ -272,6 +275,8 @@ conventions.
 
 ### Changed
 
+- **Coastlines and plate boundaries no longer look alike.** In the quakes views coastlines are near-white over a land
+  tint light enough to keep quakes beneath it visible, and plate boundaries are orange and dashed.
 - **Vite 8.** The client builds with Vite 8 and @vitejs/plugin-react 6. Lightning CSS minifies the CSS and drops the
   three rules of the bundled Semantic UI stylesheet that browsers already ignore as invalid. Node 20.19 or later, or
   22.12 or later, is required, as Vite 8 requires; Node 18 is no longer supported.

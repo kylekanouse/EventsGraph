@@ -87,7 +87,7 @@ export const checkView = (view: ViewSpec, context: ViewContext): string[] => {
   if (space?.system === 'spherical') { [space.lat, space.lon, space.radius].forEach((axis) => axis && property(axis.property, 'an axis')) }
   if (space?.system === 'cartesian') { [space.x, space.y, space.z].forEach((axis) => axis && property(axis.property, 'an axis')) }
   ;(view.foundation ?? []).forEach((entry) => {
-    if ((entry.primitive === 'lines' || entry.primitive === 'labels') && !entry.asset) { problems.push(`foundation ${entry.id} names no asset`) }
+    if ((entry.primitive === 'lines' || entry.primitive === 'areas' || entry.primitive === 'labels') && !entry.asset) { problems.push(`foundation ${entry.id} names no asset`) }
     if (!entry.asset) { return }
     const asset = context.assets.get(entry.asset)
     if (!asset) { problems.push(`foundation ${entry.id} names asset ${entry.asset}, which is not in the catalogue`) } else if (asset.primitive !== entry.primitive) { problems.push(`foundation ${entry.id} draws ${entry.primitive} from a ${asset.primitive} asset`) }

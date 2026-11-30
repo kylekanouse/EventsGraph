@@ -738,8 +738,10 @@ To cluster entities, link them. For a hierarchy, link children to a root.
   ring by a strong pull and the layout spreads it around the ring; a radius of 0 is pinned at the centre. Nodes a
   space cannot place are left to the layout or drawn to a shell around it.
 - **a foundation:** reference geometry in its space that is not data and is never picked: generated surfaces, grids
-  (a graticule on a sphere), shells (rings in a polar space), bands and axes, and lines, labels or images from the
-  **asset catalogue**, named by id only. An image lies flat across the extent, at the y axis's first `values` entry
+  (a graticule on a sphere), shells (rings in a polar space), bands and axes, and lines, areas, labels or images from
+  the **asset catalogue**, named by id only. Areas are filled polygons on a sphere, given in longitude and latitude;
+  one may cross the antimeridian or circle a pole. A line set with `style.dashed` is drawn dashed, so it differs
+  from others by more than colour. An image lies flat across the extent, at the y axis's first `values` entry
   or on the floor. Where a cartesian space leaves x and z to the layout, floors and bands take their width from the
   extent.
 - **layers** (below), a headset scale, a desktop home pose and navigation.
@@ -755,8 +757,8 @@ type ViewSpec = {
   navigation?: { desktop?: 'orbit' | 'fly', headset?: 'grab' | 'teleport' | 'fly' },
 }
 type AxisSpec = { property: string, scale?, order?, domain?: [number, number], range?: [number, number], constraint?: 'pin' | 'pull', label?, unit? }
-type FoundationSpec = { id, label?, hint?, primitive: 'axis' | 'grid' | 'shells' | 'bands' | 'surface' | 'lines' | 'labels' | 'image',
-                        asset?: string, generate?: { step?, values?, axis?, labels? }, style?: { color?, opacity? }, visible?, distance? }
+type FoundationSpec = { id, label?, hint?, primitive: 'axis' | 'grid' | 'shells' | 'bands' | 'surface' | 'lines' | 'areas' | 'labels' | 'image',
+                        asset?: string, generate?: { step?, values?, axis?, labels? }, style?: { color?, opacity?, dashed? }, visible?, distance? }
 type LayerSpec = { id, label?, band?: 'data' | 'derived', of?: 'nodes' | 'links', select?: { type?: string | string[], where?: Record<string, scalar> },
                    parent?, hint?, filter?: { property, label, domain, step? }, derive?: 'dropLine' | 'hull', group?: string,
                    style?, visible?, opacity?, attribution?: string[] }
@@ -767,9 +769,10 @@ the viewer's automatic layers by their ids: `type:<type>`, `relation:<type>` and
 
 **The operator's say.** In `sources.json`:
 
-- `assets`: catalogue entries `{ id, primitive: 'lines' | 'labels' | 'image', file, credit, licence }` that extend the
-  built-in ones (Natural Earth coastlines, PB2002 plate boundaries, a sample floor plan) and replace any with the same
-  id. An image is a png, jpeg, webp or svg file. `file` is a path under
+- `assets`: catalogue entries `{ id, primitive: 'lines' | 'areas' | 'labels' | 'image', file, credit, licence }` that
+  extend the built-in ones (Natural Earth coastlines, land and country borders, PB2002 plate boundaries, a sample floor
+  plan) and replace any with the same id. A lines file is `{ lines: [[lon, lat, lon, lat, …], …] }`; an areas file is
+  `{ areas: [[outline, ...holes], …] }` with each ring a flat `[lon, lat, …]` list. An image is a png, jpeg, webp or svg file. `file` is a path under
   `assets/` with no dot segments or scheme; every entry has a credit.
 - `views`: overlays keyed `*` (every context) or `<oracle>/<context>`, each `{ views?, remove?, default? }`. An
   overlay view patches the view with its id or adds one; `remove` drops views; `default` puts one first.
