@@ -257,6 +257,10 @@ conventions.
 - **The old 3D details panel, URL button, prev/next buttons and head-locked tooltip** (`NodeDisplay`, `VRPanel`,
   `NodeUrl`, `VRControlsUI`), and double-click's *active* toggle. The HUD and the headset panel replace them.
 - **The `@seregpie/three.text-sprite` dependency**, which nothing uses any more.
+- **The bundled Semantic UI stylesheet**, its icon fonts and flag images, which no markup used. The built CSS drops
+  from about 529 kB to about 5 kB, and pages no longer fetch the Lato font from Google Fonts, so the Content
+  Security Policy no longer allows `fonts.googleapis.com`. The few base rules the HUD relied on are kept in
+  `style.css`, and the HUD renders as before. The unused `public/index.html` is gone too.
 - The `src/server/README.md` and `src/client/README.md` boilerplate,
   which described MongoDB, Less and webpack.
 - Source files nothing imported, including the MongoDB configuration
@@ -277,9 +281,8 @@ conventions.
 
 - **Coastlines and plate boundaries no longer look alike.** In the quakes views coastlines are near-white over a land
   tint light enough to keep quakes beneath it visible, and plate boundaries are orange and dashed.
-- **Vite 8.** The client builds with Vite 8 and @vitejs/plugin-react 6. Lightning CSS minifies the CSS and drops the
-  three rules of the bundled Semantic UI stylesheet that browsers already ignore as invalid. Node 20.19 or later, or
-  22.12 or later, is required, as Vite 8 requires; Node 18 is no longer supported.
+- **Vite 8.** The client builds with Vite 8 and @vitejs/plugin-react 6, and Lightning CSS minifies the CSS. Node
+  20.19 or later, or 22.12 or later, is required, as Vite 8 requires; Node 18 is no longer supported.
 - **zod 4.** The contract and server schemas use zod 4.6.7, which fixes GHSA-mrhx-c7xc-m3w5 (memory exhaustion while
   validating oversized collections, in every zod before 4.6.6). Messages in validation errors are worded as zod 4
   words them.

@@ -1,5 +1,13 @@
-html, body {
-  margin:0px;
+/* MUI sizes its text in rem, and the HUD's type scale was set against a 14px root. */
+html {
+  box-sizing: border-box;
+  font-size: 14px;
+  line-height: 1.15;
+  -webkit-text-size-adjust: 100%;
+}
+
+*, *::before, *::after {
+  box-sizing: inherit;
 }
 
 html, body {
@@ -10,8 +18,52 @@ html, body {
 body {
   text-align: center;
   font-family: Sans-serif;
+  font-size: 14px;
+  line-height: 1.4285em;
   min-height: 100%;
+  min-width: 320px;
+  overflow-x: hidden;
   background-color: black;
+}
+
+code {
+  font-family: monospace, monospace;
+  font-size: 1em;
+}
+
+b, strong {
+  font-weight: bolder;
+}
+
+button, input, optgroup, select, textarea {
+  font-family: sans-serif;
+  font-size: 100%;
+  line-height: 1.15;
+  margin: 0;
+}
+
+body ::-webkit-scrollbar {
+  -webkit-appearance: none;
+  width: 10px;
+  height: 10px;
+}
+
+body ::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, .1);
+}
+
+body ::-webkit-scrollbar-thumb {
+  cursor: pointer;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, .25);
+}
+
+body ::-webkit-scrollbar-thumb:window-inactive {
+  background: rgba(0, 0, 0, .15);
+}
+
+body ::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 135, 139, .8);
 }
 .container {
   display: flex;

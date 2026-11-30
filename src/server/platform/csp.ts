@@ -23,7 +23,7 @@ export const contentSecurityPolicy = (env: NodeJS.ProcessEnv = process.env): { d
       'script-src': ["'self'"],
       'worker-src': ["'self'", 'blob:'],
       // MUI and A-Frame add style elements at runtime.
-      'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      'style-src': ["'self'", "'unsafe-inline'"],
       'img-src': ["'self'", 'data:', 'blob:', 'https:'],
       'media-src': ["'self'", 'data:', 'blob:', 'https:'],
       'font-src': ["'self'", 'data:', 'https:'],
