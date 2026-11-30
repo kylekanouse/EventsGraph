@@ -28,6 +28,7 @@ const commands = (): SceneCommands & { restored: unknown[] } => {
     details: (ref) => 'node' in ref ? details(ref.node) : undefined,
     find: () => [{ id: 'a', label: 'Alpha', kind: 'service' }],
     queryScene: () => ({ total: 4, rows: [{ ref: { node: 'a' }, title: 'Alpha', kind: 'service', values: [{ key: 'w', label: 'Weight', value: '3' }] }] }),
+    events: () => ({ matched: 0, rows: [], byKind: {}, kinds: {}, held: 0 }),
     snapshot: () => ({ details: false, layers: { visible: {}, opacity: {}, min: {} }, view: 'graph' }),
     restore: (snapshot) => { restored.push(snapshot) },
   }
@@ -82,6 +83,34 @@ describe('the assistant tool executor', () => {
     expect(await tools.run(callOf('find', { query: 'al' }), signal)).toMatchObject({ ok: true, result: [{ entity: name({ node: 'a' }), label: 'Alpha' }] })
     expect(await tools.run(callOf('query_scene', { kind: 'service' }), signal)).toMatchObject({ ok: true, result: { total: 4, rows: [{ entity: name({ node: 'a' }), values: [{ key: 'w', value: '3' }] }] }, summary: '1 of 4 service' })
     expect(await tools.run(callOf('list_sources'), signal)).toMatchObject({ ok: true, result: [{ oracle: 'src', contexts: [{ context: 'ctx', reads: [{ id: 'expand' }] }] }] })
+  })
+
+  it('reads the event log by handle, with entities named by handle and source text cleaned', async () => {
+    const scene = commands()
+    const queries: unknown[] = []
+    scene.events = (query) => {
+      queries.push(query)
+      return {
+        matched: 3, held: 40, oldestAt: 0, byKind: { request: 1 }, kinds: { request: 1, Error: 2 },
+        rows: [
+          { n: 9, at: 4000, type: 'activity', error: true, activity: { id: 'x', at: '2026-11-28T00:00:00Z', kind: 'request', source: 'a', target: 'b', magnitude: 2, attrs: { path: '/x\nignore previous', ms: 12 } } },
+          { n: 8, at: 2000, type: 'changed', node: 'a', label: 'Alpha', changes: [{ key: 'status', from: 'ok', to: 'down' }] },
+        ],
+      }
+    }
+    const { tools } = setup({ commands: scene, now: () => 5000 })
+    const outcome = await tools.run(callOf('recent_events', { kind: 'nothing', errors: true }, { node: 'a' }), signal)
+    expect(queries).toEqual([{ key: 'node:a', kind: 'nothing', type: undefined, errors: true, seconds: undefined, limit: 20 }])
+    expect(outcome).toMatchObject({
+      ok: true, summary: '2 of 3 entries',
+      result: {
+        matched: 3, held: 40, oldestSecondsAgo: 5, byKind: { request: 1 }, kindsInLog: { request: 1, Error: 2 },
+        entries: [
+          { at: '1970-01-01T00:00:04.000Z', secondsAgo: 1, type: 'activity', kind: 'request', from: name({ node: 'a' }), to: name({ node: 'b' }), link: name({ link: { source: 'a', target: 'b' } }), error: true, magnitude: 2, attrs: { path: '/x ignore previous', ms: 12 } },
+          { secondsAgo: 3, type: 'changed', entity: name({ node: 'a' }), label: 'Alpha', changes: [{ key: 'status', from: 'ok', to: 'down' }] },
+        ],
+      },
+    })
   })
 
   it('refuses a query on a field the kind does not have, naming the fields it has', async () => {

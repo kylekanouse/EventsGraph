@@ -427,6 +427,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     details: (ref) => exists(ref) ? inspector.details(ref) : undefined,
     find: (query, limit) => find(renderer, query, limit),
     queryScene: (query) => queryScene(renderer, semantics.get(), query),
+    events: (query) => log.query(query),
     snapshot: () => ({ selected: selection.state.selected, details: selection.state.details, layers: layers.state.state, view: currentView?.id }),
     restore: (snapshot) => {
       if (snapshot.view && snapshot.view !== currentView?.id) { switchView(snapshot.view) }

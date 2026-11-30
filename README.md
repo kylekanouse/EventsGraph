@@ -23,8 +23,9 @@ the spec, §8), and `?bench=` runs the renderer benchmark (`src/client/bench/REA
 ### The in-app assistant
 
 With `ENABLE_ASSISTANT=true` in `src/server/.env` (read at build time), the HUD's left rail has an assistant that
-explains what the scene shows and moves around it: focus, filter, switch views, and, after asking you, run a read or
-open another context. It runs on a model you bring:
+explains what the scene shows, including what the live stream brought (the last 500 entries of the event log), and
+moves around it: focus, filter, switch views, and, after asking you, run a read or open another context. It runs on
+a model you bring:
 
 - **Ollama or LM Studio on your computer.** The page finds them at `127.0.0.1:11434` and `127.0.0.1:1234`; nothing
   leaves the computer. `ollama pull gemma4:26b` gives the model the assistant was measured with. A page served from

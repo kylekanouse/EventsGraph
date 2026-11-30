@@ -2,6 +2,7 @@ import type { SceneReader } from './SceneReader'
 import type { EntityDetails } from './EntityDetails'
 import type { FindResult } from './find'
 import type { LayerState } from './Layers'
+import type { LogAnswer, LogQuery } from './EventLog'
 import type Semantics from './Semantics'
 import { EntityRef, isNodeRef } from './refs'
 
@@ -58,6 +59,7 @@ export interface SceneCommands {
   details(ref: EntityRef): EntityDetails | undefined
   find(query: string, limit?: number): FindResult[]
   queryScene(query: SceneQuery): SceneQueryAnswer
+  events(query: LogQuery): LogAnswer
   snapshot(): ViewSnapshot
   restore(snapshot: ViewSnapshot): void
 }

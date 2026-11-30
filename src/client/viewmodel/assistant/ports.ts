@@ -90,6 +90,7 @@ export interface ContextCatalogue {
   title: string
   kinds: CatalogueKind[]
   relations: Array<{ kind: string, label: string }>
+  events: Array<{ kind: string, label: string }>
   actions: CatalogueAction[]
   views: Array<{ id: string, label: string }>
   sources: CatalogueSource[]

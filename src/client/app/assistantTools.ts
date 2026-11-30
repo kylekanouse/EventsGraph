@@ -1,6 +1,7 @@
 import { DetailsDocument, Manifest, OpenFeedAnswer, OpenFeedRequest, RunActionAnswer, RunActionRequest, checkParams } from '../../contract'
 import { askable } from '../viewmodel/composition'
-import { EntityRef, isNodeRef } from '../viewmodel/refs'
+import { EntityRef, isNodeRef, refKey } from '../viewmodel/refs'
+import type { LogEntry } from '../viewmodel/EventLog'
 import { SceneCommands, clean, compactDetails } from '../viewmodel/sceneCommands'
 import type { ResolvedToolCall, ToolExecutor, ToolOutcome, UndoRecord } from '../viewmodel/assistant/ports'
 
@@ -49,6 +50,36 @@ const compactDocument = (details: DetailsDocument): unknown => details.sections.
   if ('table' in section) { return { title: clean(section.title, 200), columns: section.table.columns.map((c) => clean(c, 100)), rows: section.table.rows.slice(0, 20).map((row) => row.map((cell) => typeof cell === 'string' ? clean(cell, 200) : cell)) } }
   return { title: clean(section.title, 200), links: section.links.length }
 })
+
+const ATTRS_MAX: number = 8
+
+const counted = (counts: Record<string, number>): Record<string, number> =>
+  Object.fromEntries(Object.entries(counts).slice(0, 30).map(([kind, n]) => [clean(kind, 100), n]))
+
+const shortValue = (value: unknown): unknown => typeof value === 'number' || typeof value === 'boolean' || value === null ? value : clean(typeof value === 'string' ? value : JSON.stringify(value), 120)
+
+const logRow = (entry: LogEntry, at: number, name: (ref: EntityRef) => string): Record<string, unknown> => {
+  const when = { at: new Date(entry.at).toISOString(), secondsAgo: Math.max(0, Math.round((at - entry.at) / 1000)) }
+  if (entry.type !== 'activity') {
+    return {
+      ...when, type: entry.type, entity: name({ node: entry.node }),
+      ...(entry.label ? { label: clean(entry.label, 200) } : {}),
+      ...(entry.type === 'changed' ? { changes: entry.changes.slice(0, ATTRS_MAX).map((change) => ({ key: clean(change.key, 100), from: shortValue(change.from), to: shortValue(change.to) })) } : {}),
+    }
+  }
+  const a = entry.activity
+  const entities = a.node !== undefined
+    ? { entity: name({ node: a.node }) }
+    : { from: name({ node: a.source as string }), to: name({ node: a.target as string }), link: name({ link: { source: a.source as string, target: a.target as string } }) }
+  const attrs = Object.entries(a.attrs ?? {}).slice(0, ATTRS_MAX)
+  return {
+    ...when, type: 'activity', kind: clean(a.kind, 100), ...entities,
+    ...(entry.error ? { error: true } : {}),
+    ...(a.magnitude !== undefined ? { magnitude: a.magnitude } : {}),
+    ...(a.label ? { label: clean(a.label, 200) } : {}),
+    ...(attrs.length ? { attrs: Object.fromEntries(attrs.map(([k, v]) => [clean(k, 100), shortValue(v)])) } : {}),
+  }
+}
 
 /**
  * assistantTools
@@ -132,6 +163,20 @@ export const assistantTools = (deps: AssistantToolDeps): ToolExecutor => {
           values: row.values.map((v) => ({ key: v.key, label: clean(v.label, 100), value: clean(v.value, 200), ...(v.unit ? { unit: v.unit } : {}) })),
         }))
         return ok({ total: answer.total, rows }, `${rows.length} of ${answer.total} ${String(args.kind)}`)
+      }
+      case 'recent_events': {
+        const key = call.ref ? refKey(call.ref) : undefined
+        const answer = commands.events({ key, kind: args.kind as string | undefined, type: args.entry as LogEntry['type'] | undefined, errors: args.errors as boolean | undefined, seconds: args.seconds as number | undefined, limit: (args.limit as number | undefined) ?? 20 })
+        const at = now()
+        const entries = answer.rows.map((entry) => logRow(entry, at, call.name))
+        const result = {
+          matched: answer.matched, held: answer.held,
+          ...(answer.oldestAt !== undefined ? { oldestSecondsAgo: Math.max(0, Math.round((at - answer.oldestAt) / 1000)) } : {}),
+          byKind: counted(answer.byKind),
+          ...(args.kind !== undefined && !answer.kinds[args.kind as string] ? { kindsInLog: counted(answer.kinds) } : {}),
+          entries,
+        }
+        return ok(result, `${entries.length} of ${answer.matched} entries`)
       }
       case 'list_sources':
         return ok(deps.manifests().map((manifest) => ({

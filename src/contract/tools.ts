@@ -127,6 +127,22 @@ const build = (): ToolSpec[] => {
       },
     },
     {
+      id: 'recent_events', title: 'Recent events', risk: 'read', runsIn: 'page',
+      assistant: {
+        name: 'recent_events',
+        description: 'What the live stream brought, newest first: events (kind, entities, magnitude, whether an error) and nodes added, removed or changed, from the last few hundred entries the viewer\'s log keeps, with counts by kind. Optionally only one node or link, one kind of event, one kind of entry, errors, or the last so many seconds',
+        input: z.object({
+          node: NodeHandle.optional(),
+          link: LinkHandle.optional(),
+          kind: z.string().max(256).optional().describe('A kind of event from the context'),
+          entry: z.enum(['activity', 'added', 'removed', 'changed']).optional().describe('activity for events; added, removed or changed for nodes'),
+          errors: z.boolean().optional().describe('Only events that are errors'),
+          seconds: z.number().int().min(1).max(86400).optional().describe('Only the last so many seconds'),
+          limit: z.number().int().min(1).max(50).optional().describe('How many entries to return, 20 if left out'),
+        }),
+      },
+    },
+    {
       id: 'query_world', title: 'Query the world', risk: 'read', runsIn: 'server',
       mcp: {
         name: 'query_world',

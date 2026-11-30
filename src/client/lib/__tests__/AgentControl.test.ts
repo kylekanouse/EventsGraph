@@ -34,6 +34,7 @@ const fakeScene = (): SceneCommands => ({
   details: (ref) => 'node' in ref ? details(ref.node) : undefined,
   find: (query) => [{ id: 'a', label: query }],
   queryScene: () => ({ total: 0, rows: [] }),
+  events: () => ({ matched: 0, rows: [], byKind: {}, kinds: {}, held: 0 }),
   snapshot: () => ({ details: false, layers: { visible: {}, opacity: {}, min: {} } }),
   restore: () => {},
 })

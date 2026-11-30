@@ -19,6 +19,10 @@ conventions.
   (`read`, `view`, `consequential`). The MCP control server registers its tools from it and gains `describe_entity`,
   `find`, `choose_view` and `home`; existing tool names and inputs are unchanged. The page answers agents and the
   assistant through one scene command seam.
+- **The assistant reads the event stream's history.** A `recent_events` tool answers from the viewer's event log (its
+  last 500 entries): events with their kind, entities, magnitude and error flag, and nodes added, removed or changed,
+  newest first with counts by kind; filtered by node or link, kind of event, kind of entry, errors or age. The
+  context's kinds of event join the assistant's vocabulary.
 - **OpenRouter for the assistant.** Viewers sign in with OpenRouter (PKCE; the key it mints carries the spending
   limit they set) or paste a key, and choose any model OpenRouter lists as taking tools. The key stays in the
   browser, in memory unless they keep it for the tab.

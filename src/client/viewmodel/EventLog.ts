@@ -54,6 +54,25 @@ export interface Updated {
   basis: 'source' | 'received'
 }
 
+export interface LogQuery {
+  // A refKey: 'node:<id>' or 'link:<source>→<target>'.
+  key?: string
+  kind?: string
+  type?: LogEntry['type']
+  errors?: boolean
+  seconds?: number
+  limit: number
+}
+
+export interface LogAnswer {
+  matched: number
+  rows: LogEntry[]
+  byKind: Record<string, number>
+  kinds: Record<string, number>
+  held: number
+  oldestAt?: number
+}
+
 export const LOG_SIZE: number = 500
 
 const WINDOW_S: number = 60,
@@ -251,6 +270,28 @@ export default class EventLog {
   errors60s(key: string): number {
     const stats = this._entities.get(key)
     return stats ? stats.errors.sum(this._second()) : 0
+  }
+
+  // Entries matching every filter given, newest first, with how many matched and their activities by kind. `kinds`
+  // counts every activity in the log, so a reader whose kind matched nothing can see which kinds there are.
+  query(query: LogQuery): LogAnswer {
+    const since = query.seconds !== undefined ? this._scheduler.now() - query.seconds * 1000 : -Infinity
+    const byKind: Record<string, number> = {}, inLog: Record<string, number> = {}
+    const rows: LogEntry[] = []
+    let matched = 0
+    for (let i = this._ring.length - 1; i >= 0; i--) {
+      const entry = this._ring[i]
+      if (entry.type === 'activity') { inLog[entry.activity.kind] = (inLog[entry.activity.kind] ?? 0) + 1 }
+      if (entry.at < since) { continue }
+      if (query.type && entry.type !== query.type) { continue }
+      if (query.kind !== undefined && (entry.type !== 'activity' || entry.activity.kind !== query.kind)) { continue }
+      if (query.errors && (entry.type !== 'activity' || !entry.error)) { continue }
+      if (query.key && !(entry.type === 'activity' ? entityKeys(entry.activity).includes(query.key) : 'node:' + entry.node === query.key)) { continue }
+      matched++
+      if (entry.type === 'activity') { byKind[entry.activity.kind] = (byKind[entry.activity.kind] ?? 0) + 1 }
+      if (rows.length < query.limit) { rows.push(entry) }
+    }
+    return { matched, rows, byKind, kinds: inLog, held: this._ring.length, ...(this._ring.length ? { oldestAt: this._ring[0].at } : {}) }
   }
 
   // The most recent entries that touch an entity, newest first.

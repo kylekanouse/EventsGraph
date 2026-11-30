@@ -32,6 +32,7 @@ export const catalogue = (key: string = 'src/ctx'): ContextCatalogue => ({
   title: 'Services (live)',
   kinds: [{ kind: 'service', label: 'Service', plural: 'Services' }, { kind: 'database', label: 'Database', plural: 'Databases' }],
   relations: [{ kind: 'calls', label: 'calls' }],
+  events: [{ kind: 'request', label: 'Request' }],
   actions: [{ id: 'expand', label: 'Expand', target: 'node' }, { id: 'summary', label: 'Summary', target: 'scene' }],
   views: [{ id: 'map', label: 'Map' }, { id: 'graph', label: 'Graph' }],
   sources: [{ oracle: 'src', context: 'ctx', label: 'Services (live)' }, { oracle: 'src', context: 'other', label: 'Other' }],

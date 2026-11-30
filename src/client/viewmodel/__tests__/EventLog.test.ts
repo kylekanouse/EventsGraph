@@ -29,6 +29,27 @@ describe('EventLog', () => {
     expect(log.recent('node:svc', 2).map((e) => e.n)).toEqual([LOG_SIZE + 21, LOG_SIZE + 20])
   })
 
+  it('answers queries newest first, by entity, kind, type, errors and age, counting what matched', () => {
+    const { scheduler, advance } = clock()
+    const log = new EventLog({ scheduler })
+    log.added('svc', 'Service')
+    log.activity(request(1, 2))
+    advance(60_000)
+    log.activity({ id: 'e', at: '2026-11-28T00:00:00Z', kind: 'Error', node: 'svc' })
+    log.changed('gw', [{ key: 'status', from: 'ok', to: 'down' }])
+    log.activity(request(2))
+
+    const all = log.query({ limit: 2 })
+    expect(all).toMatchObject({ matched: 5, held: 5, byKind: { request: 2, Error: 1 }, kinds: { request: 2, Error: 1 }, oldestAt: 1_000_000 })
+    expect(all.rows.map((e) => e.n)).toEqual([5, 4])
+    expect(log.query({ key: 'node:svc', limit: 10 }).rows.map((e) => e.type)).toEqual(['activity', 'activity', 'activity', 'added'])
+    expect(log.query({ key: 'link:gw→svc', limit: 10 }).matched).toBe(2)
+    expect(log.query({ kind: 'request', seconds: 30, limit: 10 }).rows.map((e) => e.n)).toEqual([5])
+    expect(log.query({ errors: true, limit: 10 }).rows.map((e) => e.n)).toEqual([3])
+    expect(log.query({ type: 'changed', limit: 10 }).rows.map((e) => e.n)).toEqual([4])
+    expect(log.query({ kind: 'nothing', limit: 10 })).toMatchObject({ matched: 0, rows: [], kinds: { request: 2, Error: 1 } })
+  })
+
   it('keeps only what an occurrence type retains: the newest of its count, none past its age', () => {
     const { scheduler, advance } = clock()
     const log = new EventLog({ scheduler })
