@@ -1,5 +1,4 @@
-// zod/v4 for JSON Schema conversion; the MCP SDK accepts v4 schemas as well as v3.
-import { z } from 'zod/v4'
+import { z } from 'zod'
 
 // read: no effect. view: changes only this viewer's view, and can be undone. consequential: loads data, calls a
 // source, or adds to the viewer's overlay.

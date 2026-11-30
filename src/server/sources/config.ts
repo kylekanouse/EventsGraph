@@ -18,7 +18,7 @@ const FieldPolicyObject = z.object({ node: Keys.optional(), link: Keys.optional(
 const FieldPolicy = FieldPolicyObject.default({})
 
 // Read actions this source may run, and actions to treat as writes. Nothing by default.
-const ActionPolicy = z.object({ allow: Keys.default([]), write: Keys.default([]) }).strict().default({})
+const ActionPolicy = z.object({ allow: Keys.default([]), write: Keys.default([]) }).strict().default({ allow: [], write: [] })
 
 // Events Graph calls only the base URLs listed here, never one a browser supplies.
 export const RemoteSourceConfigSchema = z.object({
@@ -51,8 +51,8 @@ const McpContextSchema = z.object({
   subscribe: z.boolean().default(false),
   encoding: EncodingProfileSchema.optional(),
   // What the fields and kinds mean, said by the operator since an MCP server cannot say it.
-  fields: ManifestContextSchema.innerType().shape.fields,
-  kinds: ManifestContextSchema.innerType().shape.kinds,
+  fields: ManifestContextSchema.shape.fields,
+  kinds: ManifestContextSchema.shape.kinds,
   actions: z.array(ActionDescriptorSchema).max(50).optional(),
   // The tool each action that runs on the server calls. `arguments` is evaluated over { target, params }; `result`
   // maps the tool's answer to details or to nodes and links to add. Without `result` the tool answers in the contract.
@@ -163,10 +163,10 @@ export const TranslatedSourceConfigSchema = z.object({
   context: z.object({
     id: z.string().min(1).max(100),
     label: z.string().max(200),
-    fields: ManifestContextSchema.innerType().shape.fields,
-    kinds: ManifestContextSchema.innerType().shape.kinds,
+    fields: ManifestContextSchema.shape.fields,
+    kinds: ManifestContextSchema.shape.kinds,
     encoding: EncodingProfileSchema.optional(),
-    views: ManifestContextSchema.innerType().shape.views,
+    views: ManifestContextSchema.shape.views,
     labels: z.record(z.string().min(1).max(100), ExpressionSchema).optional(),
     attrs: z.record(z.string().min(1).max(100), ExpressionSchema).optional(),
     aggregates: z.array(AggregateSchema).max(20).optional(),
@@ -214,7 +214,7 @@ export const CompositeConfigSchema = z.object({
     label: z.string().max(200).optional(),
     oracle: z.string().min(1).max(100),
     context: z.string().min(1).max(100),
-    params: z.record(z.unknown()).default({}),
+    params: z.record(z.string(), z.unknown()).default({}),
   }).strict()).min(1).max(20),
   endpoints: z.record(z.string().min(1).max(100), EndpointUrl).default({}),
   resolvers: z.array(ResolverSchema).max(20).default([]),
@@ -225,10 +225,10 @@ export const CompositeConfigSchema = z.object({
   bindings: z.array(z.object({ intent: z.string().min(1).max(100), source: SourceId, action: z.string().min(1).max(100) }).strict()).max(50).default([]),
   // At most this many entities are shown; the longest known go first.
   cap: z.number().int().positive().max(100000).default(10000),
-  fields: ManifestContextSchema.innerType().shape.fields,
-  kinds: ManifestContextSchema.innerType().shape.kinds,
+  fields: ManifestContextSchema.shape.fields,
+  kinds: ManifestContextSchema.shape.kinds,
   encoding: EncodingProfileSchema.optional(),
-  views: ManifestContextSchema.innerType().shape.views,
+  views: ManifestContextSchema.shape.views,
   labels: z.record(z.string().min(1).max(100), ExpressionSchema).optional(),
   attrs: z.record(z.string().min(1).max(100), ExpressionSchema).optional(),
   aggregates: z.array(AggregateSchema).max(20).optional(),

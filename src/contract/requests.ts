@@ -4,7 +4,7 @@ import { z } from 'zod'
 export const OpenFeedRequestSchema = z.object({
   oracle: z.string().min(1).max(100),
   context: z.string().min(1).max(100),
-  params: z.record(z.unknown()).optional().default({}),
+  params: z.record(z.string(), z.unknown()).optional().default({}),
 }).strict()
 
 export type OpenFeedRequest = z.infer<typeof OpenFeedRequestSchema>

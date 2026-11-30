@@ -272,6 +272,9 @@ conventions.
 
 ### Changed
 
+- **zod 4.** The contract and server schemas use zod 4.6.7, which fixes GHSA-mrhx-c7xc-m3w5 (memory exhaustion while
+  validating oversized collections, in every zod before 4.6.6). Messages in validation errors are worded as zod 4
+  words them.
 - **Served manifests list effective fields.** `GET /api/oracles` narrows each context's `fields` to the operator's
   field policy, so a viewer no longer expects attrs that never arrive.
 - **Single click selects and opens the Selection panel; double-click opens details** in the HTML panel. On a

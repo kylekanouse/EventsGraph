@@ -78,7 +78,7 @@ export const RunActionRequestSchema = z.object({
   feed: Id,
   action: Key,
   target: ActionTargetSchema,
-  params: z.record(z.unknown()).optional().default({}),
+  params: z.record(z.string(), z.unknown()).optional().default({}),
   // Sent by the viewer's in-app assistant, whose actions have a budget of their own.
   by: z.literal('assistant').optional(),
 }).strict()

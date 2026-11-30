@@ -16,7 +16,7 @@ export const ChatMessageSchema = z.discriminatedUnion('role', [
   z.object({ role: z.literal('tool'), callId: CallId, name: ToolName, content: Text }).strict(),
 ])
 
-export const ModelToolSchema = z.object({ name: ToolName, description: z.string().max(2000), parameters: z.record(z.unknown()) }).strict()
+export const ModelToolSchema = z.object({ name: ToolName, description: z.string().max(2000), parameters: z.record(z.string(), z.unknown()) }).strict()
 
 export const ModelRequestSchema = z.object({
   system: z.string().max(50000),
