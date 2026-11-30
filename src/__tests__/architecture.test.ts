@@ -234,7 +234,7 @@ describe('architecture: no dead code', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as { dependencies: Record<string, string> }
     const used = new Set<string>()
     graph.packages.forEach((pkgs) => pkgs.forEach((pkg) => used.add(pkg)))
-    ;['vite.config.ts', 'vitest.config.ts', 'eslint.config.mjs'].forEach((config) => {
+    ;['vite.config.mts', 'vitest.config.mts', 'eslint.config.mjs'].forEach((config) => {
       specifiersOf(fs.readFileSync(path.join(root, config), 'utf8')).forEach((specifier) => {
         const pkg = packageOf(specifier)
         if (pkg) { used.add(pkg) }
@@ -252,7 +252,7 @@ describe('architecture: no dead code', () => {
 describe('architecture: retired concepts stay retired', () => {
 
   const vendored = (file: string): boolean => file.startsWith('src/client/lib/tween/')
-  const scanned = [...graph.files.filter((file) => file !== 'src/__tests__/architecture.test.ts' && !vendored(file)), 'package.json', 'vite.config.ts']
+  const scanned = [...graph.files.filter((file) => file !== 'src/__tests__/architecture.test.ts' && !vendored(file)), 'package.json', 'vite.config.mts']
   const texts = scanned.map((file) => ({ file, text: fs.readFileSync(path.join(root, file), 'utf8') }))
 
   it.each(RETIRED)('$name ($reason)', ({ pattern, allowedIn = [] }) => {

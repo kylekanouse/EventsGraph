@@ -16,26 +16,26 @@ const aframeWithoutEval = (): Plugin => ({
 })
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, resolve(__dirname, 'src/server'), '')
+  const env = loadEnv(mode, resolve(import.meta.dirname, 'src/server'), '')
 
   return {
     plugins: [react(), aframeWithoutEval()],
     root: 'src/client',
-    publicDir: resolve(__dirname, 'public'),
+    publicDir: resolve(import.meta.dirname, 'public'),
     css: {
       // The bundled Semantic UI stylesheet has rules browsers drop as invalid; Lightning CSS fails the build on them.
       lightningcss: { errorRecovery: true },
     },
     build: {
-      outDir: resolve(__dirname, 'dist'),
+      outDir: resolve(import.meta.dirname, 'dist'),
       emptyOutDir: true,
     },
     resolve: {
       alias: {
         // Force ALL 'three' imports to resolve to A-Frame's super-three.
         // This eliminates the "Multiple instances of Three.js" problem.
-        'three/addons': resolve(__dirname, 'node_modules/aframe/node_modules/three/examples/jsm'),
-        'three': resolve(__dirname, 'node_modules/aframe/node_modules/three'),
+        'three/addons': resolve(import.meta.dirname, 'node_modules/aframe/node_modules/three/examples/jsm'),
+        'three': resolve(import.meta.dirname, 'node_modules/aframe/node_modules/three'),
       }
     },
     server: {

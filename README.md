@@ -6,7 +6,7 @@ people move through it on a desktop or in a headset, alone or together in a shar
 
 ## Run it
 
-Requires Node 20 (`.nvmrc`).
+Requires Node 20.19 or later, or 22.12 or later; CI runs the Node version in `.nvmrc`.
 
 ```sh
 npm install

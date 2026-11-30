@@ -9,7 +9,7 @@ declare module '*.jpg'
 declare module '*.gif'
 declare module '*.less'
 
-// Defined by vite.config.ts at build time.
+// Defined by vite.config.mts at build time.
 
 declare var __ENABLE_STATS__: boolean
 
