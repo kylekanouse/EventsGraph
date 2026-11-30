@@ -6,9 +6,3 @@ updates:
       interval: weekly
     # Security updates only; a limit of 0 turns off routine version updates.
     open-pull-requests-limit: 0
-    ignore:
-      # Vite 8 is a build-tool migration of its own.
-      - dependency-name: vite
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@vitejs/plugin-react"
-        update-types: ["version-update:semver-major"]

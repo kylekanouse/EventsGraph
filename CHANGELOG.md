@@ -272,6 +272,8 @@ conventions.
 
 ### Changed
 
+- **Vite 8.** The client builds with Vite 8 and @vitejs/plugin-react 6. Lightning CSS minifies the CSS and drops the
+  three rules of the bundled Semantic UI stylesheet that browsers already ignore as invalid.
 - **zod 4.** The contract and server schemas use zod 4.6.7, which fixes GHSA-mrhx-c7xc-m3w5 (memory exhaustion while
   validating oversized collections, in every zod before 4.6.6). Messages in validation errors are worded as zod 4
   words them.

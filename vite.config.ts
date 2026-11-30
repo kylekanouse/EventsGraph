@@ -22,6 +22,10 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), aframeWithoutEval()],
     root: 'src/client',
     publicDir: resolve(__dirname, 'public'),
+    css: {
+      // The bundled Semantic UI stylesheet has rules browsers drop as invalid; Lightning CSS fails the build on them.
+      lightningcss: { errorRecovery: true },
+    },
     build: {
       outDir: resolve(__dirname, 'dist'),
       emptyOutDir: true,
