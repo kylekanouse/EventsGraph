@@ -22,7 +22,7 @@ import { layerRows } from '../viewmodel/paging'
 import { DetailsInputs, buildDetails, buildHoverSummary, buildOverview, nodeOrder } from '../viewmodel/EntityDetails'
 import { legendFromEncoding } from '../viewmodel/legend'
 import ActionClient, { availableActions, canDescribe } from '../viewmodel/actions'
-import { EntityRef, isNodeRef, sameRef } from '../viewmodel/refs'
+import { EntityRef, isNodeRef, refKey, sameRef } from '../viewmodel/refs'
 import { Rgb, SceneEncoding } from '../engine/scene/SceneRenderer'
 import { createDefaultEncoding } from '../engine/render/defaultEncoding'
 import InteractionModeManager from '../lib/InteractionModeManager'
@@ -41,6 +41,10 @@ import { startBenchmark } from '../bench/BenchmarkRunner'
 import Composition from '../world/Composition'
 import { askable } from '../viewmodel/composition'
 import { SceneCommands, queryScene, refName } from '../viewmodel/sceneCommands'
+import { createAssistant } from './assistant'
+import ProviderDirectory from '../assistant/directory'
+import { credentialStore } from '../assistant/credentials'
+import { typeLayer } from '../viewmodel/Layers'
 import { Inspector, Presence, SceneCounts, Viewer, ViewerActions } from './Viewer'
 
 export interface ComposedViewer extends Viewer {
@@ -464,6 +468,27 @@ export const compose = ({ element, socket, search = window.location.search, onAg
 
   const agent = agentAllowed ? new AgentControl(socket, commands, openFor).start() : undefined
 
+  const assistant = __ENABLE_ASSISTANT__ ? createAssistant({
+    commands,
+    directory: new ProviderDirectory(credentialStore()),
+    open: openFor,
+    runAction: (request) => feeds.runAction(request),
+    feed: () => feeds.current,
+    manifests: () => manifests,
+    contextKey: () => contextKey,
+    title: () => status.state.title ? `${status.state.title.oracle}: ${status.state.title.context}` : '',
+    semantics: () => semantics.get(),
+    views: () => views.get(),
+    overview: () => inspector.overview(),
+    legend: () => inspector.legend(),
+    selected: () => selection.state.selected,
+    details: (ref) => inspector.details(ref),
+    entityTitle: titleOf,
+    kindsOff: () => [...new Set([...renderer.nodes()].map((node) => node.kind ?? ''))].filter((kind) => kind && !layers.isVisible(typeLayer(kind))),
+    activity: (ref) => Object.values(log.entity(refKey(ref)).counts).reduce((sum, count) => sum + count, 0),
+    rate: () => ({ rate: log.store.get().rate, errors60s: log.store.get().errors60s }),
+    onContext: (listener) => semantics.subscribe(listener),
+  }) : undefined
 
   // ?room=<name>&name=<display name> joins a room once the scene exists.
   const query = new URLSearchParams(search)
@@ -476,7 +501,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   if (benchParams) { startBenchmark(scene, benchParams) }
 
   return {
-    scene, feeds, composition, room, selection, filter, layers, views, bearing, operator, semantics, inspector, actions, status, log, counts, presence, credits, agentAllowed, open,
+    scene, feeds, composition, room, selection, filter, layers, views, bearing, operator, semantics, inspector, actions, status, log, counts, presence, credits, agentAllowed, open, assistant,
     navigate,
     retry: (): void => { if (lastRequest) { void open(lastRequest) } },
     chooseView: switchView,
@@ -506,6 +531,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       status.dispose()
       log.dispose()
       agent?.dispose()
+      assistant?.dispose()
       bridge.dispose()
       composition.dispose()
       feeds.dispose()

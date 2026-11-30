@@ -13,6 +13,8 @@ declare module '*.less'
 
 declare var __ENABLE_STATS__: boolean
 
+declare var __ENABLE_ASSISTANT__: boolean
+
 declare var __WS_SERVICE_URL__: string
 
 declare var __INIT_SOUND_LOAD_URL__: string

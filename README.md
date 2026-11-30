@@ -20,6 +20,20 @@ everything from the server instead.
 Useful URL options: `?room=<name>&name=<you>` joins a shared room, `?agent` lets an MCP agent drive your scene (see
 the spec, §8), and `?bench=` runs the renderer benchmark (`src/client/bench/README.md`).
 
+### The in-app assistant
+
+With `ENABLE_ASSISTANT=true` in `src/server/.env` (read at build time), the HUD's left rail has an assistant that
+explains what the scene shows and moves around it: focus, filter, switch views, and, after asking you, run a read or
+open another context. It runs on a model you bring:
+
+- **Ollama or LM Studio on your computer.** The page finds them at `127.0.0.1:11434` and `127.0.0.1:1234`; nothing
+  leaves the computer. `ollama pull gemma4:26b` gives the model the assistant was measured with. A page served from
+  another origin than `localhost` needs that origin in `OLLAMA_ORIGINS`.
+
+View changes can be undone from their chips; reads and opening a context wait for your approval. Each answer has a
+trace of its model and tool calls. `npm run eval:assistant` runs the live evaluation against a local Ollama; it is
+not part of CI, and its options are at the top of `scripts/assistant-eval.mjs`.
+
 ## Sources
 
 Four sources are built in:
@@ -72,14 +86,17 @@ the graph contract, the source protocols, encoding profiles, the viewer protocol
 
 | Path | Holds |
 | :-- | :-- |
-| `src/contract/` | The graph contract: Zod schemas for nodes, links, activities, payloads, messages, manifests, params and encoding profiles. Server and client both import it |
+| `src/contract/` | The graph contract: Zod schemas for nodes, links, activities, payloads, messages, manifests, params and encoding profiles; the tool contract every agent and assistant tool is described in (`tools.ts`); model calls (`assistant.ts`). Server and client both import it |
+| `src/models/` | Model provider protocols (Ollama's chat API, OpenAI-compatible chat completions) over the contract's request and event shapes. Pure; the browser's assistant imports it |
 | `src/compose/` | What several sources say about one world, merged by identity under stable ids, and the event-matching rule EMSC's EventID service documents. Pure; server and client may both import it |
 | `src/server/sources/` | The oracle registry, the feed boundary every payload passes, and the source adapters (in-process, HTTP + SSE, MCP) |
 | `src/server/session/` | One session per viewer: feeds, seqs, the graph each feed has sent, domain events |
 | `src/server/transport/` | The Socket.IO viewer protocol and the HTTP API |
-| `src/server/agent/`, `src/server/room/` | Agent control over MCP; rooms and presence |
+| `src/server/agent/`, `src/server/room/` | Agent control over MCP, its tools registered from the tool contract; rooms and presence |
 | `src/client/app/` | The composition root: builds the scene, feed, view models and bridges, and opens feeds |
-| `src/client/viewmodel/` | Plain TypeScript view models every renderer reads: selection, feed status, the event log, the view filter, resolved meaning, entity details and the legend. No React, three.js or A-Frame |
+| `src/client/viewmodel/` | Plain TypeScript view models every renderer reads: selection, feed status, the event log, the view filter, resolved meaning, entity details and the legend; the scene command seam agents and the assistant act through. No React, three.js or A-Frame |
+| `src/client/viewmodel/assistant/` | The assistant's conversation: the turn loop, handles, the scene brief, the prompt, tool checks, approvals, budgets, undo and citations, behind ports |
+| `src/client/assistant/` | The assistant's model providers in the browser: finding local models, credentials |
 | `src/client/feed/` | The viewer's feed and any extra feeds, and how their messages reach the scene and its observers |
 | `src/client/world/` | Browser composition: the server's feed, extra feeds and the browser's own sources, merged in a worker by `src/compose/` |
 | `src/client/engine/` | The scene engine: store, worker layout, instanced rendering, activity and audio |
@@ -102,7 +119,8 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - the client imports server code, or the contract imports anything but Zod;
 - the session imports an adapter, or rooms and sessions import each other;
 - a view model imports anything but the contract and the scene port's types, the HUD imports the engine, the legacy
-  layer or the feed, or the engine imports a view model;
+  layer, the feed or a model provider, or the engine imports a view model;
+- model providers or `src/models/` import anything but the contract, view models and each other;
 - browser composition imports anything but the contract, `src/compose/`, view models and itself, or a renderer
   imports it directly;
 - an adapter does its own parameter or field checks;
@@ -152,6 +170,13 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
   agencies' own published terms.
 - Grabbing, turning, scaling and teleporting in a headset have not been tried on a headset, nor has how large nodes
   and labels read at tabletop scale.
+- The assistant has no headset panel yet, and no cloud providers: keys held in the browser wait for a Content
+  Security Policy, which is still off.
+- Undoing an assistant's view change restores the selection, layers and view, not the camera; Home cannot be undone.
+- The assistant's live evaluation passed 100 of 100 runs (ten request types, ten each) with `gemma4:26b` on Ollama
+  0.40.19, thinking off, over a synthetic scene on one machine; it says nothing about other models or versions. That
+  model sometimes ends an answer with a leaked control token, which the panel removes.
+- Looking for LM Studio logs a refused connection in the browser console when it is not running.
 
 ## Licence
 

@@ -16,6 +16,7 @@ import { ActionsState } from '../viewmodel/actions'
 import { DetailsDocument } from '../../contract'
 import { Store } from '../viewmodel/store'
 import { CompositionControls } from '../viewmodel/composition'
+import type { AssistantControls } from '../viewmodel/assistant/controls'
 
 export interface SceneCounts {
   nodes: number
@@ -71,6 +72,8 @@ export interface Viewer {
   credits: Store<string[]>
   room: RoomClient
   composition: CompositionControls
+  // Absent when the build leaves the assistant out.
+  assistant?: AssistantControls
   agentAllowed: boolean
   open(request: OpenFeedRequest): Promise<OpenFeedAnswer>
   // Opens a node or link url in a new tab; anything but http(s) is refused.

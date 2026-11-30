@@ -1,30 +1,42 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { Box, IconButton, Tooltip } from '@mui/material'
 import StorageIcon from '@mui/icons-material/Storage'
 import GroupsIcon from '@mui/icons-material/Groups'
 import AddIcon from '@mui/icons-material/AddCircleOutline'
+import SmartToyIcon from '@mui/icons-material/SmartToyOutlined'
 import { OpenFeedRequest } from '../../../contract'
 import RoomClient from '../../room/RoomClient'
 import RequestControls from '../controls/requests/RequestControls'
 import RoomControls from '../controls/room/RoomControls'
 import { CompositionControls } from '../../viewmodel/composition'
 import AddDataPanel from './AddDataPanel'
+import AssistantPanel from './AssistantPanel'
+import { AssistantControls } from '../../viewmodel/assistant/controls'
 
-export type RailPanel = 'sources' | 'add' | 'room' | undefined
+// Mounted the first time it is shown and kept, so nothing is asked of the viewer's computer before then.
+const OnceShown = ({ shown, children }: { shown: boolean, children: React.ReactNode }) => {
+  const [seen, setSeen] = useState(shown)
+  useEffect(() => { if (shown) { setSeen(true) } }, [shown])
+  return seen ? <Box sx={{ display: shown ? 'block' : 'none' }}>{children}</Box> : null
+}
+
+export type RailPanel = 'sources' | 'add' | 'room' | 'assistant' | undefined
 
 /**
  * LeftRail
  *
- * @description Where feeds are opened, data added and rooms joined: a narrow rail of icons, and the panel of the one chosen.
+ * @description Where feeds are opened, data added, rooms joined and the assistant asked: a narrow rail of icons, and the
+ *              panel of the one chosen.
  */
 
-const LeftRail = ({ panel, onPanel, onOpen, selectedRequest, room, composition }: {
+const LeftRail = ({ panel, onPanel, onOpen, selectedRequest, room, composition, assistant }: {
   panel: RailPanel
   onPanel: (panel: RailPanel) => void
   onOpen: (request: OpenFeedRequest) => void
   selectedRequest?: OpenFeedRequest
   room?: RoomClient
   composition?: CompositionControls
+  assistant?: AssistantControls
 }) => (
   <Box className="eg-left-rail" sx={{ display: 'flex', height: '100%', alignItems: 'flex-start' }}>
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, p: 0.5, bgcolor: 'background.paper', borderRight: 1, borderBottom: 1, borderColor: 'divider', borderBottomRightRadius: 8 }}>
@@ -36,18 +48,24 @@ const LeftRail = ({ panel, onPanel, onOpen, selectedRequest, room, composition }
           <IconButton aria-label="Add data" aria-pressed={panel === 'add'} color={panel === 'add' ? 'primary' : 'default'} onClick={() => onPanel(panel === 'add' ? undefined : 'add')}><AddIcon /></IconButton>
         </Tooltip>
       )}
+      {__ENABLE_ASSISTANT__ && assistant && (
+        <Tooltip title="Assistant" placement="right">
+          <IconButton aria-label="Assistant" aria-pressed={panel === 'assistant'} color={panel === 'assistant' ? 'primary' : 'default'} onClick={() => onPanel(panel === 'assistant' ? undefined : 'assistant')}><SmartToyIcon /></IconButton>
+        </Tooltip>
+      )}
       {room && (
         <Tooltip title="Room" placement="right">
           <IconButton aria-label="Room" aria-pressed={panel === 'room'} color={panel === 'room' ? 'primary' : 'default'} onClick={() => onPanel(panel === 'room' ? undefined : 'room')}><GroupsIcon /></IconButton>
         </Tooltip>
       )}
     </Box>
-    <Box className="display-window" sx={{ display: panel ? 'block' : 'none', width: 320, maxHeight: '100%' }}>
+    <Box className="display-window" sx={{ display: panel ? 'block' : 'none', width: panel === 'assistant' ? 380 : 320, maxHeight: '100%' }}>
       <Box sx={{ display: panel === 'sources' ? 'block' : 'none' }}>
         <RequestControls onControlsUpdate={onOpen} selected={selectedRequest} />
       </Box>
       {composition && panel === 'add' && <AddDataPanel composition={composition} />}
       {room && panel === 'room' && <RoomControls room={room} />}
+      {__ENABLE_ASSISTANT__ && assistant && <OnceShown shown={panel === 'assistant'}><AssistantPanel assistant={assistant} /></OnceShown>}
     </Box>
   </Box>
 )

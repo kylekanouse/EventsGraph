@@ -119,6 +119,16 @@ describe('architecture: dependency rules', () => {
     expect(imported('src/server/session/', 'src/server/world/')).toEqual([])
   })
 
+  it('the shared model adapters import only the contract and themselves, and no package', () => {
+    const files = graph.files.filter((file) => file.startsWith('src/models/') && !isTestFile(file))
+    expect(files.length).toBeGreaterThan(0)
+    const outside = files.flatMap((file) => [
+      ...[...graph.imports.get(file) || []].filter((target) => !target.startsWith('src/contract/') && !target.startsWith('src/models/')).map((target) => `${file} -> ${target}`),
+      ...[...graph.packages.get(file) || []].map((pkg) => `${file} -> ${pkg}`),
+    ])
+    expect(outside).toEqual([])
+  })
+
   it('source integration does not know its consumers', () => {
     expect(['session', 'transport', 'agent'].flatMap((dir) => imported('src/server/sources/', `src/server/${dir}/`))).toEqual([])
   })
@@ -144,8 +154,22 @@ describe('architecture: client layers', () => {
     expect(outside).toEqual([])
   })
 
-  it('the desktop HUD reads view models only, never the engine, the legacy layer or the feed', () => {
-    expect(['engine', 'lib', 'feed'].flatMap((dir) => imported('src/client/components/hud/', `src/client/${dir}/`))).toEqual([])
+  it('the desktop HUD reads view models only, never the engine, the legacy layer, the feed or model providers', () => {
+    expect(['engine', 'lib', 'feed', 'assistant'].flatMap((dir) => imported('src/client/components/hud/', `src/client/${dir}/`))).toEqual([])
+  })
+
+  it('model providers import only the contract, view models, the shared model adapters and themselves', () => {
+    const files = graph.files.filter((file) => file.startsWith('src/client/assistant/') && !isTestFile(file))
+    expect(files.length).toBeGreaterThan(0)
+    const outside = files.flatMap((file) => [
+      ...[...graph.imports.get(file) || []].filter((target) => !['src/contract/', 'src/client/viewmodel/', 'src/client/assistant/', 'src/models/'].some((dir) => target.startsWith(dir))).map((target) => `${file} -> ${target}`),
+      ...[...graph.packages.get(file) || []].map((pkg) => `${file} -> ${pkg}`),
+    ])
+    expect(outside).toEqual([])
+  })
+
+  it('the headset renderer reaches the assistant through view models, never a model provider', () => {
+    expect(imported('src/client/lib/headset/', 'src/client/assistant/')).toEqual([])
   })
 
   it('browser composition imports only the contract, the shared composition core, view models and itself', () => {

@@ -52,6 +52,7 @@ const SelectionView = ({ viewer, details, now }: { viewer: Viewer, details: Enti
     <Box>
       {details.summary.map((field) => <FieldRow key={field.key} field={field} />)}
       <ActionMenu viewer={viewer} actions={details.actions} entity={details.ref} />
+      {__ENABLE_ASSISTANT__ && viewer.assistant && <Button size="small" sx={{ mt: 0.5 }} onClick={() => viewer.assistant?.open(viewer.assistant.presets().find((preset) => preset.id === 'explain'))}>Explain</Button>}
       {details.description && <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary', whiteSpace: 'pre-wrap' }}>{details.description}</Typography>}
       {details.fields.length > 0 && (
         <>

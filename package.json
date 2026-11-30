@@ -16,7 +16,8 @@
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
     "format": "prettier --write src/",
-    "build:foundation": "node scripts/build-foundation.mjs"
+    "build:foundation": "node scripts/build-foundation.mjs",
+    "eval:assistant": "node scripts/assistant-eval.mjs"
   },
   "author": "Kyle Kanouse",
   "license": "MIT",

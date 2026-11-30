@@ -37,6 +37,7 @@ export default defineConfig(({ mode }) => {
     define: {
       // From src/server/.env
       __ENABLE_STATS__: env.ENABLE_STATS === 'true',
+      __ENABLE_ASSISTANT__: env.ENABLE_ASSISTANT === 'true',
       __WS_SERVICE_URL__: JSON.stringify(env.WS_URL || ''),
       __INIT_SOUND_LOAD_URL__: JSON.stringify(env.INIT_GRAPH_LOAD_SOUND_URL || ''),
 

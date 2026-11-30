@@ -1,0 +1,110 @@
+import { describe, it, expect, vi } from 'vitest'
+import { Manifest, RunActionRequest } from '../../../contract'
+import { tools } from '../../../contract/tools'
+import { assistantTools } from '../assistantTools'
+import { SceneCommands } from '../../viewmodel/sceneCommands'
+import { EntityDetails } from '../../viewmodel/EntityDetails'
+import type { ResolvedToolCall } from '../../viewmodel/assistant/ports'
+import { EntityRef, refKey } from '../../viewmodel/refs'
+
+const details = (id: string): EntityDetails => ({
+  ref: { node: id }, header: { title: `Title ${id}`, id, kind: 'service', kindLabel: 'Service' },
+  summary: [{ key: 'status', label: 'Status', value: 'ok', display: 'ok', role: 'health', basis: 'declared' }],
+  fields: [], connections: [{ ref: { node: 'b' }, title: 'B', phrase: 'calls', direction: 'out', requests60s: 0 }], record: {}, actions: [],
+  activity: { counts: {}, errors60s: 0, means: {}, fields: [], recent: [] },
+})
+
+const commands = (): SceneCommands & { restored: unknown[] } => {
+  const restored: unknown[] = []
+  return {
+    restored,
+    resolveNode: (name) => ({ ok: true, ref: { node: name } }),
+    exists: () => true,
+    focus: (ref) => 'node' in ref && ref.node === 'gone' ? { ok: false, reason: 'node gone is hidden by the layers' } : { ok: true },
+    filterKinds: (kinds) => ({ shown: kinds ? 1 : 3, hidden: kinds ? 2 : 0 }),
+    chooseView: (id) => ({ ok: true, view: id }),
+    home: vi.fn(),
+    describeScene: () => ({ nodeCount: 2, focused: { id: 'a', label: 'A' }, nodes: [{ id: 'a', label: 'A', kind: 'service' }], views: [{ id: 'map', label: 'Map' }] }),
+    details: (ref) => 'node' in ref ? details(ref.node) : undefined,
+    find: () => [{ id: 'a', label: 'Alpha', kind: 'service' }],
+    queryScene: () => ({ total: 4, rows: [{ ref: { node: 'a' }, title: 'Alpha', kind: 'service', values: [{ key: 'w', label: 'Weight', value: '3' }] }] }),
+    snapshot: () => ({ details: false, layers: { visible: {}, opacity: {}, min: {} }, view: 'graph' }),
+    restore: (snapshot) => { restored.push(snapshot) },
+  }
+}
+
+const manifest: Manifest = {
+  contractVersion: '4', oracle: { id: 'src', label: 'Source' },
+  contexts: [{ id: 'ctx', label: 'Context', streamable: true, params: { type: 'object', properties: { n: { type: 'integer', minimum: 1, maximum: 5 } } }, actions: [{ id: 'expand', label: 'Expand', target: 'node', effect: 'read', result: 'delta' }] }],
+}
+
+const spec = (id: string) => tools().find((s) => s.id === id) as ResolvedToolCall['spec']
+
+const names = new Map<string, string>()
+const name = (ref: EntityRef): string => {
+  const key = refKey(ref)
+  if (!names.has(key)) { names.set(key, `n${names.size + 1}`) }
+  return names.get(key) as string
+}
+
+const callOf = (id: string, args: Record<string, unknown> = {}, ref?: EntityRef): ResolvedToolCall => ({ callId: `c-${id}`, spec: spec(id), args, ref, name })
+
+const setup = (overrides: Partial<Parameters<typeof assistantTools>[0]> = {}) => {
+  const scene = commands()
+  const sent: RunActionRequest[] = []
+  let clock = 0
+  const sleeps: number[] = []
+  let key = 'src/ctx'
+  const tools = assistantTools({
+    commands: scene,
+    open: async (request) => { key = `${request.oracle}/${request.context}`; return { ok: true, feed: 'f2' } },
+    runAction: async (request) => { sent.push(request); return { ok: true, result: { type: 'delta', changed: 3 } } },
+    feed: () => 'f1',
+    manifests: () => [manifest],
+    contextKey: () => key,
+    now: () => clock,
+    sleep: async (ms) => { sleeps.push(ms); clock += ms },
+    ...overrides,
+  })
+  return { tools, scene, sent, sleeps }
+}
+
+const signal = new AbortController().signal
+
+describe('the assistant tool executor', () => {
+
+  it('answers reads with entities named by handle', async () => {
+    const { tools } = setup()
+    const described = await tools.run(callOf('describe_scene'), signal)
+    expect(described).toMatchObject({ ok: true, result: { focused: { entity: name({ node: 'a' }), label: 'A' }, nodes: [{ entity: name({ node: 'a' }), kind: 'service' }], views: [{ id: 'map', label: 'Map' }] } })
+    const got = await tools.run(callOf('get_details', {}, { node: 'x' }), signal)
+    expect(got).toMatchObject({ ok: true, result: { entity: name({ node: 'x' }), title: 'Title x', fields: [{ key: 'status', value: 'ok' }], connections: [{ entity: name({ node: 'b' }), relation: 'calls' }] } })
+    expect(await tools.run(callOf('find', { query: 'al' }), signal)).toMatchObject({ ok: true, result: [{ entity: name({ node: 'a' }), label: 'Alpha' }] })
+    expect(await tools.run(callOf('query_scene', { kind: 'service' }), signal)).toMatchObject({ ok: true, result: { total: 4, rows: [{ entity: name({ node: 'a' }), values: [{ key: 'w', value: '3' }] }] }, summary: '1 of 4 service' })
+    expect(await tools.run(callOf('list_sources'), signal)).toMatchObject({ ok: true, result: [{ oracle: 'src', contexts: [{ context: 'ctx', reads: [{ id: 'expand' }] }] }] })
+  })
+
+  it('records the view before a view change, and restores it on undo', async () => {
+    const { tools, scene } = setup()
+    const outcome = await tools.run(callOf('filter_kinds', { kinds: ['service'] }), signal)
+    expect(outcome).toMatchObject({ ok: true, result: { shown: 1, hidden: 2 }, undo: { callId: 'c-filter_kinds', label: 'Only service', snapshot: { view: 'graph' } } })
+    if (outcome.ok && outcome.undo) { tools.undo(outcome.undo) }
+    expect(scene.restored).toEqual([{ details: false, layers: { visible: {}, opacity: {}, min: {} }, view: 'graph' }])
+    expect(await tools.run(callOf('focus', {}, { node: 'gone' }), signal)).toEqual({ ok: false, reason: 'node gone is hidden by the layers' })
+  })
+
+  it('runs a read through the viewer\'s action path, paced, and refuses the viewer\'s own data', async () => {
+    const { tools, sent, sleeps } = setup()
+    expect(await tools.run(callOf('run_read', { action: 'expand' }, { node: 'a' }), signal)).toMatchObject({ ok: true, result: { changed: 3 }, summary: 'expand: 3 changes added to the viewer\'s scene' })
+    await tools.run(callOf('run_read', { action: 'expand' }, { node: 'b' }), signal)
+    expect(sent.map((r) => r.target)).toEqual([{ node: 'a' }, { node: 'b' }])
+    expect(sleeps).toEqual([1000])
+    expect(await tools.run(callOf('run_read', { action: 'expand' }, { node: 'browser:mine' }), signal)).toMatchObject({ ok: false, reason: expect.stringContaining('viewer\'s own data') })
+  })
+
+  it('opens a listed context with checked params, waits for it, and ends the conversation', async () => {
+    const { tools } = setup()
+    expect(await tools.run(callOf('open_context', { oracle: 'src', context: 'ctx', params: { n: 9 } }), signal)).toMatchObject({ ok: false })
+    expect(await tools.run(callOf('open_context', { oracle: 'src', context: 'ctx', params: { n: 2 } }), signal)).toMatchObject({ ok: true, endsConversation: true, summary: expect.stringContaining('Opened Source: Context') })
+  })
+})

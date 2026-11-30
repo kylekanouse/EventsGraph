@@ -8,6 +8,17 @@ conventions.
 
 ### Added
 
+- **In-app assistant** (behind `ENABLE_ASSISTANT`). A rail panel in the desktop HUD answers questions about the scene
+  with citations that select the entity, and focuses, filters, switches views and goes home, each view change
+  undoable; reads and opening a context wait for the viewer's approval. Models are the viewer's own: Ollama or LM
+  Studio found on their computer. Models see short handles, never raw ids, and every
+  tool call is checked against the tool contract and the current scene before it runs; budgets per answer and per
+  conversation, cancel, and a per-answer trace. A selection's *Explain* button and preset questions start one.
+  `npm run eval:assistant` runs a live evaluation against a local Ollama.
+- **Tool contract** (`src/contract/tools.ts`): every agent and assistant tool described once, with a risk level
+  (`read`, `view`, `consequential`). The MCP control server registers its tools from it and gains `describe_entity`,
+  `find`, `choose_view` and `home`; existing tool names and inputs are unchanged. The page answers agents and the
+  assistant through one scene command seam.
 - **Tool contract** (`src/contract/tools.ts`): every agent and assistant tool described once, with a risk level
   (`read`, `view`, `consequential`). The MCP control server registers its tools from it and gains `describe_entity`,
   `find`, `choose_view` and `home`; existing tool names and inputs are unchanged. The page answers agents and the
@@ -298,6 +309,7 @@ conventions.
 
 ### Fixed
 
+- Intents and translated reads run by an agent are audited as the agent's, not the viewer's.
 - Intents and translated reads run by an agent are audited as the agent's, not the viewer's.
 - **Served encodings listed a context's node and link rules twice** when a type's look had been taken from that
   context, so the legend showed every row twice.

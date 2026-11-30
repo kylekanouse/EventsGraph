@@ -23,6 +23,7 @@
     "./src/server",
     "./src/contract",
     "./src/compose",
-    "./src/__tests__"
+    "./src/__tests__",
+    "./src/models"
   ]
 }

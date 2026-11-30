@@ -10,6 +10,7 @@ import FindBox from './FindBox'
 import OperatorMenu from './OperatorMenu'
 import { HEALTH_LOOK } from '../../viewmodel/Semantics'
 import { SwatchDot } from './parts'
+import { AssistantControls } from '../../viewmodel/assistant/controls'
 
 const PHASES: Record<FeedStatusState['phase'], { text: string, color: string }> = {
   idle: { text: 'No feed', color: '#8b949e' },
@@ -25,11 +26,21 @@ const plural = (n: number, one: string, many: string = one + 's'): string => `${
 
 const Sep = () => <Box component="span" sx={{ color: 'divider', mx: 0.5 }}>|</Box>
 
+const AssistantStatus = ({ assistant }: { assistant: AssistantControls }) => {
+  const { connection } = useStore(assistant.store)
+  if (!connection) { return null }
+  return (
+    <Tooltip title={connection.disclosure}>
+      <Chip size="small" variant="outlined" color={connection.reach === 'device' ? 'default' : 'warning'} label={`Assistant: ${connection.reach === 'device' ? 'local' : connection.providerLabel}`} onClick={() => assistant.open()} sx={{ height: 22 }} />
+    </Tooltip>
+  )
+}
+
 /**
  * StatusBar
  *
  * @description What is loaded and whether it is healthy, in one line: feed state, source and context, counts, event
- *              rate, warnings, isolation and layer changes, the operator's controls, Find, room and agent control.
+ *              rate, warnings, isolation and layer changes, the operator's controls, Find, room, the assistant and agent control.
  */
 
 const StatusBar = ({ viewer, onShowErrors }: { viewer: Viewer, onShowErrors?: () => void }) => {
@@ -109,6 +120,7 @@ const StatusBar = ({ viewer, onShowErrors }: { viewer: Viewer, onShowErrors?: ()
           </Box>
         </Tooltip>
       )}
+      {__ENABLE_ASSISTANT__ && viewer.assistant && <AssistantStatus assistant={viewer.assistant} />}
       {viewer.agentAllowed && (
         <Tooltip title="An agent may act on this scene">
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'warning.main' }}>

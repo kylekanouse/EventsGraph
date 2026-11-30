@@ -9,11 +9,15 @@ import EventDock from '../hud/EventDock'
 import LeftRail, { RailPanel } from '../hud/LeftRail'
 import SceneKeys from '../hud/SceneKeys'
 import { typing } from '../hud/hudKeys'
+import { useStore } from '../hooks/useStore'
+import { createStore } from '../../viewmodel/store'
+
+const NO_ASSISTANT = createStore({ openRequests: 0 })
 
 /**
  * HUD
  *
- * @description The desktop renderer: status bar, sources, added data and room on the left, the context panel on the right,
+ * @description The desktop renderer: status bar, sources, added data, room and assistant on the left, the context panel on the right,
  *              keys to the view over the scene, the event dock along the bottom, the hover card and failure toasts.
  *              <kbd>`</kbd> hides and shows the panels, Enter opens details for the selection, and Esc in the HUD
  *              closes details, then the selection.
@@ -45,6 +49,13 @@ const HUD = ({ onRequestControlsUpdate, room, selectedRequest, viewer }: IHUDPro
     return () => window.removeEventListener('keydown', onKey, true)
   }, [viewer])
 
+  const assistantState = useStore(viewer?.assistant?.store ?? NO_ASSISTANT)
+  useEffect(() => {
+    if (!assistantState.openRequests) { return }
+    setPanels(true)
+    setRail('assistant')
+  }, [assistantState.openRequests])
+
   const showErrors = (): void => { setDock(true); setErrorsOnly(true) }
 
   return (
@@ -52,7 +63,7 @@ const HUD = ({ onRequestControlsUpdate, room, selectedRequest, viewer }: IHUDPro
       {viewer && <div className='hud-status'><StatusBar viewer={viewer} onShowErrors={showErrors} /></div>}
       {panels && (
         <div className='hud-left'>
-          <LeftRail panel={rail} onPanel={setRail} onOpen={onRequestControlsUpdate} selectedRequest={selectedRequest} room={room} composition={viewer?.composition} />
+          <LeftRail panel={rail} onPanel={setRail} onOpen={onRequestControlsUpdate} selectedRequest={selectedRequest} room={room} composition={viewer?.composition} assistant={viewer?.assistant} />
         </div>
       )}
       {viewer && panels && <div className='hud-right'><ContextPanel viewer={viewer} /></div>}
