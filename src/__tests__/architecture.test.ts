@@ -75,6 +75,11 @@ describe('architecture: dependency rules', () => {
     expect(outside).toEqual([])
   })
 
+  it('only src/contract/zod.ts imports zod, so no schema is built before it configures zod', () => {
+    const direct = graph.files.filter((file) => !isTestFile(file) && file !== 'src/contract/zod.ts' && graph.packages.get(file)?.has('zod'))
+    expect(direct).toEqual([])
+  })
+
   // JMESPath is the translators' expression language, shared by server and browser composition.
   const COMPOSE_PACKAGES = ['jmespath']
 

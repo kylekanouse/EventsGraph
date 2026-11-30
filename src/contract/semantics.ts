@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from './zod'
 import { LocalUrlSchema } from './encoding'
 
 const Key = z.string().min(1).max(100)

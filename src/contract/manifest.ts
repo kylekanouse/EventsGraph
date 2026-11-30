@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from './zod'
 import { SOURCE_VERSIONS } from './schemas'
 import { ViewSpecSchema } from './view'
 import { EncodingProfileSchema } from './encoding'

@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from './zod'
 
 // A profile comes from a source, so the URLs it names are kept to this app's own paths: a source cannot make
 // the browser fetch from elsewhere.

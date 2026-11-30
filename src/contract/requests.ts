@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from './zod'
 
 // Whether a context streams is the manifest's business, and the server's answer to the open names the feed.
 export const OpenFeedRequestSchema = z.object({

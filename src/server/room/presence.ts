@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '../../contract/zod'
 
 // Scene units; generous for the scene's size, small enough to refuse nonsense.
 const MAX_COORDINATE: number = 100000

@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from './zod'
 import { MatchSchema } from './encoding'
 import { ParamsSchemaSchema } from './params'
 import { DEFAULT_LIMITS, DeltaSchema } from './schemas'

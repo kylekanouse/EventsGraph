@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from './zod'
 
 // What a model call carries, the same whichever provider answers it, and the viewer protocol's model proxy events.
 

@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from './zod'
 
 // read: no effect. view: changes only this viewer's view, and can be undone. consequential: loads data, calls a
 // source, or adds to the viewer's overlay.
@@ -36,9 +36,6 @@ export const LINK_HANDLE = /^l\d{1,6}$/
 
 // Built on first use, so a bundle that never calls tools() leaves zod out.
 const build = (): ToolSpec[] => {
-
-  // Parsing without generated code, so a Content Security Policy without 'unsafe-eval' never refuses it.
-  z.config({ jitless: true })
 
   const NodeHandle = z.string().regex(NODE_HANDLE).describe('A node handle such as n12, from the scene data or a tool result')
 

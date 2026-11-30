@@ -1,6 +1,6 @@
 import fs from 'fs'
 import { search } from 'jmespath'
-import { z } from 'zod'
+import { z } from '../../contract/zod'
 import { ActionDescriptorSchema, AssetSchema, EncodingProfileSchema, EntityTypeSchema, ExpressionSchema, IntentSchema, ManifestContextSchema, OperationSchema, ResolverSchema, TranslationSchema, ViewOverlaySchema } from '../../contract'
 import { compile } from '../../compose/translate/expression'
 import { compileProjection } from '../../compose/translate/project'

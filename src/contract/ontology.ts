@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from './zod'
 import { LinkRuleSchema, NodeRuleSchema } from './encoding'
 import { ParamsSchemaSchema } from './params'
 import { FieldShape, OutcomeSchema, describeField, healthNeedsRole } from './semantics'
