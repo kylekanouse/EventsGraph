@@ -1,20 +1,27 @@
 import { Socket } from 'socket.io-client'
 import { OpenFeedAnswer, OpenFeedRequest } from '../../contract'
-import EventsGraph from './EventsGraph'
-
-type Answer = { ok: true, [key: string]: unknown } | { ok: false, reason: string }
+import { CommandAnswer, SceneCommands, compactDetails, refName } from '../viewmodel/sceneCommands'
+import { EntityRef } from '../viewmodel/refs'
 
 interface AgentCommand {
   command?: unknown
   request?: OpenFeedRequest
   node?: unknown
+  link?: unknown
   kinds?: unknown
   kind?: unknown
   limit?: unknown
+  query?: unknown
+  view?: unknown
 }
 
 // The viewer opts in with ?agent in the URL; nothing is offered to an agent otherwise.
 export const agentControlFromQuery = (search: string): boolean => new URLSearchParams(search).has('agent')
+
+const linkOf = (value: unknown): EntityRef | undefined => {
+  const link = value as { source?: unknown, target?: unknown } | undefined
+  return link && typeof link.source === 'string' && typeof link.target === 'string' ? { link: { source: link.source, target: link.target } } : undefined
+}
 
 /**
  * AgentControl
@@ -27,20 +34,26 @@ export default class AgentControl {
 
   private _socket         : Socket
 
-  private _graph          : () => EventsGraph | null
+  private _scene          : SceneCommands
 
   private _request        : (request: OpenFeedRequest) => Promise<OpenFeedAnswer>
 
-  constructor(socket: Socket, graph: () => EventsGraph | null, request: (request: OpenFeedRequest) => Promise<OpenFeedAnswer>) {
+  constructor(socket: Socket, scene: SceneCommands, request: (request: OpenFeedRequest) => Promise<OpenFeedAnswer>) {
     this._socket  = socket
-    this._graph   = graph
+    this._scene   = scene
     this._request = request
   }
 
-  private async _answer(command: AgentCommand): Promise<Answer> {
+  private _entity(command: AgentCommand): { ok: true, ref: EntityRef } | { ok: false, reason: string } {
+    if (typeof command.node === 'string') { return this._scene.resolveNode(command.node) }
+    const link = linkOf(command.link)
+    if (!link) { return { ok: false, reason: 'no node or link named' } }
+    return this._scene.exists(link) ? { ok: true, ref: link } : { ok: false, reason: `no link ${refName(link)} in the scene` }
+  }
 
-    const graph = this._graph()
-    if (!graph) { return { ok: false, reason: 'the scene is not ready' } }
+  private async _answer(command: AgentCommand): Promise<CommandAnswer> {
+
+    const scene = this._scene
 
     switch (command.command) {
       case 'openFeed': {
@@ -48,21 +61,39 @@ export default class AgentControl {
         const opened = await this._request(command.request)
         return opened.ok ? { ok: true, feed: opened.feed } : opened
       }
-      case 'focusNode':
+      case 'focusNode': {
         if (typeof command.node !== 'string') { return { ok: false, reason: 'no node named' } }
-        return graph.focusNodeByRef(command.node)
+        const resolved = scene.resolveNode(command.node)
+        return resolved.ok ? scene.focus(resolved.ref) : resolved
+      }
       case 'filterKinds': {
         const kinds = Array.isArray(command.kinds) ? command.kinds.filter((kind): kind is string => typeof kind === 'string') : null
-        return { ok: true, ...graph.setKindFilter(kinds) }
+        return { ok: true, ...scene.filterKinds(kinds) }
       }
       case 'describeScene':
         return {
           ok: true,
-          ...graph.describeScene({
+          ...scene.describeScene({
             kind: typeof command.kind === 'string' ? command.kind : undefined,
             limit: typeof command.limit === 'number' ? command.limit : undefined,
           }),
         }
+      case 'describeEntity': {
+        const entity = this._entity(command)
+        if (!entity.ok) { return entity }
+        const details = scene.details(entity.ref)
+        return details ? { ok: true, details: compactDetails(details, refName) } : { ok: false, reason: `${refName(entity.ref)} is no longer in the scene` }
+      }
+      case 'find': {
+        if (typeof command.query !== 'string') { return { ok: false, reason: 'no query' } }
+        return { ok: true, nodes: scene.find(command.query, typeof command.limit === 'number' ? command.limit : undefined) }
+      }
+      case 'chooseView':
+        if (typeof command.view !== 'string') { return { ok: false, reason: 'no view named' } }
+        return scene.chooseView(command.view)
+      case 'home':
+        scene.home()
+        return { ok: true }
       default:
         return { ok: false, reason: `unknown command ${String(command.command)}` }
     }
@@ -73,9 +104,9 @@ export default class AgentControl {
     const allow = (): void => { this._socket.emit('agentControl', { allow: true }) }
     this._socket.on('connect', allow)
     if (this._socket.connected) { allow() }
-    this._socket.on('agentCommand', (command: AgentCommand, ack?: (answer: Answer) => void): void => {
+    this._socket.on('agentCommand', (command: AgentCommand, ack?: (answer: CommandAnswer) => void): void => {
       this._answer(command || {})
-        .catch((err: unknown): Answer => ({ ok: false, reason: (err as Error).message }))
+        .catch((err: unknown): CommandAnswer => ({ ok: false, reason: (err as Error).message }))
         .then((answer) => { if (typeof ack === 'function') { ack(answer) } })
     })
     return this

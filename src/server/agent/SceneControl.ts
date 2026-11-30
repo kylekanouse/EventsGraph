@@ -158,6 +158,27 @@ export default class SceneControl {
     return { session: session.id, ...await this._ask(session, { command: 'filterKinds', kinds: input.kinds ?? null }) }
   }
 
+  async describeEntity(input: { session?: string, node?: string, link?: { source: string, target: string } }): Promise<Record<string, unknown>> {
+    const session = this._resolve(input.session)
+    if ((input.node === undefined) === (input.link === undefined)) { throw new Error('Name a node or a link, not both.') }
+    return { session: session.id, ...await this._ask(session, { command: 'describeEntity', ...(input.node !== undefined ? { node: input.node } : { link: input.link }) }) }
+  }
+
+  async find(input: { session?: string, query: string, limit?: number }): Promise<Record<string, unknown>> {
+    const session = this._resolve(input.session)
+    return { session: session.id, ...await this._ask(session, { command: 'find', query: input.query, limit: input.limit ?? 8 }) }
+  }
+
+  async chooseView(input: { session?: string, view: string }): Promise<Record<string, unknown>> {
+    const session = this._resolve(input.session)
+    return { session: session.id, ...await this._ask(session, { command: 'chooseView', view: input.view }) }
+  }
+
+  async home(input: { session?: string }): Promise<Record<string, unknown>> {
+    const session = this._resolve(input.session)
+    return { session: session.id, ...await this._ask(session, { command: 'home' }) }
+  }
+
   // Read actions only: the broker refuses writes, and refuses reads the operator has not allowed for the source.
   async runAction(input: { session?: string, feed?: string, action: string, node?: string, link?: { source: string, target: string }, params?: Record<string, unknown> }): Promise<Record<string, unknown>> {
     const session = this._resolve(input.session)

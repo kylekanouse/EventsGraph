@@ -44,6 +44,12 @@ const setup = async (policy: Partial<SourcePolicy> = {}, answer: (action: Action
 
 describe('the action broker', () => {
 
+  it('tells the source who asked', async () => {
+    const { act, run } = await setup({}, () => ({ type: 'details', details: { sections: [] } }))
+    await act('describe', { node: 'svc' }, 'agent')
+    expect((run.mock.calls[0] as unknown[])[4]).toMatchObject({ session: 's', by: 'agent' })
+  })
+
   it('runs reads by default for code in this repository, and only allowed reads for a configured source', async () => {
     expect(await (await setup()).act('describe')).toEqual({ ok: false, reason: 'describe should answer details, not message' })
     const trusted = await setup({}, () => ({ type: 'details', details: { sections: [] } }))

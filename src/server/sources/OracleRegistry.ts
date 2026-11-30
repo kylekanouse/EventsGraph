@@ -1,4 +1,4 @@
-import { Asset, Link, Manifest, ManifestContext, ManifestSchema, Node, Ontology, OpenFeedRequest, Payload, RunActionRequest, checkParams, retained } from '../../contract'
+import { ActionCaller, Asset, Link, Manifest, ManifestContext, ManifestSchema, Node, Ontology, OpenFeedRequest, Payload, RunActionRequest, checkParams, retained } from '../../contract'
 import { effectiveOntology } from '../../compose/ontology'
 import { PreparedAction, prepareAction } from './actions'
 import ControlGate, { ControlCaller } from './controls'
@@ -163,7 +163,7 @@ export default class OracleRegistry {
     context: { oracleId: string, contextId: string },
     request: RunActionRequest,
     target: Node | Link | undefined,
-    caller: { session: string, by: 'viewer' | 'agent' },
+    caller: { session: string, by: ActionCaller },
   ): Promise<PreparedAction> {
     const id = context.oracleId.toLowerCase()
     const entry = this._entries.get(id)

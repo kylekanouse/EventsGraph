@@ -1,0 +1,335 @@
+[
+  {
+    "name": "close_feed",
+    "title": "Close feeds",
+    "description": "Stops every feed a viewer has open; the scene keeps what it shows",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "session": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Session id from list_sessions; may be left out when only one viewer allows agent control"
+        }
+      },
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "describe_scene",
+    "title": "Describe the scene",
+    "description": "Node and link counts, counts by kind, the focused node and the filter, and a list of nodes",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "List only nodes of this kind"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500,
+          "default": 50,
+          "description": "How many nodes to list"
+        },
+        "session": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Session id from list_sessions; may be left out when only one viewer allows agent control"
+        }
+      },
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "filter_kinds",
+    "title": "Filter by kind",
+    "description": "Shows only nodes of the given kinds; leave kinds out to show every node again",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "kinds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "maxItems": 100,
+          "description": "Kinds to show"
+        },
+        "session": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Session id from list_sessions; may be left out when only one viewer allows agent control"
+        }
+      },
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "focus_node",
+    "title": "Focus a node",
+    "description": "Focuses a node in the viewer's scene and moves the camera to it",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "node": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Node id, or its exact label"
+        },
+        "session": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Session id from list_sessions; may be left out when only one viewer allows agent control"
+        }
+      },
+      "required": [
+        "node"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "list_oracles",
+    "title": "List oracles",
+    "description": "Data sources and their contexts, with each context's parameters",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "list_sessions",
+    "title": "List sessions",
+    "description": "Viewers who have allowed agent control, with the feeds each has open",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "open_feed",
+    "title": "Open a feed",
+    "description": "Loads a context into a viewer's scene, as if the viewer had requested it in the HUD",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "oracle": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Oracle id from list_oracles"
+        },
+        "context": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Context id from list_oracles"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "Parameters, per the context's params schema"
+        },
+        "session": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Session id from list_sessions; may be left out when only one viewer allows agent control"
+        }
+      },
+      "required": [
+        "oracle",
+        "context"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "query_world",
+    "title": "Query the world",
+    "description": "Lists the entities a viewer's feed holds (the shared world and their own overlay), by type and property values",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "An ontology type, the nodes' kind"
+        },
+        "where": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "description": "Property values every entity must have"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500,
+          "default": 50,
+          "description": "How many entities to list"
+        },
+        "feed": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Feed id, when the session has several open"
+        },
+        "session": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Session id from list_sessions; may be left out when only one viewer allows agent control"
+        }
+      },
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "run_action",
+    "title": "Run a read action",
+    "description": "Runs an action a context declares (list_oracles shows them) on a node, a link or the scene, and returns its answer. Only reads the operator allows run; a delta answer is applied to the viewer's scene",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Action id from the context's actions"
+        },
+        "node": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Node id, for a node action"
+        },
+        "link": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "target": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "source",
+            "target"
+          ],
+          "additionalProperties": false,
+          "description": "Link ends, for a link action"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "Parameters, per the action's params schema"
+        },
+        "feed": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Feed id, when the session has several open"
+        },
+        "session": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Session id from list_sessions; may be left out when only one viewer allows agent control"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "run_intent",
+    "title": "Run a read intent",
+    "description": "Runs a read intent (such as Nearby) on an entity: on every source that can, or the one that holds it. Answers with each source's outcome, naming any that failed; what they find joins the viewer's overlay. Only reads the operator allows run",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "intent": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Intent id, from the context's actions"
+        },
+        "node": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Entity id"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "Parameters, per the intent's params schema"
+        },
+        "feed": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Feed id, when the session has several open"
+        },
+        "session": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Session id from list_sessions; may be left out when only one viewer allows agent control"
+        }
+      },
+      "required": [
+        "intent",
+        "node"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  }
+]

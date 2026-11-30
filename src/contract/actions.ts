@@ -95,6 +95,9 @@ export type ActionTarget = z.infer<typeof ActionTargetSchema>
 export type RunActionRequest = z.infer<typeof RunActionRequestSchema>
 export type ActionResult = z.infer<typeof ActionResultSchema>
 
+// Who asked for an action: the viewer, or an agent acting on the viewer's scene.
+export type ActionCaller = 'viewer' | 'agent'
+
 export type RunActionAnswer =
   | { ok: true, result: { type: 'details', details: DetailsDocument } | { type: 'delta', changed: number } | { type: 'message', text: string } }
   | { ok: false, reason: string }

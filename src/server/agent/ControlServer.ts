@@ -1,12 +1,11 @@
 import http from 'http'
 import { AddressInfo } from 'net'
 import { randomUUID, timingSafeEqual } from 'crypto'
-// The SDK's tool types name zod/v3; plain 'zod' resolves to other declarations under this tsconfig.
-import { z } from 'zod/v3'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { logger } from '../platform/logger'
 import SceneControl from './SceneControl'
+import { registerTools } from './tools'
 
 export interface ControlServerOptions {
   control: SceneControl
@@ -30,100 +29,9 @@ const IDLE_SESSION_MS: number = 10 * 60 * 1000
 // When every slot is taken, the least recently used session gives way if it has been quiet this long.
 const EVICTABLE_AFTER_MS: number = 30 * 1000
 
-const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] })
-
-const session = z.string().max(100).optional().describe('Session id from list_sessions; may be left out when only one viewer allows agent control')
-
 const createMcpServer = (control: SceneControl): McpServer => {
-
   const server = new McpServer({ name: 'eventsgraph-control', version: '1.0.0' })
-
-  server.registerTool('list_sessions', {
-    title: 'List sessions',
-    description: 'Viewers who have allowed agent control, with the feeds each has open',
-  }, async () => result(control.listSessions()))
-
-  server.registerTool('list_oracles', {
-    title: 'List oracles',
-    description: 'Data sources and their contexts, with each context\'s parameters',
-  }, async () => result(await control.listOracles()))
-
-  server.registerTool('open_feed', {
-    title: 'Open a feed',
-    description: 'Loads a context into a viewer\'s scene, as if the viewer had requested it in the HUD',
-    inputSchema: {
-      oracle: z.string().max(100).describe('Oracle id from list_oracles'),
-      context: z.string().max(100).describe('Context id from list_oracles'),
-      params: z.record(z.unknown()).optional().describe('Parameters, per the context\'s params schema'),
-      session,
-    },
-  }, async (input) => result(await control.openFeed(input)))
-
-  server.registerTool('close_feed', {
-    title: 'Close feeds',
-    description: 'Stops every feed a viewer has open; the scene keeps what it shows',
-    inputSchema: { session },
-  }, async (input) => result(control.closeFeeds(input)))
-
-  server.registerTool('focus_node', {
-    title: 'Focus a node',
-    description: 'Focuses a node in the viewer\'s scene and moves the camera to it',
-    inputSchema: { node: z.string().max(256).describe('Node id, or its exact label'), session },
-  }, async (input) => result(await control.focusNode(input)))
-
-  server.registerTool('filter_kinds', {
-    title: 'Filter by kind',
-    description: 'Shows only nodes of the given kinds; leave kinds out to show every node again',
-    inputSchema: { kinds: z.array(z.string().max(256)).max(100).optional().describe('Kinds to show'), session },
-  }, async (input) => result(await control.filterKinds(input)))
-
-  server.registerTool('describe_scene', {
-    title: 'Describe the scene',
-    description: 'Node and link counts, counts by kind, the focused node and the filter, and a list of nodes',
-    inputSchema: {
-      kind: z.string().max(256).optional().describe('List only nodes of this kind'),
-      limit: z.number().int().min(0).max(500).default(50).describe('How many nodes to list'),
-      session,
-    },
-  }, async (input) => result(await control.describeScene(input)))
-
-  server.registerTool('run_action', {
-    title: 'Run a read action',
-    description: 'Runs an action a context declares (list_oracles shows them) on a node, a link or the scene, and returns its answer. Only reads the operator allows run; a delta answer is applied to the viewer\'s scene',
-    inputSchema: {
-      action: z.string().max(100).describe('Action id from the context\'s actions'),
-      node: z.string().max(256).optional().describe('Node id, for a node action'),
-      link: z.object({ source: z.string().max(256), target: z.string().max(256) }).optional().describe('Link ends, for a link action'),
-      params: z.record(z.unknown()).optional().describe('Parameters, per the action\'s params schema'),
-      feed: z.string().max(256).optional().describe('Feed id, when the session has several open'),
-      session,
-    },
-  }, async (input) => result(await control.runAction(input)))
-
-  server.registerTool('query_world', {
-    title: 'Query the world',
-    description: 'Lists the entities a viewer\'s feed holds (the shared world and their own overlay), by type and property values',
-    inputSchema: {
-      type: z.string().max(100).optional().describe('An ontology type, the nodes\' kind'),
-      where: z.record(z.union([z.string().max(200), z.number(), z.boolean()])).optional().describe('Property values every entity must have'),
-      limit: z.number().int().min(0).max(500).default(50).describe('How many entities to list'),
-      feed: z.string().max(256).optional().describe('Feed id, when the session has several open'),
-      session,
-    },
-  }, async (input) => result(control.queryWorld(input)))
-
-  server.registerTool('run_intent', {
-    title: 'Run a read intent',
-    description: 'Runs a read intent (such as Nearby) on an entity: on every source that can, or the one that holds it. Answers with each source\'s outcome, naming any that failed; what they find joins the viewer\'s overlay. Only reads the operator allows run',
-    inputSchema: {
-      intent: z.string().max(100).describe('Intent id, from the context\'s actions'),
-      node: z.string().max(256).describe('Entity id'),
-      params: z.record(z.unknown()).optional().describe('Parameters, per the intent\'s params schema'),
-      feed: z.string().max(256).optional().describe('Feed id, when the session has several open'),
-      session,
-    },
-  }, async (input) => result(await control.runIntent(input)))
-
+  registerTools(server, control)
   return server
 }
 

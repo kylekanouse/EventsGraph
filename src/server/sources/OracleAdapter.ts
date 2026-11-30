@@ -1,4 +1,4 @@
-import { ActionDescriptor, Link, Manifest, ManifestContext, Node, ParamsSchema } from '../../contract'
+import { ActionCaller, ActionDescriptor, Link, Manifest, ManifestContext, Node, ParamsSchema } from '../../contract'
 
 // Payloads arrive unchecked: deciding what is valid is the feed boundary's job, not the adapter's.
 export type PayloadSink = (payload: unknown) => void
@@ -10,6 +10,8 @@ export type Close = () => void
 export interface Subscriber {
   session: string
   feed: string
+  // Who asked, when the subscriber is running an action.
+  by?: ActionCaller
 }
 
 export const subscriberKey = (subscriber: Subscriber): string => `${subscriber.session}/${subscriber.feed}`

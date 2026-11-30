@@ -1,5 +1,5 @@
 import {
-  ActionResult, CONTRACT_VERSION, FeedHealth, Link, Message, Node, OpenFeedAnswer, OpenFeedRequest, Payload, RunActionAnswer, RunActionRequest,
+  ActionCaller, ActionResult, CONTRACT_VERSION, FeedHealth, Link, Message, Node, OpenFeedAnswer, OpenFeedRequest, Payload, RunActionAnswer, RunActionRequest,
 } from '../../contract'
 import { logger } from '../platform/logger'
 import FeedSubscription, { ContextRef } from './FeedSubscription'
@@ -17,7 +17,7 @@ export interface FeedOpener {
   prepare(request: OpenFeedRequest): Promise<{ start(sink: (payload: Payload) => void, report?: (event: BoundaryEvent) => void, subscriber?: { session: string, feed: string }): Promise<() => void> }>
 }
 
-export type ActionCaller = 'viewer' | 'agent'
+export type { ActionCaller }
 
 // The port actions run through, satisfied structurally by source integration: preparing checks the action against
 // the operator's policy and the source's declaration, and refuses by throwing; nothing runs until `run`.

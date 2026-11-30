@@ -190,7 +190,7 @@ export default class TranslatedOracle implements OracleAdapter {
     const bound = this._inputs.filter((input) => input.operations.has(intent.intent) && !input.disconnected)
     const answer = await this._hub.runIntent({
       intent, target: node.id, params, viewer, label,
-      caller: { session: subscriber?.session ?? this.id, by: 'viewer' },
+      caller: { session: subscriber?.session ?? this.id, by: subscriber?.by ?? 'viewer' },
       bound: bound.map((input) => input.id),
       perform: async (source, entity) => {
         const input = this._inputs.find((candidate) => candidate.id === source) as Input

@@ -1,5 +1,5 @@
 import {
-  ActionDescriptor, ActionResult, CONTRACT_VERSION, EMPTY_PARAMS_SCHEMA, Link, Manifest, ManifestContext, ManifestSchema, Node, Payload,
+  ActionCaller, ActionDescriptor, ActionResult, CONTRACT_VERSION, EMPTY_PARAMS_SCHEMA, Link, Manifest, ManifestContext, ManifestSchema, Node, Payload,
   RunActionRequest, fieldKey,
 } from '../../contract'
 import { logger } from '../platform/logger'
@@ -16,7 +16,7 @@ import WorldHub, { Fetch, HEALTH_FIELDS, HEALTH_KIND, Performed, Sink, intentAct
 export interface SourcePort {
   context(oracle: string, context: string): ManifestContext | undefined
   open(request: { oracle: string, context: string, params: Record<string, unknown> }, sink: (payload: Payload) => void, subscriber: Subscriber): Promise<Close>
-  action(source: { oracle: string, context: string }, request: RunActionRequest, target: Node | undefined, caller: { session: string, by: 'viewer' | 'agent' }): Promise<ActionResult>
+  action(source: { oracle: string, context: string }, request: RunActionRequest, target: Node | undefined, caller: { session: string, by: ActionCaller }): Promise<ActionResult>
 }
 
 export interface CompositeDeps {
@@ -241,7 +241,7 @@ export default class CompositeOracle implements OracleAdapter {
       const entity = running.hub.entity(entityId, viewer)
       const own = entity && entry ? entry.held.nodes().find((n) => { const ref = refOf(n); return ref.type === entity.type && entity.aliases.includes(running.rekey(ref.type, ref.key)) }) : undefined
       if (!entry || !own) { return Promise.reject(new Error(`${label(member.id)} has nothing on this entity`)) }
-      return this._port.action({ oracle: member.oracle, context: member.context }, { feed: subscriber?.feed ?? 'composite', action: actionId, target: { node: own.id }, params }, own, { session: subscriber?.session ?? COMPOSITE_ORACLE, by: 'viewer' })
+      return this._port.action({ oracle: member.oracle, context: member.context }, { feed: subscriber?.feed ?? 'composite', action: actionId, target: { node: own.id }, params }, own, { session: subscriber?.session ?? COMPOSITE_ORACLE, by: subscriber?.by ?? 'viewer' })
     }
 
     if (action.id === 'describe') {
@@ -262,7 +262,7 @@ export default class CompositeOracle implements OracleAdapter {
       const bound = running.config.bindings.filter((b) => b.intent === intent.intent && !running.members.get(b.source)?.disconnected)
       return running.hub.runIntent({
         intent, target: node.id, params, viewer, label,
-        caller: { session: subscriber?.session ?? COMPOSITE_ORACLE, by: 'viewer' },
+        caller: { session: subscriber?.session ?? COMPOSITE_ORACLE, by: subscriber?.by ?? 'viewer' },
         bound: running.config.sources.map((m) => m.id).filter((id) => bound.some((b) => b.source === id)),
         perform: async (source): Promise<Performed> => {
           const binding = bound.find((b) => b.source === source) as typeof bound[number]

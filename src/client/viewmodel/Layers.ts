@@ -162,6 +162,8 @@ export default class Layers {
 
   reset(): void { this._change(() => EMPTY_STATE) }
 
+  restore(state: LayerState): void { this._change(() => state) }
+
   isKindHidden(kind: string | undefined): boolean { return !this.isVisible(typeLayer(kind)) }
 
   setKindHidden(kind: string | undefined, hidden: boolean): void { this.setVisible(typeLayer(kind), !hidden) }

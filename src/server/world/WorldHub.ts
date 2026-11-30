@@ -1,4 +1,4 @@
-import { ActionDescriptor, Activity, DetailsDocument, DetailsSection, EntityType, FieldRef, Intent, Link, Node, Payload, Resolver, ServiceResolver } from '../../contract'
+import { ActionCaller, ActionDescriptor, Activity, DetailsDocument, DetailsSection, EntityType, FieldRef, Intent, Link, Node, Payload, Resolver, ServiceResolver } from '../../contract'
 import World, { Contribution, EntityFact, MergedEntity, Props } from '../../compose/World'
 import { deliverable } from '../../compose/IdentityTable'
 import { mergeRulesOf } from '../../compose/ontology'
@@ -44,7 +44,7 @@ export interface IntentRun {
   target: string
   params: Record<string, unknown>
   viewer?: string
-  caller: { session: string, by: 'viewer' | 'agent' }
+  caller: { session: string, by: ActionCaller }
   // The sources that can perform the intent, in precedence order.
   bound: string[]
   perform(source: string, target: { id: string, props: Props, own: Props }): Promise<Performed>

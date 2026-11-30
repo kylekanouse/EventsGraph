@@ -9,6 +9,7 @@ import { SourcesConfigSchema } from '../../sources/config'
 import { defineOracle } from '../../sources/inprocess/defineOracle'
 import { FROZEN, fakeFetch, summaryOf } from '../../sources/builtin/__tests__/fixtures'
 import CompositeOracle from '../CompositeOracle'
+import { logger } from '../../platform/logger'
 
 const NOW = Date.parse('2026-11-29T01:00:00Z')
 
@@ -120,6 +121,20 @@ describe('viewers of a composite context', () => {
     expect(nodesOf(second.payloads).has('service:c')).toBe(false)
     first.close()
     second.close()
+  })
+
+  it('audit an intent with the caller who asked for it', async () => {
+    const registry = registryWith()
+    const first = await open(registry, 'services', 's1', 'f1')
+    await vi.advanceTimersByTimeAsync(500)
+    const target = nodesOf(first.payloads).get('service:a') as Node
+    const info = vi.spyOn(logger, 'info')
+    await (await registry.prepareAction({ oracleId: 'composite', contextId: 'services' }, { feed: 'f1', action: 'expand', target: { node: 'service:a' }, params: {} }, target, { session: 's1', by: 'agent' })).run()
+    const intents = info.mock.calls.map(([fields]) => fields as unknown as Record<string, unknown>).filter((fields) => fields?.audit === 'intent')
+    info.mockRestore()
+    expect(intents.length).toBeGreaterThan(0)
+    expect(intents.every((fields) => fields.by === 'agent')).toBe(true)
+    first.close()
   })
 
   it('run an intent on the member that holds the entity, and add what it finds to the asking viewer only', async () => {

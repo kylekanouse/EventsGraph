@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest'
 import http from 'http'
+import fs from 'fs'
+import path from 'path'
 import { AddressInfo } from 'net'
 import { Server } from 'socket.io'
 import { io as connect, Socket as ClientSocket } from 'socket.io-client'
@@ -30,6 +32,14 @@ const viewer = async (url: string, allow: boolean, answers: { focusNode?: (node:
       ack(answers.focusNode ? answers.focusNode(command.node) : { ok: true, node: { id: command.node } })
     } else if (command.command === 'describeScene') {
       ack({ ok: true, nodeCount: 3, kinds: { service: 3 }, focused: null, filter: null, nodes: [] })
+    } else if (command.command === 'describeEntity') {
+      ack(command.node === 'svc-1' ? { ok: true, details: { entity: 'svc-1', title: 'Service 1', fields: [] } } : { ok: false, reason: `no node ${command.node ?? 'link'} in the scene` })
+    } else if (command.command === 'find') {
+      ack({ ok: true, nodes: [{ id: 'svc-1', label: command.query }].slice(0, command.limit) })
+    } else if (command.command === 'chooseView') {
+      ack(command.view === 'map' ? { ok: true, view: 'map' } : { ok: false, reason: `no view ${command.view}` })
+    } else if (command.command === 'home') {
+      ack({ ok: true })
     } else {
       ack({ ok: true, shown: 1, hidden: 2 })
     }
@@ -39,6 +49,14 @@ const viewer = async (url: string, allow: boolean, answers: { focusNode?: (node:
 }
 
 const text = (result: any): string => result.content[0].text
+
+// The SDK writes additionalProperties: false and propertyNames for some schema versions and not others; neither
+// changes what an agent may send.
+const normalized = (value: unknown): unknown => {
+  if (Array.isArray(value)) { return value.map(normalized) }
+  if (!value || typeof value !== 'object') { return value }
+  return Object.fromEntries(Object.entries(value).filter(([key, v]) => !(key === 'additionalProperties' && v === false) && key !== 'propertyNames' && key !== 'execution').sort(([a], [b]) => a.localeCompare(b)).map(([key, v]) => [key, normalized(v)]))
+}
 
 const call = async (client: Client, name: string, args: Record<string, unknown> = {}): Promise<{ isError: boolean, value: any }> => {
   const result: any = await client.callTool({ name, arguments: args })
@@ -80,7 +98,25 @@ describe('agent control over MCP', () => {
 
   it('offers the scene commands as tools', async () => {
     const tools = (await client.listTools()).tools.map((tool) => tool.name).sort()
-    expect(tools).toEqual(['close_feed', 'describe_scene', 'filter_kinds', 'focus_node', 'list_oracles', 'list_sessions', 'open_feed', 'query_world', 'run_action', 'run_intent'])
+    expect(tools).toEqual(['choose_view', 'close_feed', 'describe_entity', 'describe_scene', 'filter_kinds', 'find', 'focus_node', 'home', 'list_oracles', 'list_sessions', 'open_feed', 'query_world', 'run_action', 'run_intent'])
+  })
+
+  it('keeps the names, titles and inputs of the tools contract 4 offered', async () => {
+    const before = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/mcp-tools-contract4.json'), 'utf8')) as Array<{ name: string }>
+    const now = new Map((await client.listTools()).tools.map((tool) => [tool.name, tool]))
+    for (const tool of before) { expect(normalized(now.get(tool.name)), tool.name).toEqual(normalized(tool)) }
+  })
+
+  it('describes an entity, finds, chooses a view and goes home through the page', async () => {
+    const page = await viewer(url, true)
+    sockets.push(page.socket)
+    expect((await call(client, 'describe_entity', { node: 'svc-1' })).value).toEqual({ session: page.sessionId, details: { entity: 'svc-1', title: 'Service 1', fields: [] } })
+    expect(await call(client, 'describe_entity', { node: 'nope' })).toEqual({ isError: true, value: 'no node nope in the scene' })
+    expect((await call(client, 'describe_entity', {})).value).toContain('Name a node or a link')
+    expect((await call(client, 'find', { query: 'Serv' })).value).toEqual({ session: page.sessionId, nodes: [{ id: 'svc-1', label: 'Serv' }] })
+    expect((await call(client, 'choose_view', { view: 'map' })).value).toEqual({ session: page.sessionId, view: 'map' })
+    expect(await call(client, 'choose_view', { view: 'globe' })).toEqual({ isError: true, value: 'no view globe' })
+    expect((await call(client, 'home')).value).toEqual({ session: page.sessionId })
   })
 
   it('acts on no session whose viewer has not allowed it', async () => {
@@ -166,7 +202,7 @@ describe('agent control with a token', () => {
 
       const withToken = new Client({ name: 'token', version: '1.0.0' })
       await withToken.connect(new StreamableHTTPClientTransport(new URL(control.url), { requestInit: { headers: { Authorization: 'Bearer s3cret' } } }))
-      expect((await withToken.listTools()).tools.length).toBe(10)
+      expect((await withToken.listTools()).tools.length).toBe(14)
       await withToken.close()
     } finally {
       await control.close()
@@ -190,7 +226,7 @@ describe('agent control sessions', () => {
       await wait(150)
       const late = new Client({ name: 'late', version: '1.0.0' })
       await late.connect(new StreamableHTTPClientTransport(new URL(control.url)))
-      expect((await late.listTools()).tools.length).toBe(10)
+      expect((await late.listTools()).tools.length).toBe(14)
       await late.close()
     } finally {
       await control.close()

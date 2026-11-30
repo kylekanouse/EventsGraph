@@ -40,6 +40,7 @@ import { chooseView, viewsOf } from './space/chooseView'
 import { startBenchmark } from '../bench/BenchmarkRunner'
 import Composition from '../world/Composition'
 import { askable } from '../viewmodel/composition'
+import { SceneCommands, queryScene, refName } from '../viewmodel/sceneCommands'
 import { Inspector, Presence, SceneCounts, Viewer, ViewerActions } from './Viewer'
 
 export interface ComposedViewer extends Viewer {
@@ -381,6 +382,50 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     window.open(url, '_blank', 'noopener,noreferrer')
   }
 
+  const resolveNode: SceneCommands['resolveNode'] = (nameOrId) => {
+    if (renderer.record(nameOrId)) { return { ok: true, ref: { node: nameOrId } } }
+    const wanted = nameOrId.toLowerCase()
+    const matches = [...renderer.nodes()].filter((handle) => handle.label?.toLowerCase() === wanted)
+    if (matches.length > 1) { return { ok: false, reason: `${matches.length} nodes are labelled ${nameOrId}; use an id` } }
+    return matches.length ? { ok: true, ref: { node: matches[0].id } } : { ok: false, reason: `no node ${nameOrId} in the scene` }
+  }
+  const commands: SceneCommands = {
+    resolveNode,
+    exists,
+    focus: (ref) => {
+      if (isNodeRef(ref)) { return scene.focusNodeByRef(ref.node) }
+      if (!exists(ref)) { return { ok: false, reason: `no link ${refName(ref)} in the scene` } }
+      selection.select(ref, { details: true })
+      return { ok: true, link: ref.link }
+    },
+    filterKinds: (kinds) => scene.setKindFilter(kinds),
+    chooseView: (id) => {
+      if (!viewList.some((view) => view.id === id)) { return { ok: false, reason: viewList.length ? `no view ${id}; the views are ${viewList.map((view) => view.id).join(', ')}` : 'this context has no views to choose from' } }
+      switchView(id)
+      return { ok: true, view: id }
+    },
+    home: () => { scene.home() },
+    describeScene: (options) => {
+      const overview = inspector.overview()
+      return {
+        ...scene.describeScene(options),
+        view: currentView?.id ?? null,
+        views: views.get().options,
+        health: overview.health,
+        worst: overview.worst.map((entry) => ({ id: refName(entry.ref), title: entry.title, errors60s: entry.errors60s, ...(entry.health ? { health: entry.health } : {}) })),
+      }
+    },
+    details: (ref) => exists(ref) ? inspector.details(ref) : undefined,
+    find: (query, limit) => find(renderer, query, limit),
+    queryScene: (query) => queryScene(renderer, semantics.get(), query),
+    snapshot: () => ({ selected: selection.state.selected, details: selection.state.details, layers: layers.state.state, view: currentView?.id }),
+    restore: (snapshot) => {
+      if (snapshot.view && snapshot.view !== currentView?.id) { switchView(snapshot.view) }
+      layers.restore(snapshot.layers)
+      if (snapshot.selected && exists(snapshot.selected)) { selection.select(snapshot.selected, { details: snapshot.details }) } else { selection.clear() }
+    },
+  }
+
   const headset = new HeadsetController({
     renderer,
     selection,
@@ -412,12 +457,13 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   })
   scene.attachHeadset(headset)
 
-  const agent = agentAllowed
-    ? new AgentControl(socket, () => scene, (request: OpenFeedRequest): Promise<OpenFeedAnswer> => {
-      onAgentRequest?.(request)
-      return open(request)
-    }).start()
-    : undefined
+  const openFor = (request: OpenFeedRequest): Promise<OpenFeedAnswer> => {
+    onAgentRequest?.(request)
+    return open(request)
+  }
+
+  const agent = agentAllowed ? new AgentControl(socket, commands, openFor).start() : undefined
+
 
   // ?room=<name>&name=<display name> joins a room once the scene exists.
   const query = new URLSearchParams(search)

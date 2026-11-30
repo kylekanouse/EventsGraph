@@ -1,5 +1,5 @@
 import {
-  ActionDescriptor, ActionResult, ActionResultSchema, EMPTY_PARAMS_SCHEMA, Link, ManifestContext, Node, RunActionRequest, checkParams,
+  ActionCaller, ActionDescriptor, ActionResult, ActionResultSchema, EMPTY_PARAMS_SCHEMA, Link, ManifestContext, Node, RunActionRequest, checkParams,
 } from '../../contract'
 import { logger } from '../platform/logger'
 import { SourcePolicy, payloadSchema } from './boundary'
@@ -19,7 +19,7 @@ export interface ActionCall {
   context: ManifestContext
   request: RunActionRequest
   target: Node | Link | undefined
-  caller: { session: string, by: 'viewer' | 'agent' }
+  caller: { session: string, by: ActionCaller }
 }
 
 const valueAt = (entity: Record<string, unknown>, path: string): unknown =>
@@ -120,7 +120,7 @@ export const prepareAction = (call: ActionCall): PreparedAction => {
     effect,
     run: async (): Promise<ActionResult> => {
       try {
-        const raw = await (call.adapter.run as NonNullable<OracleAdapter['run']>)(call.context, action, call.target, params, { session: call.caller.session, feed: call.request.feed })
+        const raw = await (call.adapter.run as NonNullable<OracleAdapter['run']>)(call.context, action, call.target, params, { session: call.caller.session, feed: call.request.feed, by: call.caller.by })
         const result = checkResult(raw, action, call)
         audit(call, effect, 'ok', started)
         return result

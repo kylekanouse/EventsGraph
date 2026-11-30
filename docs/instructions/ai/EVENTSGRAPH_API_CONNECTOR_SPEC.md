@@ -950,6 +950,10 @@ seconds.
 An agent acts only on sessions whose viewer opened Events Graph with `?agent` in the URL; the page then shows "Agent
 control on". With one such session, tools act on it; with several, they need its `session` id.
 
+The tools are described once, in `src/contract/tools.ts`, which the in-app assistant also reads. Each tool has a risk
+level: `read` (no effect), `view` (changes only the viewer's view) or `consequential` (loads data, calls a source, or
+adds to the viewer's overlay).
+
 | Tool | Does |
 | :-- | :-- |
 | `list_sessions` | Sessions that allow agent control, with their open feeds (`feed`, `oracle`, `context`, `status`) |
@@ -958,7 +962,11 @@ control on". With one such session, tools act on it; with several, they need its
 | `close_feed` | Closes the session's feeds; the scene keeps what it shows |
 | `focus_node` | `{ node }`, an id or an exact label. Selects the node and moves the camera to it |
 | `filter_kinds` | `{ kinds? }`. Shows only nodes of those kinds; no kinds shows all. Opening another context clears it |
-| `describe_scene` | `{ kind?, limit? }`. Node and link counts, counts by kind, the selected node, the filter, the open feeds and a list of nodes |
+| `describe_scene` | `{ kind?, limit? }`. Node and link counts, counts by kind, the selected node, the filter, the open feeds, the view and the views to choose from, health counts, the entities in the worst state, and a list of nodes |
+| `describe_entity` | `{ node? \| link? }`, a node id or exact label, or link ends. What the details panel shows: fields with labels and units, connections, recent activity and the read actions it offers |
+| `find` | `{ query, limit? }`. Nodes whose label or id matches, ranked as the HUD's Find box ranks them |
+| `choose_view` | `{ view }`. Switches to one of the open context's views |
+| `home` | Moves the camera back to the view's home position |
 | `run_action` | `{ action, node? \| link?, params?, feed? }`. Runs a read action the context declares (`list_oracles` lists them), under the same policy as a viewer's; a delta answer is applied to the viewer's scene |
 | `query_world` | `{ type?, where?, limit?, feed? }`. The entities the viewer's feed holds (the shared world and their overlay), by type and property values |
 | `run_intent` | `{ intent, node, params?, feed? }`. Runs a read intent on an entity and answers with each source's outcome; what it finds joins the viewer's overlay |
