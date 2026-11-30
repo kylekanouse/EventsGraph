@@ -285,13 +285,17 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const layoutTimer = setInterval(() => { if (followsLayout(layers.derived())) { refreshDerived() } }, LAYOUT_FOLLOW_MS)
   const offSettled = renderer.on('settled', () => { if (followsLayout(layers.derived())) { refreshDerived() } })
 
+  const readOracles = async (): Promise<void> => {
+    let assets: Asset[]
+    ;({ manifests, withheld, ontology, assets } = await feeds.fetchOracles())
+    catalogue = new Map(assets.map((asset) => [asset.id, asset]))
+  }
+
   // A context missing from the manifests read so far may belong to a source that came up since, so they are read again.
   const contextFor = async (request: OpenFeedRequest): Promise<ManifestContext | undefined> => {
     let context = findContext(manifests, request)
     if (!context) {
-      let assets: Asset[]
-      ;({ manifests, withheld, ontology, assets } = await feeds.fetchOracles())
-      catalogue = new Map(assets.map((asset) => [asset.id, asset]))
+      await readOracles()
       context = findContext(manifests, request)
     }
     return context
@@ -490,6 +494,10 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     rate: () => ({ rate: log.store.get().rate, errors60s: log.store.get().errors60s }),
     onContext: (listener) => semantics.subscribe(listener),
   }) : undefined
+  // The assistant offers sources before any feed is open, when nothing else has read them yet.
+  if (assistant && !manifests.length) {
+    readOracles().catch((err) => console.warn('EventsGraph | could not read the oracle manifests', err))
+  }
 
   // ?room=<name>&name=<display name> joins a room once the scene exists.
   const query = new URLSearchParams(search)

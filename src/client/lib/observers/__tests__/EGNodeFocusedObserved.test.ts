@@ -36,4 +36,12 @@ describe('EGNodeFocusedObserved', () => {
     expect(a.onBlurred).toHaveBeenCalled()
     expect(EGNodeFocusedObserved.node).toBe(b)
   })
+
+  it('keeps a node focused when it is focused again', () => {
+    const a = node('a3')
+    send({ isFocused: true, node: a })
+    send({ isFocused: true, node: a })
+    expect(a.onBlurred).not.toHaveBeenCalled()
+    expect(EGNodeFocusedObserved.node).toBe(a)
+  })
 })

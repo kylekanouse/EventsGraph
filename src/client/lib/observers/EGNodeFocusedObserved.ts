@@ -51,7 +51,7 @@ export default abstract class EGNodeFocusedObserved {
         CHANNELID,
         (prevState: NodeFocusedMessage, message: NodeFocusedMessage): NodeFocusedMessage => {
 
-          if (prevState.node && message.isFocused) {
+          if (prevState.node && prevState.node !== message.node && message.isFocused) {
             prevState.node.onBlurred()
           }
 

@@ -319,6 +319,14 @@ conventions.
 
 ### Fixed
 
+- **A focus started by an agent or the assistant did not select the node.** The selection focused the same node
+  again, and the scene blurred the node it was focusing, which cleared the selection; the camera still moved.
+- **Views that fly on the desktop looked level from their home pose.** Routing and the floor plan now open, and go
+  home, facing their home pose's target.
+- **The assistant saw no sources before the first feed opened,** so it could not open one; the page reads them at
+  start when the assistant is on.
+- **The assistant's scene query took a field no node has as a valid sort or filter** and answered with arbitrary
+  rows; it now refuses and names the fields the kind has, so the model can ask again.
 - Intents and translated reads run by an agent are audited as the agent's, not the viewer's.
 - **Served encodings listed a context's node and link rules twice** when a type's look had been taken from that
   context, so the legend showed every row twice.

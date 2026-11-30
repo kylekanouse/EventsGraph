@@ -27,6 +27,8 @@ export interface SceneRow {
 export interface SceneQueryAnswer {
   total: number
   rows: SceneRow[]
+  // A sort or filter key no node of the kind has, and the keys they do have.
+  unknownField?: { key: string, fields: string[] }
 }
 
 // What a view change alters, kept so the change can be undone.
@@ -123,13 +125,14 @@ const ROWS_MAX: number = 50
 
 // Nodes of a kind, filtered by field values and sorted by a field; entities without the sort field come last.
 export const queryScene = (reader: Pick<SceneReader, 'nodes' | 'record'>, semantics: Pick<Semantics, 'fields' | 'title'>, query: SceneQuery): SceneQueryAnswer => {
-  const matching = [...reader.nodes()].flatMap((handle) => {
-    if (handle.kind !== query.kind) { return [] }
-    const record = reader.record(handle.id)
-    if (!record) { return [] }
-    const attrs = record.attrs ?? {}
-    return Object.entries(query.where ?? {}).every(([key, value]) => sameValue(attrs[key], value)) ? [record] : []
+  const ofKind = [...reader.nodes()].flatMap((handle) => {
+    const record = handle.kind === query.kind ? reader.record(handle.id) : undefined
+    return record ? [record] : []
   })
+  const known = new Set(ofKind.flatMap((record) => Object.keys(record.attrs ?? {})))
+  const unknown = ofKind.length ? [query.sort, ...Object.keys(query.where ?? {})].find((key) => key !== undefined && !known.has(key)) : undefined
+  if (unknown !== undefined) { return { total: 0, rows: [], unknownField: { key: unknown, fields: [...known].sort() } } }
+  const matching = ofKind.filter((record) => Object.entries(query.where ?? {}).every(([key, value]) => sameValue(record.attrs?.[key], value)))
   if (query.sort) {
     const key = query.sort, sign = query.order === 'asc' ? 1 : -1
     matching.sort((a, b) => {

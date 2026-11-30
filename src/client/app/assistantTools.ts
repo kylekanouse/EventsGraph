@@ -125,6 +125,7 @@ export const assistantTools = (deps: AssistantToolDeps): ToolExecutor => {
       }
       case 'query_scene': {
         const answer = commands.queryScene({ kind: args.kind as string, where: args.where as Record<string, string> | undefined, sort: args.sort as string | undefined, order: args.order as 'asc' | 'desc' | undefined, limit: (args.limit as number | undefined) ?? 10 })
+        if (answer.unknownField) { return refuse(`no ${clean(args.kind, 100)} has the field ${clean(answer.unknownField.key, 100)}; its fields are ${answer.unknownField.fields.map((key) => clean(key, 100)).join(', ')}`) }
         const rows = answer.rows.map((row) => ({
           entity: call.name(row.ref),
           title: clean(row.title, 200),

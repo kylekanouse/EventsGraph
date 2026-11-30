@@ -2,6 +2,7 @@ import { Group, Object3D, Vector3 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { IDENTITY_TRANSFORM, WorldTransform } from '../scene/SceneRenderer'
 import { GrabStart, Point, floorHit, grabbed } from './grab'
+import { aimAt } from './aim'
 
 export type DesktopMode = 'orbit' | 'fly'
 
@@ -164,7 +165,20 @@ export default class Navigation {
       this._stopOrbit()
     }
     this._controls(true)
-    if (this._home) { rig.position.set(...this._home.position) }
+    if (this._home) {
+      rig.position.set(...this._home.position)
+      this._aim(entity, aimAt(this._home.position, this._home.target))
+    }
+  }
+
+  // look-controls rewrites the camera's rotation from its own pitch and yaw every frame it is enabled.
+  private _aim(entity: Object3D, { pitch, yaw }: { pitch: number, yaw: number }): void {
+    const look = (this._parts.camera as Entity & { components?: Record<string, { pitchObject?: Object3D, yawObject?: Object3D }> }).components?.['look-controls']
+    if (look?.pitchObject && look.yawObject) {
+      look.pitchObject.rotation.x = pitch
+      look.yawObject.rotation.y = yaw
+    }
+    entity.rotation.set(pitch, yaw, 0)
   }
 
   private _enterHeadset(): void {

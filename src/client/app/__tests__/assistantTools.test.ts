@@ -84,6 +84,14 @@ describe('the assistant tool executor', () => {
     expect(await tools.run(callOf('list_sources'), signal)).toMatchObject({ ok: true, result: [{ oracle: 'src', contexts: [{ context: 'ctx', reads: [{ id: 'expand' }] }] }] })
   })
 
+  it('refuses a query on a field the kind does not have, naming the fields it has', async () => {
+    const scene = commands()
+    scene.queryScene = () => ({ total: 0, rows: [], unknownField: { key: 'quake_count', fields: ['label', 'quakes'] } })
+    const { tools } = setup({ commands: scene })
+    expect(await tools.run(callOf('query_scene', { kind: 'Region', sort: 'quake_count' }), signal))
+      .toEqual({ ok: false, reason: 'no Region has the field quake_count; its fields are label, quakes' })
+  })
+
   it('records the view before a view change, and restores it on undo', async () => {
     const { tools, scene } = setup()
     const outcome = await tools.run(callOf('filter_kinds', { kinds: ['service'] }), signal)

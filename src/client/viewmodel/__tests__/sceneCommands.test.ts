@@ -28,6 +28,16 @@ describe('scene commands', () => {
     expect(all.rows[1].values).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'weight', value: '4' })]))
   })
 
+  it('names a sort or filter field no node of the kind has, with the fields they do have', () => {
+    const reader = fakeReader()
+    const semantics = new Semantics(context)
+    const sorted = queryScene(reader, semantics, { kind: 'service', sort: 'weight_count' })
+    expect(sorted).toMatchObject({ total: 0, rows: [], unknownField: { key: 'weight_count' } })
+    expect(sorted.unknownField?.fields).toEqual(expect.arrayContaining(['status', 'weight']))
+    expect(queryScene(reader, semantics, { kind: 'service', where: { colour: 'red' } }).unknownField?.key).toBe('colour')
+    expect(queryScene(reader, semantics, { kind: 'nothing', sort: 'weight' })).toEqual({ total: 0, rows: [] })
+  })
+
   it('compacts details to fields with values, connections and actions, naming entities as asked', () => {
     const log = new EventLog({ scheduler })
     log.activity({ id: 'c', at: '2026-11-28T00:00:00Z', kind: 'error', node: 'svc-7' })
