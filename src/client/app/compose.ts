@@ -281,6 +281,8 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     bearing.set(north === undefined ? undefined : Math.round(north))
   }, BEARING_MS)
   const offRoom = room.onChange((state) => presence.set({ room: state.room, people: state.room ? state.participants.length + 1 : 0 }))
+  const immersive = createStore<boolean>(false)
+  const offImmersive = scene.onImmersiveChange((value) => immersive.set(value))
   const logTimer = setInterval(() => log.tick(), LOG_TICK_MS)
   const layoutTimer = setInterval(() => { if (followsLayout(layers.derived())) { refreshDerived() } }, LAYOUT_FOLLOW_MS)
   const offSettled = renderer.on('settled', () => { if (followsLayout(layers.derived())) { refreshDerived() } })
@@ -511,7 +513,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   if (benchParams) { startBenchmark(scene, benchParams) }
 
   return {
-    scene, feeds, composition, room, selection, filter, layers, views, bearing, operator, semantics, inspector, actions, status, log, counts, presence, credits, agentAllowed, open, assistant,
+    scene, feeds, composition, room, selection, filter, layers, views, bearing, operator, semantics, inspector, actions, status, log, counts, presence, credits, immersive, agentAllowed, open, assistant,
     navigate,
     retry: (): void => { if (lastRequest) { void open(lastRequest) } },
     chooseView: switchView,
@@ -537,6 +539,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       offScene.forEach((off) => off())
       space.dispose()
       offRoom()
+      offImmersive()
       unobserve()
       status.dispose()
       log.dispose()

@@ -119,6 +119,17 @@ export default class AFrameSceneHost {
     return (): void => { this._parts.hands.forEach((hand) => events.forEach((event) => hand.removeEventListener(event, listener))) }
   }
 
+  // A-Frame also enters this state when it falls back to a fullscreen canvas; the page's DOM is hidden then too.
+  onImmersiveChange(cb: (immersive: boolean) => void): () => void {
+    const enter = (): void => cb(true), exit = (): void => cb(false)
+    this.sceneElement.addEventListener('enter-vr', enter)
+    this.sceneElement.addEventListener('exit-vr', exit)
+    return (): void => {
+      this.sceneElement.removeEventListener('enter-vr', enter)
+      this.sceneElement.removeEventListener('exit-vr', exit)
+    }
+  }
+
   mounted(parent: Object3D): void {
     this._parent = parent
     if (this._root) { parent.add(this._root) }

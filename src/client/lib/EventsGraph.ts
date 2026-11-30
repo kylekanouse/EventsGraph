@@ -475,6 +475,8 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
   onMenuButton(cb: () => void): () => void { return this._host.onMenuButton(cb) }
 
+  onImmersiveChange(cb: (immersive: boolean) => void): () => void { return this._host.onImmersiveChange(cb) }
+
   // Where the camera is and looks, in the scene's own coordinates.
   cameraPose(): { position: [number, number, number], forward: [number, number, number], up: [number, number, number] } | undefined {
     const camera = this.camera

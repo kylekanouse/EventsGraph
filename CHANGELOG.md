@@ -283,6 +283,9 @@ conventions.
   tint light enough to keep quakes beneath it visible, and plate boundaries are orange and dashed.
 - **Vite 8.** The client builds with Vite 8 and @vitejs/plugin-react 6, and Lightning CSS minifies the CSS. Node
   20.19 or later, or 22.12 or later, is required, as Vite 8 requires; Node 18 is no longer supported.
+- **The desktop HUD rests during an immersive session.** While the scene covers the page (a WebXR session, or
+  A-Frame's fullscreen fallback) the HUD keeps what it last showed instead of re-rendering out of sight, and catches
+  up on exit. Its panels stay open and drafts are kept. View models and the headset panel are unaffected.
 - **zod 4.** The contract and server schemas use zod 4.6.7, which fixes GHSA-mrhx-c7xc-m3w5 (memory exhaustion while
   validating oversized collections, in every zod before 4.6.6). Messages in validation errors are worded as zod 4
   words them.

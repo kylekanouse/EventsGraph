@@ -6,6 +6,7 @@ import HUD from './controls/HUD'
 import { compose, ComposedViewer } from '../app/compose'
 import { ViewerProvider } from '../app/ViewerContext'
 import { theme } from './hud/theme'
+import { HudPaused, NEVER_PAUSED } from './hooks/useStore'
 
 const notReady: OpenFeedAnswer = { ok: false, reason: 'the scene is not ready' }
 
@@ -33,7 +34,9 @@ const EventsGraph = ({ socket }: { socket: Socket }) => {
       <ViewerProvider viewer={viewer}>
         <div className='events-graph-app' data-mode='scene-focus'>
           <div className="eventsgraph-graph-wrapper" >
-            <HUD onRequestControlsUpdate={open} room={viewer?.room} selectedRequest={agentRequest} viewer={viewer ?? undefined}></HUD>
+            <HudPaused.Provider value={viewer?.immersive ?? NEVER_PAUSED}>
+              <HUD onRequestControlsUpdate={open} room={viewer?.room} selectedRequest={agentRequest} viewer={viewer ?? undefined}></HUD>
+            </HudPaused.Provider>
             <div className="graph" ref={graphRef}></div>
           </div>
         </div>

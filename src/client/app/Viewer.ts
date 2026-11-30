@@ -70,6 +70,8 @@ export interface Viewer {
   presence: Store<Presence>
   // Every credit owed by what is on show: sources and foundation assets.
   credits: Store<string[]>
+  // True while the scene covers the page: an immersive session or A-Frame's fullscreen fallback.
+  immersive: Store<boolean>
   room: RoomClient
   composition: CompositionControls
   // Absent when the build leaves the assistant out.
