@@ -11,7 +11,7 @@ conventions.
 - **In-app assistant** (behind `ENABLE_ASSISTANT`). A rail panel in the desktop HUD answers questions about the scene
   with citations that select the entity, and focuses, filters, switches views and goes home, each view change
   undoable; reads and opening a context wait for the viewer's approval. Models are the viewer's own: Ollama or LM
-  Studio found on their computer. Models see short handles, never raw ids, and every
+  Studio found on their computer, or the server's model proxy. Models see short handles, never raw ids, and every
   tool call is checked against the tool contract and the current scene before it runs; budgets per answer and per
   conversation, cancel, and a per-answer trace. A selection's *Explain* button and preset questions start one.
   `npm run eval:assistant` runs a live evaluation against a local Ollama.
@@ -19,10 +19,10 @@ conventions.
   (`read`, `view`, `consequential`). The MCP control server registers its tools from it and gains `describe_entity`,
   `find`, `choose_view` and `home`; existing tool names and inputs are unchanged. The page answers agents and the
   assistant through one scene command seam.
-- **Tool contract** (`src/contract/tools.ts`): every agent and assistant tool described once, with a risk level
-  (`read`, `view`, `consequential`). The MCP control server registers its tools from it and gains `describe_entity`,
-  `find`, `choose_view` and `home`; existing tool names and inputs are unchanged. The page answers agents and the
-  assistant through one scene command seam.
+- **Model proxy** (`EVENTSGRAPH_ASSISTANT_*`): the server can carry viewers' model calls to one model its operator
+  configures, over the viewer's socket, one call at a time per session, rate-, time- and output-limited, with no
+  message text logged.
+
 - **Earthquakes from two agencies, one world (spike).** A built-in `quakes` oracle polls the USGS and the EMSC while a
   viewer watches and matches their reports into one quake per event: by EMSC's EventID service from magnitude 4.5,
   and by the same published rule run in Events Graph below that. Each value says which agency reported it, and
@@ -181,6 +181,9 @@ conventions.
 
 ### Changed (BREAKING)
 
+- **Contract 5.** `runAction` takes `by: 'assistant'`, and the assistant's actions have their own budget (2 running,
+  2 a second) so they never use up the viewer's; audit lines name `assistant`. The model proxy's events are part of
+  the viewer protocol. Sources may declare 2 to 5; viewers on contract 4 are refused with the version message.
 - **The viewer protocol.** Requests and answers are acknowledged
   Socket.IO events; requests are objects, not JSON strings.
 
@@ -309,7 +312,6 @@ conventions.
 
 ### Fixed
 
-- Intents and translated reads run by an agent are audited as the agent's, not the viewer's.
 - Intents and translated reads run by an agent are audited as the agent's, not the viewer's.
 - **Served encodings listed a context's node and link rules twice** when a type's look had been taken from that
   context, so the legend showed every row twice.

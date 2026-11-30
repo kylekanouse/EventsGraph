@@ -84,7 +84,7 @@ through nodes by kind, and filter by kind.
 ## 4. The graph contract
 
 Schemas: `src/contract/schemas.ts`, `manifest.ts`, `semantics.ts`, `ontology.ts`, `params.ts`, `encoding.ts`,
-`graphRules.ts`, `requests.ts`. This is contract version 4.
+`graphRules.ts`, `requests.ts`, `actions.ts`, `assistant.ts`. This is contract version 5.
 
 **Versions.** Every object is strict, so any key or message a reader does not know makes the whole thing invalid.
 The rules follow from that:
@@ -92,9 +92,10 @@ The rules follow from that:
 - **New optional manifest keys stay in the version they arrive in.** A source must not send them to a server older
   than they are; the server is upgraded first.
 - **New message types or message fields mean a new version.** Version 4 adds identity events on deltas (§4.4) and
-  the `contractVersion` the server announces with its manifests (§7).
-- **The server accepts sources declaring `'2'`, `'3'` or `'4'`**, and speaks only version 4 to viewers: every message
-  envelope says `'4'`.
+  the `contractVersion` the server announces with its manifests (§7). Version 5 adds `by` on `runAction` and the
+  model proxy events (§7); manifests do not change.
+- **The server accepts sources declaring `'2'`, `'3'`, `'4'` or `'5'`**, and speaks only version 5 to viewers: every
+  message envelope says `'5'`.
 - **The viewer refuses a server on another version** before opening anything, and says which version each side
   speaks, rather than failing message by message.
 - **Compatibility fixtures** for each version a server accepts live in `src/contract/__tests__/fixtures/`, and every
@@ -164,7 +165,7 @@ type Payload =
 A viewer receives **messages**: the same payload with an envelope that Events Graph assigns per viewer.
 
 ```ts
-type Message = { contractVersion: '4', feed: string, seq: number } & Payload
+type Message = { contractVersion: '5', feed: string, seq: number } & Payload
 
 type IdentityEvent = { type: 'merged' | 'split', from: string, into: string }   // node ids
 ```
@@ -208,7 +209,7 @@ with `feedRejected` (§7).
 
 ```ts
 type Manifest = {
-  contractVersion: '2' | '3' | '4'
+  contractVersion: '2' | '3' | '4' | '5'
   oracle: { id: string, label: string, description?: string }
   contexts: Array<{
     id: string
@@ -910,9 +911,13 @@ Socket.IO on the Events Graph server. Requests are objects, answered through Soc
 | server → viewer | `feedMessage` | a message (§4.4) | — |
 | server → viewer | `feedRejected` | `{ feed, type, reason }` | — |
 | server → viewer | `feedEnded` | `{ feed, status: 'completed' \| 'failed' \| 'closed', reason? }` | — |
-| viewer → server | `runAction` | `{ feed, action, target, params? }` | `{ ok: true, result: { type: 'details', details } \| { type: 'delta', changed } \| { type: 'message', text } }` or `{ ok: false, reason }` |
+| viewer → server | `runAction` | `{ feed, action, target, params?, by? }` | `{ ok: true, result: { type: 'details', details } \| { type: 'delta', changed } \| { type: 'message', text } }` or `{ ok: false, reason }` |
 | server → viewer | `feedHealth` | `{ feed, received, applied, invalid, rateLimited, rejected, lastPayloadAt?, sourceAt? }` | — |
 | server → viewer | `agentCommand` | a command (§8) | the page's answer |
+| viewer → server | `assistantOffer` | — | `{ offered: false }` or `{ offered: true, model, capabilities? }` |
+| viewer → server | `assistantModel` | `{ call, request }`, a model request | `{ ok: true }` or `{ ok: false, reason }` |
+| server → viewer | `assistantModelChunk` | `{ call, event }`, a model event | — |
+| viewer → server | `assistantCancel` | `{ call }` | `{ ok: true }` |
 
 - **The answer comes first.** The server answers `openFeed` before the feed's first message, so the viewer always
   knows the feed id before its messages arrive.
@@ -927,13 +932,23 @@ Socket.IO on the Events Graph server. Requests are objects, answered through Soc
 - **Actions.** `runAction` runs a declared action (§4.6) on a node or link the feed has sent, or on the scene. A
   target the feed never sent is refused, so a viewer cannot probe ids. A `delta` answer arrives as an ordinary
   `feedMessage` with the next `seq`; the acknowledgement says how many changes it carried. A session may have at
-  most 4 actions running and start at most 5 a second.
+  most 4 actions running and start at most 5 a second. Actions the viewer's in-app assistant asks for carry
+  `by: 'assistant'` and have a budget of their own, at most 2 running and 2 a second, so they never use up the
+  viewer's; audit lines name `assistant` as the caller.
+- **Model proxy.** When the operator sets `EVENTSGRAPH_ASSISTANT_MODEL_URL` and `EVENTSGRAPH_ASSISTANT_MODEL`, the
+  server carries the in-app assistant's model calls to that endpoint (Ollama's chat API, or an OpenAI-compatible one
+  with `EVENTSGRAPH_ASSISTANT_API=openai`), with the operator's key if one is set. `assistantModel` is answered at
+  once; the model's events follow as `assistantModelChunk`s for that `call`, ending with `done` or `error`. A session
+  has one call at a time and at most 30 a minute; a call stops after 3 minutes or 64,000 characters of output, and its
+  output tokens are capped at `EVENTSGRAPH_ASSISTANT_MAX_OUTPUT_TOKENS` (4,000 unless set). Requests over 400 kB are
+  refused. The server logs each call's id, session, model, token counts and duration, never its text. Without the
+  settings, the offer says `offered: false` and model calls are refused. Shapes: `src/contract/assistant.ts`.
 - **Isolation.** Each connection is its own session. One viewer's feeds and messages never reach another.
 - **No inbound rate limit for feeds.** Requests are validated, and a viewer may hold at most 4 feeds, but how often a
   connection opens and closes feeds is not limited (actions are). Put Events Graph behind something that limits it before exposing it beyond trusted
   viewers.
 
-**HTTP.** `GET /api/oracles` answers `{ contractVersion: '4', oracles: Manifest[], withheld, ontology }`: every oracle
+**HTTP.** `GET /api/oracles` answers `{ contractVersion: '5', oracles: Manifest[], withheld, ontology }`: every oracle
 that can be reached, with a valid manifest, its fields narrowed to the field policy (§5.5), and the effective
 ontology over them (§4.6). The viewer checks `contractVersion` before anything else and refuses a server that speaks
 another version, or does not say.
@@ -1047,7 +1062,7 @@ given: a room carries presence, never graph data. Join from the HUD's Room panel
 { "type": "activity", "activity": { "id": "a-1", "at": "2026-11-28T12:00:00Z", "kind": "request", "source": "gateway", "target": "svc-1", "magnitude": 0.4, "attrs": { "latencyMs": 312 }, "outcome": "warning" } }
 ```
 
-A viewer receives each with `"contractVersion": "4"`, its feed id and the next `seq` added.
+A viewer receives each with `"contractVersion": "5"`, its feed id and the next `seq` added.
 
 ### 10.3 Shapes for common data
 

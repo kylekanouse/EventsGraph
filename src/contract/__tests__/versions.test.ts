@@ -9,10 +9,10 @@ const fixture = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(
 
 describe('contract versions', () => {
 
-  it('speaks 4 to viewers and accepts sources declaring 2, 3 or 4', () => {
-    expect(CONTRACT_VERSION).toBe('4')
-    expect([...SOURCE_VERSIONS]).toEqual(['2', '3', '4'])
-    ;['manifest-v2.json', 'manifest-v3.json', 'manifest-v4.json', 'manifest-v4-views.json'].forEach((name) => expect(ManifestSchema.safeParse(fixture(name)).success, name).toBe(true))
+  it('speaks 5 to viewers and accepts sources declaring 2, 3, 4 or 5', () => {
+    expect(CONTRACT_VERSION).toBe('5')
+    expect([...SOURCE_VERSIONS]).toEqual(['2', '3', '4', '5'])
+    ;['manifest-v2.json', 'manifest-v3.json', 'manifest-v4.json', 'manifest-v4-views.json', 'manifest-v5.json'].forEach((name) => expect(ManifestSchema.safeParse(fixture(name)).success, name).toBe(true))
   })
 
   it('takes a version 3 delta from a source, and one carrying identity events', () => {
@@ -20,10 +20,12 @@ describe('contract versions', () => {
     expect(PayloadSchema.safeParse(fixture('payload-delta-v4.json')).success).toBe(true)
   })
 
-  it('sends viewers version 4 messages only; a remote source\'s own messages may say any source version', () => {
-    expect(MessageSchema.safeParse(fixture('message-v4.json')).success).toBe(true)
+  it('sends viewers version 5 messages only; a remote source\'s own messages may say any source version', () => {
+    expect(MessageSchema.safeParse(fixture('message-v5.json')).success).toBe(true)
+    expect(MessageSchema.safeParse(fixture('message-v4.json')).success).toBe(false)
     expect(MessageSchema.safeParse(fixture('message-v3.json')).success).toBe(false)
     expect(SourceMessageSchema.safeParse(fixture('message-v3.json')).success).toBe(true)
+    expect(SourceMessageSchema.safeParse(fixture('message-v4.json')).success).toBe(true)
   })
 
   it('refuses an identity event of another type', () => {

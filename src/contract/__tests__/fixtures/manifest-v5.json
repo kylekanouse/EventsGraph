@@ -1,0 +1,22 @@
+{
+  "contractVersion": "5",
+  "oracle": {
+    "id": "current",
+    "label": "A version 4 source"
+  },
+  "contexts": [
+    {
+      "id": "live",
+      "label": "Live",
+      "streamable": true,
+      "kinds": {
+        "node": [
+          {
+            "kind": "service",
+            "label": "Service"
+          }
+        ]
+      }
+    }
+  ]
+}

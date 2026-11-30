@@ -79,6 +79,8 @@ export const RunActionRequestSchema = z.object({
   action: Key,
   target: ActionTargetSchema,
   params: z.record(z.unknown()).optional().default({}),
+  // Sent by the viewer's in-app assistant, whose actions have a budget of their own.
+  by: z.literal('assistant').optional(),
 }).strict()
 
 // What a source answers: checked by the broker before anything reaches the session or a viewer.
@@ -95,8 +97,8 @@ export type ActionTarget = z.infer<typeof ActionTargetSchema>
 export type RunActionRequest = z.infer<typeof RunActionRequestSchema>
 export type ActionResult = z.infer<typeof ActionResultSchema>
 
-// Who asked for an action: the viewer, or an agent acting on the viewer's scene.
-export type ActionCaller = 'viewer' | 'agent'
+// Who asked for an action: the viewer, an agent acting on the viewer's scene, or the viewer's in-app assistant.
+export type ActionCaller = 'viewer' | 'agent' | 'assistant'
 
 export type RunActionAnswer =
   | { ok: true, result: { type: 'details', details: DetailsDocument } | { type: 'delta', changed: number } | { type: 'message', text: string } }

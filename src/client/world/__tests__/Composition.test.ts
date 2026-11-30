@@ -4,7 +4,7 @@ import { askable } from '../../viewmodel/composition'
 import Composition, { ExtraFeeds } from '../Composition'
 import { createInlineComposerPort } from '../composerPort'
 
-const message = (feed: string, seq: number, payload: Record<string, unknown>): Message => ({ contractVersion: '4', feed, seq, ...payload } as Message)
+const message = (feed: string, seq: number, payload: Record<string, unknown>): Message => ({ contractVersion: '5', feed, seq, ...payload } as Message)
 
 const SNAPSHOT = message('f1', 7, { type: 'snapshot', graph: { nodes: [{ id: 'Quake:usgs:us1', kind: 'Quake', label: 'M4.8' }], links: [] } })
 

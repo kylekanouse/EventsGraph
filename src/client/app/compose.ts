@@ -44,6 +44,7 @@ import { SceneCommands, queryScene, refName } from '../viewmodel/sceneCommands'
 import { createAssistant } from './assistant'
 import ProviderDirectory from '../assistant/directory'
 import { credentialStore } from '../assistant/credentials'
+import { proxyProvider } from '../assistant/proxy'
 import { typeLayer } from '../viewmodel/Layers'
 import { Inspector, Presence, SceneCounts, Viewer, ViewerActions } from './Viewer'
 
@@ -470,7 +471,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
 
   const assistant = __ENABLE_ASSISTANT__ ? createAssistant({
     commands,
-    directory: new ProviderDirectory(credentialStore()),
+    directory: new ProviderDirectory(credentialStore()).add(proxyProvider(socket)),
     open: openFor,
     runAction: (request) => feeds.runAction(request),
     feed: () => feeds.current,

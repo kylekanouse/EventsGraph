@@ -37,7 +37,7 @@ const setup = async (policy: Partial<SourcePolicy> = {}, answer: (action: Action
   const events: SessionEvent[] = []
   session.on((event) => events.push(event))
   const sub = await session.open({ oracle: 'src', context: 'c', params: {} }, registry)
-  const act = (action: string, target: Record<string, unknown> = { node: 'svc' }, by: 'viewer' | 'agent' = 'viewer') =>
+  const act = (action: string, target: Record<string, unknown> = { node: 'svc' }, by: 'viewer' | 'agent' | 'assistant' = 'viewer') =>
     new Promise<RunActionAnswer>((resolve) => { void session.runAction({ feed: sub?.feed as string, action, target: target as never, params: {} }, registry, resolve, by) })
   return { session, registry, sub, act, run, events }
 }
@@ -104,6 +104,24 @@ describe('the action broker', () => {
     const { act } = await setup()
     const answers = await Promise.all(Array.from({ length: 7 }, () => act('sneaky')))
     expect(answers.filter((a) => !a.ok && a.reason.includes('a second'))).toHaveLength(2)
+  })
+
+  it('gives the assistant a budget of its own, so it never uses up the viewer\'s', async () => {
+    const { act } = await setup()
+    const assistant = await Promise.all(Array.from({ length: 4 }, () => act('sneaky', { node: 'svc' }, 'assistant')))
+    expect(assistant.filter((a) => a.ok)).toHaveLength(2)
+    expect(assistant.filter((a) => !a.ok).every((a) => !a.ok && /^at most 2 assistant actions/.test(a.reason))).toBe(true)
+    const viewer = await Promise.all(Array.from({ length: 4 }, () => act('sneaky')))
+    expect(viewer.every((a) => a.ok)).toBe(true)
+  })
+
+  it('audits the assistant as the caller', async () => {
+    const info = vi.spyOn(logger, 'info')
+    const { act } = await setup()
+    await act('sneaky', { node: 'svc' }, 'assistant')
+    const audits = info.mock.calls.map(([fields]) => fields as unknown as Record<string, unknown>).filter((fields) => fields?.audit === 'action')
+    info.mockRestore()
+    expect(audits.map((line) => line.by)).toEqual(['assistant'])
   })
 })
 

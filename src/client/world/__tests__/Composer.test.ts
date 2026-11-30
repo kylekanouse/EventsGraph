@@ -3,7 +3,7 @@ import { Message, Node } from '../../../contract'
 import { PAYLOAD_FIXTURES } from '../../../compose/__tests__/payloadFixtures'
 import Composer, { LocalStatus } from '../Composer'
 
-const message = (seq: number, payload: Record<string, unknown>): Message => ({ contractVersion: '4', feed: 'f1', seq, ...payload } as Message)
+const message = (seq: number, payload: Record<string, unknown>): Message => ({ contractVersion: '5', feed: 'f1', seq, ...payload } as Message)
 
 const SERVER_SNAPSHOT = message(1, { type: 'snapshot', graph: {
   nodes: [{ id: 'Quake:usgs:us1', kind: 'Quake', label: 'M4.8 Vanuatu', desc: 'from the server', attrs: { magnitude: 4.8 } }, { id: 'svc-1', kind: 'service', label: 'Billing' }],

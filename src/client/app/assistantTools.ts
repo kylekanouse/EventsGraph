@@ -15,8 +15,8 @@ export interface AssistantToolDeps {
   sleep?: (ms: number) => Promise<void>
 }
 
-// Until the assistant has its own action budget on the server, its reads share the viewer's, so it paces them.
-export const READS_PER_SECOND: number = 1
+// The server's budget for the assistant's actions; pacing to it means reads wait rather than being refused.
+export const READS_PER_SECOND: number = 2
 
 export const READS_IN_FLIGHT: number = 2
 
@@ -56,7 +56,8 @@ const compactDocument = (details: DetailsDocument): unknown => details.sections.
  * @description The assistant's tool executor: each page tool through the scene command seam, each server tool
  *              through the viewer's own action path. Arguments arrive checked and with handles resolved; results go
  *              back compact, with entities named by handle. A view change reports the view before it, so it can be
- *              undone. Reads are paced, and only the server's own entities are asked of it.
+ *              undone. Reads go as the assistant's, under its own budget, and only the server's own entities are asked
+ *              of it.
  */
 
 export const assistantTools = (deps: AssistantToolDeps): ToolExecutor => {
@@ -79,7 +80,7 @@ export const assistantTools = (deps: AssistantToolDeps): ToolExecutor => {
       if (wait > 0) { await sleep(wait) }
       lastRead = now()
       const target = call.ref ? (isNodeRef(call.ref) ? { node: call.ref.node } : { link: { ...call.ref.link } }) : { scene: true as const }
-      const answer = await deps.runAction({ feed, action: call.args.action as string, target, params: (call.args.params as Record<string, unknown>) ?? {} })
+      const answer = await deps.runAction({ feed, action: call.args.action as string, target, params: (call.args.params as Record<string, unknown>) ?? {}, by: 'assistant' })
       if (!answer.ok) { return refuse(answer.reason) }
       if (answer.result.type === 'details') { return ok({ sections: compactDocument(answer.result.details) }, `${call.args.action}: details`) }
       if (answer.result.type === 'delta') {

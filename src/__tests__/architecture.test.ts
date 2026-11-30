@@ -119,6 +119,16 @@ describe('architecture: dependency rules', () => {
     expect(imported('src/server/session/', 'src/server/world/')).toEqual([])
   })
 
+  it('the model proxy stays a leaf: session, sources and world never import it', () => {
+    expect(['session', 'sources', 'world'].flatMap((dir) => imported(`src/server/${dir}/`, 'src/server/assistant/'))).toEqual([])
+  })
+
+  it('the model proxy imports only the contract, the platform and the shared model adapters', () => {
+    const files = graph.files.filter((file) => file.startsWith('src/server/assistant/') && !isTestFile(file))
+    expect(files.length).toBeGreaterThan(0)
+    expect(files.flatMap((file) => [...graph.imports.get(file) || []].filter((target) => !['src/contract/', 'src/server/platform/', 'src/server/assistant/', 'src/models/'].some((dir) => target.startsWith(dir))).map((target) => `${file} -> ${target}`))).toEqual([])
+  })
+
   it('the shared model adapters import only the contract and themselves, and no package', () => {
     const files = graph.files.filter((file) => file.startsWith('src/models/') && !isTestFile(file))
     expect(files.length).toBeGreaterThan(0)

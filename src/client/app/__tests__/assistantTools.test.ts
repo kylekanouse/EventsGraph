@@ -98,7 +98,8 @@ describe('the assistant tool executor', () => {
     expect(await tools.run(callOf('run_read', { action: 'expand' }, { node: 'a' }), signal)).toMatchObject({ ok: true, result: { changed: 3 }, summary: 'expand: 3 changes added to the viewer\'s scene' })
     await tools.run(callOf('run_read', { action: 'expand' }, { node: 'b' }), signal)
     expect(sent.map((r) => r.target)).toEqual([{ node: 'a' }, { node: 'b' }])
-    expect(sleeps).toEqual([1000])
+    expect(sleeps).toEqual([500])
+    expect(sent.every((r) => r.by === 'assistant')).toBe(true)
     expect(await tools.run(callOf('run_read', { action: 'expand' }, { node: 'browser:mine' }), signal)).toMatchObject({ ok: false, reason: expect.stringContaining('viewer\'s own data') })
   })
 

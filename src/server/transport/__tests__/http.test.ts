@@ -36,7 +36,7 @@ describe('the oracles listing', () => {
   it('says the contract version, and serves the effective ontology with the manifests', async () => {
     const { base } = await serve(undefined, { version: '1.2.0', entities: [{ type: 'service', key: ['id'], label: 'Microservice' }] })
     const body = await (await fetch(`${base}/oracles`)).json()
-    expect(body.contractVersion).toBe('4')
+    expect(body.contractVersion).toBe('5')
     expect(body.oracles.map((m: { oracle: { id: string } }) => m.oracle.id)).toEqual(['demo'])
     expect(body.ontology).toMatchObject({ version: '1.2.0', entities: [{ type: 'service', label: 'Microservice', key: ['id'] }] })
   })

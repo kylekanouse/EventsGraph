@@ -18,9 +18,9 @@ export const DEFAULT_LIMITS: ContractLimits = {
 }
 
 // What the server says to viewers. Manifests from sources may say any of SOURCE_VERSIONS.
-export const CONTRACT_VERSION = '4' as const
+export const CONTRACT_VERSION = '5' as const
 
-export const SOURCE_VERSIONS = ['2', '3', '4'] as const
+export const SOURCE_VERSIONS = ['2', '3', '4', '5'] as const
 
 // At most this many recent activities ride on a snapshot, for the viewer's event log.
 export const MAX_BACKLOG: number = 500

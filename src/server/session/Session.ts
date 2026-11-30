@@ -28,6 +28,18 @@ export interface ActionRunner {
 
 export const ACTION_LIMITS = { inFlight: 4, writesInFlight: 1, perSecond: 5 }
 
+// The in-app assistant's own budget, so a busy assistant cannot use up the viewer's.
+export const ASSISTANT_ACTION_LIMITS = { inFlight: 2, perSecond: 2 }
+
+interface ActionBudget {
+  limits: { inFlight: number, perSecond: number }
+  inFlight: number
+  tokens: number
+  refill: number
+}
+
+const budget = (limits: { inFlight: number, perSecond: number }): ActionBudget => ({ limits, inFlight: 0, tokens: limits.perSecond, refill: Date.now() })
+
 export type SessionEvent =
   | { type: 'FeedOpened', feed: string, oracle: string, context: string, params: Record<string, unknown> }
   | { type: 'PayloadApplied', feed: string, message: Message }
@@ -69,13 +81,11 @@ export default class Session {
 
   private _healthTimers   : Map<string, ReturnType<typeof setTimeout>> = new Map()
 
-  private _actionsInFlight: number                          = 0
+  private _budgets        : { shared: ActionBudget, assistant: ActionBudget } = { shared: budget(ACTION_LIMITS), assistant: budget(ASSISTANT_ACTION_LIMITS) }
 
   private _writesInFlight : number                          = 0
 
-  private _actionTokens   : number                          = ACTION_LIMITS.perSecond
 
-  private _actionRefill   : number                          = Date.now()
 
   constructor(id: string, options: SessionOptions = {}) {
     this.id       = id
@@ -158,12 +168,12 @@ export default class Session {
     return applied
   }
 
-  private _admitAction(): boolean {
+  private _admitAction(spent: ActionBudget): boolean {
     const now = Date.now()
-    this._actionTokens = Math.min(ACTION_LIMITS.perSecond, this._actionTokens + (now - this._actionRefill) * ACTION_LIMITS.perSecond / 1000)
-    this._actionRefill = now
-    if (this._actionTokens < 1) { return false }
-    this._actionTokens -= 1
+    spent.tokens = Math.min(spent.limits.perSecond, spent.tokens + (now - spent.refill) * spent.limits.perSecond / 1000)
+    spent.refill = now
+    if (spent.tokens < 1) { return false }
+    spent.tokens -= 1
     return true
   }
 
@@ -187,8 +197,10 @@ export default class Session {
       : 'link' in request.target ? sub.graph.link(request.target.link.source, request.target.link.target) : undefined
     if (!('scene' in request.target) && !target) { refuse('the feed has sent no such node or link'); return }
 
-    if (this._actionsInFlight >= ACTION_LIMITS.inFlight) { refuse(`at most ${ACTION_LIMITS.inFlight} actions at a time`); return }
-    if (!this._admitAction()) { refuse(`at most ${ACTION_LIMITS.perSecond} actions a second`); return }
+    const spent = by === 'assistant' ? this._budgets.assistant : this._budgets.shared
+    const who = by === 'assistant' ? 'assistant actions' : 'actions'
+    if (spent.inFlight >= spent.limits.inFlight) { refuse(`at most ${spent.limits.inFlight} ${who} at a time`); return }
+    if (!this._admitAction(spent)) { refuse(`at most ${spent.limits.perSecond} ${who} a second`); return }
 
     let prepared: Awaited<ReturnType<ActionRunner['prepareAction']>>
     try {
@@ -201,7 +213,7 @@ export default class Session {
 
     if (prepared.effect === 'write' && this._writesInFlight >= ACTION_LIMITS.writesInFlight) { refuse('another write is still running'); return }
 
-    this._actionsInFlight++
+    spent.inFlight++
     if (prepared.effect === 'write') { this._writesInFlight++ }
     let outcome: 'ok' | 'failed' = 'failed'
     try {
@@ -219,7 +231,7 @@ export default class Session {
     } catch (err) {
       refuse((err as Error).message)
     } finally {
-      this._actionsInFlight--
+      spent.inFlight--
       if (prepared.effect === 'write') { this._writesInFlight-- }
       this._emit({ type: 'ActionRun', feed: sub.feed, action: request.action, effect: prepared.effect, outcome, ms: Date.now() - started })
     }

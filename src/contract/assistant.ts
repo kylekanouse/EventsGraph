@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-// What a model call carries, the same whichever provider answers it.
+// What a model call carries, the same whichever provider answers it, and the viewer protocol's model proxy events.
 
 const Text = z.string().max(200000)
 
@@ -44,3 +44,26 @@ export type ModelTool = z.infer<typeof ModelToolSchema>
 export type ModelRequest = z.infer<typeof ModelRequestSchema>
 export type ModelEvent = z.infer<typeof ModelEventSchema>
 export type ModelCapabilities = z.infer<typeof ModelCapabilitiesSchema>
+
+export const ASSISTANT_EVENTS = {
+  offer: 'assistantOffer',
+  model: 'assistantModel',
+  chunk: 'assistantModelChunk',
+  cancel: 'assistantCancel',
+} as const
+
+// A model request is about 4 bytes a token; this leaves room for a full conversation at a 32k context.
+export const MAX_MODEL_REQUEST_BYTES: number = 400000
+
+export const AssistantModelCallSchema = z.object({ call: z.string().min(1).max(100), request: ModelRequestSchema }).strict()
+
+export const AssistantCancelSchema = z.object({ call: z.string().min(1).max(100) }).strict()
+
+export const AssistantChunkSchema = z.object({ call: z.string().min(1).max(100), event: ModelEventSchema }).strict()
+
+export type AssistantModelCall = z.infer<typeof AssistantModelCallSchema>
+export type AssistantChunk = z.infer<typeof AssistantChunkSchema>
+
+export type AssistantOffer = { offered: false } | { offered: true, model: string, capabilities?: ModelCapabilities }
+
+export type AssistantAnswer = { ok: true } | { ok: false, reason: string }

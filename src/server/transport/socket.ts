@@ -5,6 +5,8 @@ import SessionRegistry from '../session/SessionRegistry'
 import Session, { ActionRunner, FeedOpener, SessionEvent } from '../session/Session'
 import RoomRegistry from '../room/RoomRegistry'
 import { registerRoomHandlers } from '../room/roomHandlers'
+import ModelProxy from '../assistant/ModelProxy'
+import { registerAssistantHandlers } from '../assistant/assistantHandlers'
 
 type Ack<T> = (answer: T) => void
 
@@ -27,7 +29,7 @@ const forward = (socket: Socket) => (event: SessionEvent): void => {
  *              messages never reach another viewer.
  */
 
-export default (io: Server, opener: FeedOpener & ActionRunner, sessions: SessionRegistry = new SessionRegistry(), rooms: RoomRegistry = new RoomRegistry()): SessionRegistry => {
+export default (io: Server, opener: FeedOpener & ActionRunner, sessions: SessionRegistry = new SessionRegistry(), rooms: RoomRegistry = new RoomRegistry(), assistant?: ModelProxy): SessionRegistry => {
 
   io.on('connection', (socket: Socket) => {
 
@@ -49,7 +51,7 @@ export default (io: Server, opener: FeedOpener & ActionRunner, sessions: Session
         acknowledge<RunActionAnswer>(ack, { ok: false, reason: 'Invalid request: ' + parsed.error.issues.map((issue) => `${issue.path.join('.') || 'request'} ${issue.message}`).join('; ') })
         return
       }
-      void session.runAction(parsed.data, opener, (answer) => acknowledge(ack, answer))
+      void session.runAction(parsed.data, opener, (answer) => acknowledge(ack, answer), parsed.data.by ?? 'viewer')
     })
 
     socket.on('closeFeed', (payload: { feed?: unknown } | undefined, ack?: unknown): void => {
@@ -69,6 +71,9 @@ export default (io: Server, opener: FeedOpener & ActionRunner, sessions: Session
 
     // Rooms carry presence only and never touch the session's feeds.
     registerRoomHandlers(socket, rooms)
+
+    // The model proxy carries model calls only; it never touches the session either.
+    registerAssistantHandlers(socket, assistant)
 
     socket.on('disconnect', (reason: string) => {
       logger.info({ reason, session: session.id }, 'SOCKET: disconnect')

@@ -15,6 +15,10 @@ import { loadOperatorOntology } from './sources/ontology'
 import { createApiRouter } from './transport/http'
 import SceneControl from './agent/SceneControl'
 import { startControlServer } from './agent/ControlServer'
+import ModelProxy from './assistant/ModelProxy'
+import { proxyConfig } from './assistant/config'
+import SessionRegistry from './session/SessionRegistry'
+import RoomRegistry from './room/RoomRegistry'
 
 // call express
 const app: Express = express() // define our app using express
@@ -62,7 +66,12 @@ const registry = buildRegistry(loadSourcesConfig(), {}, loadOperatorOntology())
 void registry.refreshAll()
 
 // Setup socket
-const sessions = initializeSocketIO(io, registry)
+// The model proxy is off unless the operator names a model for it.
+const assistantConfig = proxyConfig()
+const assistant = assistantConfig ? new ModelProxy(assistantConfig) : undefined
+if (assistantConfig) { logger.info({ model: assistantConfig.model, api: assistantConfig.api }, 'assistant: model proxy on') }
+
+const sessions = initializeSocketIO(io, registry, new SessionRegistry(), new RoomRegistry(), assistant)
 
 // Agent control is off unless a port is configured; it listens on loopback only.
 if (process.env.EVENTSGRAPH_CONTROL_PORT) {

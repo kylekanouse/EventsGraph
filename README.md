@@ -29,6 +29,9 @@ open another context. It runs on a model you bring:
 - **Ollama or LM Studio on your computer.** The page finds them at `127.0.0.1:11434` and `127.0.0.1:1234`; nothing
   leaves the computer. `ollama pull gemma4:26b` gives the model the assistant was measured with. A page served from
   another origin than `localhost` needs that origin in `OLLAMA_ORIGINS`.
+- **The server's model proxy**, for a headset or another device on the LAN: set `EVENTSGRAPH_ASSISTANT_MODEL_URL` and
+  `EVENTSGRAPH_ASSISTANT_MODEL` (see `.env.example` and the spec, §7). Questions and scene text then go to the server
+  and on to that model, with the operator's key if any.
 
 View changes can be undone from their chips; reads and opening a context wait for your approval. Each answer has a
 trace of its model and tool calls. `npm run eval:assistant` runs the live evaluation against a local Ollama; it is
@@ -86,17 +89,18 @@ the graph contract, the source protocols, encoding profiles, the viewer protocol
 
 | Path | Holds |
 | :-- | :-- |
-| `src/contract/` | The graph contract: Zod schemas for nodes, links, activities, payloads, messages, manifests, params and encoding profiles; the tool contract every agent and assistant tool is described in (`tools.ts`); model calls (`assistant.ts`). Server and client both import it |
-| `src/models/` | Model provider protocols (Ollama's chat API, OpenAI-compatible chat completions) over the contract's request and event shapes. Pure; the browser's assistant imports it |
+| `src/contract/` | The graph contract: Zod schemas for nodes, links, activities, payloads, messages, manifests, params and encoding profiles; the tool contract every agent and assistant tool is described in (`tools.ts`); model calls and the model proxy's events (`assistant.ts`). Server and client both import it |
+| `src/models/` | Model provider protocols (Ollama's chat API, OpenAI-compatible chat completions) over the contract's request and event shapes. Pure; the browser's assistant and the server's model proxy both import it |
 | `src/compose/` | What several sources say about one world, merged by identity under stable ids, and the event-matching rule EMSC's EventID service documents. Pure; server and client may both import it |
 | `src/server/sources/` | The oracle registry, the feed boundary every payload passes, and the source adapters (in-process, HTTP + SSE, MCP) |
 | `src/server/session/` | One session per viewer: feeds, seqs, the graph each feed has sent, domain events |
 | `src/server/transport/` | The Socket.IO viewer protocol and the HTTP API |
 | `src/server/agent/`, `src/server/room/` | Agent control over MCP, its tools registered from the tool contract; rooms and presence |
+| `src/server/assistant/` | The model proxy: carries viewers' model calls to the model the operator configured |
 | `src/client/app/` | The composition root: builds the scene, feed, view models and bridges, and opens feeds |
 | `src/client/viewmodel/` | Plain TypeScript view models every renderer reads: selection, feed status, the event log, the view filter, resolved meaning, entity details and the legend; the scene command seam agents and the assistant act through. No React, three.js or A-Frame |
 | `src/client/viewmodel/assistant/` | The assistant's conversation: the turn loop, handles, the scene brief, the prompt, tool checks, approvals, budgets, undo and citations, behind ports |
-| `src/client/assistant/` | The assistant's model providers in the browser: finding local models, credentials |
+| `src/client/assistant/` | The assistant's model providers in the browser: finding local models, the server's proxy, credentials |
 | `src/client/feed/` | The viewer's feed and any extra feeds, and how their messages reach the scene and its observers |
 | `src/client/world/` | Browser composition: the server's feed, extra feeds and the browser's own sources, merged in a worker by `src/compose/` |
 | `src/client/engine/` | The scene engine: store, worker layout, instanced rendering, activity and audio |
@@ -120,7 +124,8 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - the session imports an adapter, or rooms and sessions import each other;
 - a view model imports anything but the contract and the scene port's types, the HUD imports the engine, the legacy
   layer, the feed or a model provider, or the engine imports a view model;
-- model providers or `src/models/` import anything but the contract, view models and each other;
+- model providers or `src/models/` import anything but the contract, view models and each other, the model proxy
+  imports anything but the contract, the platform and `src/models/`, or the session, sources or world import it;
 - browser composition imports anything but the contract, `src/compose/`, view models and itself, or a renderer
   imports it directly;
 - an adapter does its own parameter or field checks;
