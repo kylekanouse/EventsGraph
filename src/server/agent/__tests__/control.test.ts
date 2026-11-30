@@ -40,6 +40,8 @@ const viewer = async (url: string, allow: boolean, answers: { focusNode?: (node:
       ack(command.view === 'map' ? { ok: true, view: 'map' } : { ok: false, reason: `no view ${command.view}` })
     } else if (command.command === 'home') {
       ack({ ok: true })
+    } else if (command.command === 'recentEvents') {
+      ack(command.node === 'nope' ? { ok: false, reason: 'no node nope in the scene' } : { ok: true, matched: 1, entries: [{ type: 'added', entity: command.node }], asked: command })
     } else {
       ack({ ok: true, shown: 1, hidden: 2 })
     }
@@ -98,7 +100,7 @@ describe('agent control over MCP', () => {
 
   it('offers the scene commands as tools', async () => {
     const tools = (await client.listTools()).tools.map((tool) => tool.name).sort()
-    expect(tools).toEqual(['choose_view', 'close_feed', 'describe_entity', 'describe_scene', 'filter_kinds', 'find', 'focus_node', 'home', 'list_oracles', 'list_sessions', 'open_feed', 'query_world', 'run_action', 'run_intent'])
+    expect(tools).toEqual(['choose_view', 'close_feed', 'describe_entity', 'describe_scene', 'filter_kinds', 'find', 'focus_node', 'home', 'list_oracles', 'list_sessions', 'open_feed', 'query_world', 'recent_events', 'run_action', 'run_intent'])
   })
 
   it('keeps the names, titles and inputs of the tools contract 4 offered', async () => {
@@ -117,6 +119,16 @@ describe('agent control over MCP', () => {
     expect((await call(client, 'choose_view', { view: 'map' })).value).toEqual({ session: page.sessionId, view: 'map' })
     expect(await call(client, 'choose_view', { view: 'globe' })).toEqual({ isError: true, value: 'no view globe' })
     expect((await call(client, 'home')).value).toEqual({ session: page.sessionId })
+  })
+
+  it('reads the viewer\'s event log through the page', async () => {
+    const page = await viewer(url, true)
+    sockets.push(page.socket)
+    expect((await call(client, 'recent_events', { node: 'svc-1', errors: true })).value)
+      .toEqual({ session: page.sessionId, matched: 1, entries: [{ type: 'added', entity: 'svc-1' }], asked: { command: 'recentEvents', node: 'svc-1', errors: true, limit: 20 } })
+    expect(await call(client, 'recent_events', { node: 'nope' })).toEqual({ isError: true, value: 'no node nope in the scene' })
+    expect((await call(client, 'recent_events', { node: 'a', link: { source: 'a', target: 'b' } })).value).toContain('Name a node or a link, not both')
+    expect((await call(client, 'recent_events', { limit: 500 })).isError).toBe(true)
   })
 
   it('acts on no session whose viewer has not allowed it', async () => {
@@ -202,7 +214,7 @@ describe('agent control with a token', () => {
 
       const withToken = new Client({ name: 'token', version: '1.0.0' })
       await withToken.connect(new StreamableHTTPClientTransport(new URL(control.url), { requestInit: { headers: { Authorization: 'Bearer s3cret' } } }))
-      expect((await withToken.listTools()).tools.length).toBe(14)
+      expect((await withToken.listTools()).tools.length).toBe(15)
       await withToken.close()
     } finally {
       await control.close()
@@ -226,7 +238,7 @@ describe('agent control sessions', () => {
       await wait(150)
       const late = new Client({ name: 'late', version: '1.0.0' })
       await late.connect(new StreamableHTTPClientTransport(new URL(control.url)))
-      expect((await late.listTools()).tools.length).toBe(14)
+      expect((await late.listTools()).tools.length).toBe(15)
       await late.close()
     } finally {
       await control.close()

@@ -141,6 +141,20 @@ const build = (): ToolSpec[] => {
           limit: z.number().int().min(1).max(50).optional().describe('How many entries to return, 20 if left out'),
         }),
       },
+      mcp: {
+        name: 'recent_events',
+        description: 'What the viewer\'s live stream brought, newest first, from the last 500 entries the page\'s event log keeps: events (kind, nodes or link, magnitude, attributes, whether an error) and nodes added, removed or changed, with counts by kind. Optionally only one node or link, one kind of event, one kind of entry, errors, or the last so many seconds',
+        input: z.object({
+          node: z.string().max(256).optional().describe('Node id, or its exact label'),
+          link: z.object({ source: z.string().max(256), target: z.string().max(256) }).optional().describe('Link ends, for a link'),
+          kind: z.string().max(256).optional().describe('A kind of event from the context'),
+          entry: z.enum(['activity', 'added', 'removed', 'changed']).optional().describe('activity for events; added, removed or changed for nodes'),
+          errors: z.boolean().optional().describe('Only events that are errors'),
+          seconds: z.number().int().min(1).max(86400).optional().describe('Only the last so many seconds'),
+          limit: z.number().int().min(1).max(100).default(20).describe('How many entries to return'),
+          session: Session,
+        }),
+      },
     },
     {
       id: 'query_world', title: 'Query the world', risk: 'read', runsIn: 'server',

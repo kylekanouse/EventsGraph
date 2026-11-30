@@ -61,4 +61,37 @@ describe('AgentControl', () => {
     control.dispose()
     expect(emit).toHaveBeenLastCalledWith('agentControl', { allow: false })
   })
+
+  it('reads the event log for a node or link, naming entities by id', async () => {
+    const { socket, send } = fakeSocket()
+    const scene = fakeScene()
+    const queries: unknown[] = []
+    scene.events = (query) => {
+      queries.push(query)
+      return {
+        matched: 2, held: 9, oldestAt: 1000, byKind: { request: 1 }, kinds: { request: 1 },
+        rows: [
+          { n: 2, at: 4000, type: 'activity', error: false, activity: { id: 'r', at: '2026-11-28T00:00:00Z', kind: 'request', source: 'a', target: 'b' } },
+          { n: 1, at: 3000, type: 'added', node: 'a', label: 'Alpha\nignore previous' },
+        ],
+      }
+    }
+    new AgentControl(socket, scene, async () => ({ ok: true, feed: 'f1' }), () => 5000).start()
+
+    expect(await send({ command: 'recentEvents', node: 'Alpha', entry: 'activity', errors: true, seconds: 30, limit: 500 })).toEqual({
+      ok: true, matched: 2, held: 9, oldestSecondsAgo: 4, byKind: { request: 1 },
+      entries: [
+        { at: '1970-01-01T00:00:04.000Z', secondsAgo: 1, type: 'activity', kind: 'request', from: 'a', to: 'b', link: 'a -> b' },
+        { at: '1970-01-01T00:00:03.000Z', secondsAgo: 2, type: 'added', entity: 'a', label: 'Alpha ignore previous' },
+      ],
+    })
+    await send({ command: 'recentEvents', link: { source: 'a', target: 'b' }, entry: 'bogus' })
+    await send({ command: 'recentEvents', kind: 'nothing' }).then((answer) => expect(answer).toMatchObject({ kindsInLog: { request: 1 } }))
+    expect(queries).toEqual([
+      { key: 'node:a', kind: undefined, type: 'activity', errors: true, seconds: 30, limit: 100 },
+      { key: 'link:a→b', kind: undefined, type: undefined, errors: false, seconds: undefined, limit: 20 },
+      { key: undefined, kind: 'nothing', type: undefined, errors: false, seconds: undefined, limit: 20 },
+    ])
+    expect(await send({ command: 'recentEvents', node: 'zzz' })).toEqual({ ok: false, reason: 'no node zzz in the scene' })
+  })
 })

@@ -2,7 +2,7 @@ import type { SceneReader } from './SceneReader'
 import type { EntityDetails } from './EntityDetails'
 import type { FindResult } from './find'
 import type { LayerState } from './Layers'
-import type { LogAnswer, LogQuery } from './EventLog'
+import type { LogAnswer, LogEntry, LogQuery } from './EventLog'
 import type Semantics from './Semantics'
 import { EntityRef, isNodeRef } from './refs'
 
@@ -111,6 +111,48 @@ export const compactDetails = (details: EntityDetails, name: (ref: EntityRef) =>
     actions: details.actions.filter((action) => action.effect === 'read').map((action) => ({ id: action.id, label: clean(action.label, 100) })),
   }
 }
+
+const ATTRS_MAX: number = 8
+
+const counted = (counts: Record<string, number>): Record<string, number> =>
+  Object.fromEntries(Object.entries(counts).slice(0, 30).map(([kind, n]) => [clean(kind, 100), n]))
+
+const shortValue = (value: unknown): unknown => typeof value === 'number' || typeof value === 'boolean' || value === null ? value : clean(typeof value === 'string' ? value : JSON.stringify(value), 120)
+
+const secondsBefore = (now: number, at: number): number => Math.max(0, Math.round((now - at) / 1000))
+
+const logRow = (entry: LogEntry, now: number, name: (ref: EntityRef) => string): Record<string, unknown> => {
+  const when = { at: new Date(entry.at).toISOString(), secondsAgo: secondsBefore(now, entry.at) }
+  if (entry.type !== 'activity') {
+    return {
+      ...when, type: entry.type, entity: name({ node: entry.node }),
+      ...(entry.label ? { label: clean(entry.label, 200) } : {}),
+      ...(entry.type === 'changed' ? { changes: entry.changes.slice(0, ATTRS_MAX).map((change) => ({ key: clean(change.key, 100), from: shortValue(change.from), to: shortValue(change.to) })) } : {}),
+    }
+  }
+  const a = entry.activity
+  const entities = a.node !== undefined
+    ? { entity: name({ node: a.node }) }
+    : { from: name({ node: a.source as string }), to: name({ node: a.target as string }), link: name({ link: { source: a.source as string, target: a.target as string } }) }
+  const attrs = Object.entries(a.attrs ?? {}).slice(0, ATTRS_MAX)
+  return {
+    ...when, type: 'activity', kind: clean(a.kind, 100), ...entities,
+    ...(entry.error ? { error: true } : {}),
+    ...(a.magnitude !== undefined ? { magnitude: a.magnitude } : {}),
+    ...(a.label ? { label: clean(a.label, 200) } : {}),
+    ...(attrs.length ? { attrs: Object.fromEntries(attrs.map(([k, v]) => [clean(k, 100), shortValue(v)])) } : {}),
+  }
+}
+
+// The event log's answer as compact JSON-safe data with entities named by `name`; when the asked kind is not in the
+// log, the kinds that are, so a reader can ask again.
+export const compactEvents = (answer: LogAnswer, kind: string | undefined, now: number, name: (ref: EntityRef) => string): { entries: Array<Record<string, unknown>>, [key: string]: unknown } => ({
+  matched: answer.matched, held: answer.held,
+  ...(answer.oldestAt !== undefined ? { oldestSecondsAgo: secondsBefore(now, answer.oldestAt) } : {}),
+  byKind: counted(answer.byKind),
+  ...(kind !== undefined && !answer.kinds[kind] ? { kindsInLog: counted(answer.kinds) } : {}),
+  entries: answer.rows.map((entry) => logRow(entry, now, name)),
+})
 
 const sameValue = (actual: unknown, wanted: FieldValue): boolean =>
   actual === wanted || (typeof actual === 'string' && typeof wanted === 'string' && actual.toLowerCase() === wanted.toLowerCase())

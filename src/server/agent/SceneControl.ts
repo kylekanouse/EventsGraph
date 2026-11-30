@@ -169,6 +169,13 @@ export default class SceneControl {
     return { session: session.id, ...await this._ask(session, { command: 'find', query: input.query, limit: input.limit ?? 8 }) }
   }
 
+  async recentEvents(input: { session?: string, node?: string, link?: { source: string, target: string }, kind?: string, entry?: string, errors?: boolean, seconds?: number, limit?: number }): Promise<Record<string, unknown>> {
+    const session = this._resolve(input.session)
+    if (input.node !== undefined && input.link !== undefined) { throw new Error('Name a node or a link, not both.') }
+    const { node, link, kind, entry, errors, seconds } = input
+    return { session: session.id, ...await this._ask(session, { command: 'recentEvents', node, link, kind, entry, errors, seconds, limit: input.limit ?? 20 }) }
+  }
+
   async chooseView(input: { session?: string, view: string }): Promise<Record<string, unknown>> {
     const session = this._resolve(input.session)
     return { session: session.id, ...await this._ask(session, { command: 'chooseView', view: input.view }) }

@@ -18,6 +18,7 @@ export const MCP_HANDLERS: Record<string, Handler> = {
   run_intent: (control, input) => control.runIntent(input),
   get_details: (control, input) => control.describeEntity(input),
   find: (control, input) => control.find(input),
+  recent_events: (control, input) => control.recentEvents(input),
   choose_view: (control, input) => control.chooseView(input),
   home: (control, input) => control.home(input),
 }

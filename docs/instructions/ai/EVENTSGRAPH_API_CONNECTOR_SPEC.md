@@ -980,6 +980,7 @@ adds to the viewer's overlay).
 | `describe_scene` | `{ kind?, limit? }`. Node and link counts, counts by kind, the selected node, the filter, the open feeds, the view and the views to choose from, health counts, the entities in the worst state, and a list of nodes |
 | `describe_entity` | `{ node? \| link? }`, a node id or exact label, or link ends. What the details panel shows: fields with labels and units, connections, recent activity and the read actions it offers |
 | `find` | `{ query, limit? }`. Nodes whose label or id matches, ranked as the HUD's Find box ranks them |
+| `recent_events` | `{ node? \| link?, kind?, entry?, errors?, seconds?, limit? }`. What the viewer's live stream brought, newest first, from the last 500 entries the page's event log keeps: events with their kind, nodes or link, magnitude, attributes and error flag, and nodes `added`, `removed` or `changed`, with counts by kind. `entry` is `activity`, `added`, `removed` or `changed`; `limit` is at most 100, 20 if left out. When `kind` is not in the log, the answer lists the kinds that are |
 | `choose_view` | `{ view }`. Switches to one of the open context's views |
 | `home` | Moves the camera back to the view's home position |
 | `run_action` | `{ action, node? \| link?, params?, feed? }`. Runs a read action the context declares (`list_oracles` lists them), under the same policy as a viewer's; a delta answer is applied to the viewer's scene |

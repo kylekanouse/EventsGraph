@@ -1,7 +1,8 @@
 import { Socket } from 'socket.io-client'
 import { OpenFeedAnswer, OpenFeedRequest } from '../../contract'
-import { CommandAnswer, SceneCommands, compactDetails, refName } from '../viewmodel/sceneCommands'
-import { EntityRef } from '../viewmodel/refs'
+import { CommandAnswer, SceneCommands, compactDetails, compactEvents, refName } from '../viewmodel/sceneCommands'
+import type { LogEntry } from '../viewmodel/EventLog'
+import { EntityRef, refKey } from '../viewmodel/refs'
 
 interface AgentCommand {
   command?: unknown
@@ -13,7 +14,14 @@ interface AgentCommand {
   limit?: unknown
   query?: unknown
   view?: unknown
+  entry?: unknown
+  errors?: unknown
+  seconds?: unknown
 }
+
+const ENTRY_TYPES: ReadonlyArray<LogEntry['type']> = ['activity', 'added', 'removed', 'changed']
+
+const EVENTS_MAX: number = 100
 
 // The viewer opts in with ?agent in the URL; nothing is offered to an agent otherwise.
 export const agentControlFromQuery = (search: string): boolean => new URLSearchParams(search).has('agent')
@@ -38,10 +46,13 @@ export default class AgentControl {
 
   private _request        : (request: OpenFeedRequest) => Promise<OpenFeedAnswer>
 
-  constructor(socket: Socket, scene: SceneCommands, request: (request: OpenFeedRequest) => Promise<OpenFeedAnswer>) {
+  private _now            : () => number
+
+  constructor(socket: Socket, scene: SceneCommands, request: (request: OpenFeedRequest) => Promise<OpenFeedAnswer>, now: () => number = Date.now) {
     this._socket  = socket
     this._scene   = scene
     this._request = request
+    this._now     = now
   }
 
   private _entity(command: AgentCommand): { ok: true, ref: EntityRef } | { ok: false, reason: string } {
@@ -87,6 +98,20 @@ export default class AgentControl {
       case 'find': {
         if (typeof command.query !== 'string') { return { ok: false, reason: 'no query' } }
         return { ok: true, nodes: scene.find(command.query, typeof command.limit === 'number' ? command.limit : undefined) }
+      }
+      case 'recentEvents': {
+        let key: string | undefined
+        if (command.node !== undefined || command.link !== undefined) {
+          const entity = this._entity(command)
+          if (!entity.ok) { return entity }
+          key = refKey(entity.ref)
+        }
+        const kind = typeof command.kind === 'string' ? command.kind : undefined
+        const type = ENTRY_TYPES.find((t) => t === command.entry)
+        const seconds = typeof command.seconds === 'number' && command.seconds > 0 ? command.seconds : undefined
+        const limit = typeof command.limit === 'number' ? Math.max(1, Math.min(Math.floor(command.limit), EVENTS_MAX)) : 20
+        const answer = scene.events({ key, kind, type, errors: command.errors === true, seconds, limit })
+        return { ok: true, ...compactEvents(answer, kind, this._now(), refName) }
       }
       case 'chooseView':
         if (typeof command.view !== 'string') { return { ok: false, reason: 'no view named' } }
