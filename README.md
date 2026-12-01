@@ -49,7 +49,7 @@ not part of CI, and its options are at the top of `scripts/assistant-eval.mjs`.
 
 ## Sources
 
-Five sources are built in:
+Six sources are built in:
 
 - `dummydata`: fixed graphs, and equipment on a sample floor plan.
 - `basicnetwork`: a mock network that changes while it streams.
@@ -72,6 +72,14 @@ Five sources are built in:
   closes and reopens named hubs, fails suppliers, spikes demand and recovers everything in every running world.
   Views: map table (default), globe, tiers and a free network layout. Places come from Natural Earth through
   `npm run build:demo-places`; the company, suppliers, stores and figures are invented.
+- `numbercloud` (*Demo: Number cloud*): mathematics, not measurements. Every integer from 2 to N, each linked to
+  n/p for every distinct prime p dividing it, at four sizes: N of 2,000, 5,000, 10,000 or 20,000 (up to 19,999
+  nodes and 47,864 links). Primes are the floor and have no down-links. Colour follows the smallest prime factor,
+  size and label priority the divisor count, so the labels land on the most divisible numbers. Two stories:
+  *walks* divides random composites by a prime factor, hop by hop, down to a prime; *sieve* replays the sieve of
+  Eratosthenes over the cloud. Views: a free *Cloud* layout (default), *Levels* by number of prime factors, and the
+  *Spiral* (Sacks spiral, r = √n, θ = 2π√n), which pins every node so it appears without a layout run. *Factor* on
+  a number gives its factorisation, divisors, divisor sum, totient and abundance.
 
 Others are configured, not compiled:
 

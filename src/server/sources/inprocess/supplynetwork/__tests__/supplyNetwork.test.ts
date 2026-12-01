@@ -27,7 +27,9 @@ describe('the supply network oracle', () => {
 
   it('caps routine flow in the deployment\'s ontology, so the event log keeps the exceptions', () => {
     const occurrences = buildRegistry().ontology().occurrences ?? []
-    expect(occurrences.filter((o) => o.retain).map((o) => o.type).sort()).toEqual(['Delivery', 'Replenishment', 'Shipment'])
+    const retained = occurrences.filter((o) => o.retain).map((o) => o.type)
+    expect(retained).toEqual(expect.arrayContaining(['Delivery', 'Replenishment', 'Shipment']))
+    expect(retained.filter((type) => ['StockOut', 'HubClosed', 'Delay', 'Expedite'].includes(type))).toEqual([])
   })
 
   it('streams a port closure through the feed boundary with nothing rate limited or refused', async () => {

@@ -69,6 +69,12 @@ export default class LayoutSession {
 
   private _running        : boolean                       = false
 
+  // Nodes held on all three axes; when it equals the node count there is nothing for the forces to move.
+  private _pinned         : number                        = 0
+
+  // A run ended early because every node was pinned keeps its alpha, and resumes once a node is freed.
+  private _suspended      : boolean                       = false
+
   private _paused         : boolean                       = false
 
   private _startedAt      : number                        = 0
@@ -145,6 +151,17 @@ export default class LayoutSession {
     node.fz = node.fixed?.z ?? (node.held ? node.z : null)
   }
 
+  private _setNode(slot: number, node: SimNode | undefined): void {
+    const before = this._nodes[slot]
+    if (before && fixedAll(before)) { this._pinned-- }
+    this._nodes[slot] = node
+  }
+
+  private _allPinned(): boolean {
+    const count = this._sim.nodes().length
+    return count > 0 && this._pinned === count
+  }
+
   private _hold(node: SimNode): void {
     if (node.held || fixedAll(node)) { return }
     node.held = true
@@ -187,13 +204,13 @@ export default class LayoutSession {
       if (!this._nodes[slot]) { return }
       this._adjacency.get(slot)?.forEach((_count: number, other: number) => touched.add(other))
       this._adjacency.delete(slot)
-      this._nodes[slot] = undefined
+      this._setNode(slot, undefined)
       touched.delete(slot)
       nodesChanged = true
     })
 
     ;(change.addNodes || []).forEach(({ slot, x, y, z, charge }): void => {
-      this._nodes[slot] = { slot, x, y, z, vx: 0, vy: 0, vz: 0, charge }
+      this._setNode(slot, { slot, x, y, z, vx: 0, vy: 0, vz: 0, charge })
       touched.add(slot)
       nodesChanged = true
     })
@@ -272,6 +289,7 @@ export default class LayoutSession {
   constrain(slot: number, axes: AxisConstraint): void {
     const node = this._nodes[slot]
     if (!node) { return }
+    const wasPinned = fixedAll(node)
     const fixed: AxisConstraint = {}
     AXES.forEach((axis) => {
       const value = axes[axis]
@@ -279,6 +297,9 @@ export default class LayoutSession {
     })
     node.fixed = Object.keys(fixed).length ? fixed : undefined
     this._settle(node)
+    const pinned = fixedAll(node)
+    if (pinned !== wasPinned) { this._pinned += pinned ? 1 : -1 }
+    if (this._suspended && !pinned) { this._start(this._sim.alpha()) }
   }
 
   pull(slot: number, target: PullTarget | undefined): void {
@@ -300,6 +321,7 @@ export default class LayoutSession {
   private _start(alpha: number): void {
     if (!this._sim.nodes().length) { return }
     this._sim.alpha(Math.max(this._sim.alpha(), alpha))
+    this._suspended = false
     this._running = true
     this._startedAt = this._now()
     this._ticks = 0
@@ -315,12 +337,16 @@ export default class LayoutSession {
     this._sim.tick()
     this._ticks++
 
-    const done = this._sim.alpha() < this._params.alphaMin
+    const pinned = this._allPinned()
+
+    const done = pinned
+      || this._sim.alpha() < this._params.alphaMin
       || (this._now() - this._startedAt) > this._params.cooldownMs
       || this._ticks >= this._params.cooldownTicks
 
     if (done) {
       this._running = false
+      this._suspended = pinned && this._sim.alpha() >= this._params.alphaMin
       this._release()
     }
 

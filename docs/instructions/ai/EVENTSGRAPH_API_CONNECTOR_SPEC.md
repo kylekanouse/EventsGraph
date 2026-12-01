@@ -541,6 +541,11 @@ Register it in `src/server/sources/inprocess/index.ts`. The examples:
   sends one delta at most each second, and fills each 100 ms tick up to the feed's budget with exceptions first and
   flow drawn by volume after. Its routine activity kinds declare `retain`, it answers `describe` and `impact`, and its
   operator controls reach every running world.
+- `numbercloud`: the integers 2..N linked by division by a prime. The structure is pure (`domain/integers.ts`) and
+  memoised per `size`, so a feed opens on a graph already built; one activity stream per `size` and `story` is
+  shared by every viewer and fills each 100 ms tick up to a budget of 40 to 100 payloads a second. Its *Spiral* view
+  maps both `radius` and `angle` with `constraint: 'pin'`, so every node is fully pinned and the layout stops after
+  one tick. It answers `factor` from the node id alone, without an open feed.
 
 **Per viewer.** `open` and each action's `run` receive a third argument, the subscriber (`{ session, feed }`): the
 viewer the feed or action is for. A context that keeps state per viewer, such as a World keeping each viewer's

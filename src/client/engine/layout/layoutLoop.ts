@@ -24,7 +24,8 @@ export const runLayoutLoop = (port: LayoutPort, clock: LoopClock = defaultClock)
       topologyVersion = 0,
       lastFrameAt = -Infinity,
       msPerTick = 0,
-      timer: unknown
+      timer: unknown,
+      frameSoon: unknown
 
   const pool: Float32Array[] = []
 
@@ -40,6 +41,14 @@ export const runLayoutLoop = (port: LayoutPort, clock: LoopClock = defaultClock)
       { type: 'frame', frameNo: ++frameNo, topologyVersion, positions: buffer, alpha: session.alpha, msPerTick },
       [buffer.buffer],
     )
+  }
+
+  // A view change constrains every node, one message each; the client already shows each constrained node, so a
+  // burst needs only one frame after it.
+  const postFrameSoon = (): void => {
+    if (frameSoon === undefined) {
+      frameSoon = clock.setTimeout(() => { frameSoon = undefined; postFrame() }, 0)
+    }
   }
 
   const schedule = (delayMs: number = 0): void => {
@@ -86,7 +95,8 @@ export const runLayoutLoop = (port: LayoutPort, clock: LoopClock = defaultClock)
         break
       case 'constrain':
         session?.constrain(data.slot, data.axes)
-        postFrame()
+        postFrameSoon()
+        schedule()
         break
       case 'pull':
         session?.pull(data.slot, data.target)
@@ -107,7 +117,9 @@ export const runLayoutLoop = (port: LayoutPort, clock: LoopClock = defaultClock)
         break
       case 'dispose':
         if (timer !== undefined) { clock.clearTimeout(timer) }
+        if (frameSoon !== undefined) { clock.clearTimeout(frameSoon) }
         timer = undefined
+        frameSoon = undefined
         session = undefined
         port.onmessage = null
         break

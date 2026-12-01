@@ -96,6 +96,45 @@ describe('LayoutSession', () => {
     expect(Math.hypot(...session.position(1)!)).toBeGreaterThan(150)
   })
 
+  it('stops after one tick when every node is pinned on all three axes, with each node at its constraint', () => {
+    const session = new LayoutSession(DEFAULT_LAYOUT_PARAMS)
+    const nodes = Array.from({ length: 20 }, (_, i) => ({ slot: i, x: i, y: 0, z: 0 }))
+    session.apply({ addNodes: nodes, addLinks: nodes.slice(1).map((n, i) => ({ slot: i, source: n.slot, target: 0 })), alpha: 1 })
+    nodes.forEach((n) => session.constrain(n.slot, { x: n.slot * 10, y: -n.slot, z: 3 }))
+
+    expect(run(session)).toBe(1)
+    nodes.forEach((n) => expect(session.position(n.slot)).toEqual([n.slot * 10, -n.slot, 3]))
+  })
+
+  it('runs as before when one axis is left free', () => {
+    const session = new LayoutSession(DEFAULT_LAYOUT_PARAMS)
+    const nodes = Array.from({ length: 20 }, (_, i) => ({ slot: i, x: i, y: 0, z: 0 }))
+    session.apply({ addNodes: nodes, addLinks: nodes.slice(1).map((n, i) => ({ slot: i, source: n.slot, target: 0 })), alpha: 1 })
+    nodes.forEach((n) => session.constrain(n.slot, { x: n.slot * 10, y: -n.slot }))
+
+    expect(run(session)).toBeGreaterThan(50)
+    nodes.forEach((n) => expect(session.position(n.slot)!.slice(0, 2)).toEqual([n.slot * 10, -n.slot]))
+  })
+
+  it('resumes a run cut short by pinning once a node is freed, and counts nodes added and removed', () => {
+    const session = new LayoutSession(DEFAULT_LAYOUT_PARAMS)
+    const nodes = Array.from({ length: 10 }, (_, i) => ({ slot: i, x: i, y: i, z: 0 }))
+    session.apply({ addNodes: nodes, addLinks: nodes.slice(1).map((n, i) => ({ slot: i, source: n.slot, target: 0 })), alpha: 1 })
+    nodes.forEach((n) => session.constrain(n.slot, { x: n.slot, y: 0, z: 0 }))
+    expect(run(session)).toBe(1)
+
+    session.constrain(4, {})
+    expect(session.running).toBe(true)
+    expect(run(session)).toBeGreaterThan(50)
+
+    session.constrain(4, { x: 4, y: 0, z: 0 })
+    session.apply({ addNodes: [{ slot: 10, x: 0, y: 0, z: 0 }], addLinks: [{ slot: 9, source: 10, target: 0 }], alpha: 1 })
+    expect(run(session)).toBeGreaterThan(1)
+    session.apply({ removeLinks: [9], removeNodes: [10] })
+    session.nudge(1)
+    expect(run(session)).toBe(1)
+  })
+
   it('drops removed nodes and their links from the simulation', () => {
     const session = new LayoutSession(DEFAULT_LAYOUT_PARAMS)
     session.apply({ addNodes: [{ slot: 0, x: 0, y: 0, z: 0 }, { slot: 1, x: 1, y: 0, z: 0 }], addLinks: [{ slot: 0, source: 0, target: 1 }], alpha: 1 })

@@ -88,6 +88,9 @@ first snapshot on the live feeds. Benchmark rows give the phase with the highest
 | S4 | `scalefree`, 1,000 nodes (delta phase) | 1,000 / 1,458 | 120.0 | 8.3 | 9.6 | 12.2 | 22 | 35 | 5.6 s |
 | S4 | `scalefree`, 5,000 nodes (activity phase) | 5,000 / 7,377 | 120.0 | 8.3 | 9.8 | 17.9 | 20 | 51 | 6.5 s |
 | S4 | `scalefree`, 20,000 nodes (settled phase) | 20,000 / 29,977 | 119.5 | 8.3 | 14.2 | 35.0 | 22 | 90 | 30.1 s |
+| S5 | `numbercloud/integers`, xl, cloud, walks | 19,999 / 47,864 | 114.1 | 8.3 | 9.2 | 609.0 | 5 | 155 | over 30 s |
+| S5 | `numbercloud/integers`, xl, levels, walks | 19,999 / 47,864 | 114.1 | 8.3 | 9.2 | 632.6 | 22 | 163 | 23.8 s |
+| S5 | `numbercloud/integers`, xl, spiral, walks | 19,999 / 47,864 | 111.8 | 8.3 | 9.3 | 659.9 | 69 | 157 | 0.4 s |
 
 Against 60 fps every scenario held, up to the largest graph tried (20,000 nodes); no limit was reached. Against
 120 Hz, up to 5,000 nodes the p95 stays within jitter of the budget. At 20,000 nodes p95 rises to 10.8 to 14.2 ms in
@@ -96,8 +99,15 @@ spends about 6, 15 and 91 ms per tick at 1,000, 5,000 and 20,000 nodes, off the 
 50 to 88 ms, came in benchmark phases where the layout runs and in session samples, which start while the first
 layout runs; a sample does not record when in its 30 s a spike fell.
 
+The number cloud at 20,000 (S5) held 60 fps in all three views with 47,864 links, about 1.6 times the largest
+benchmark's. Its free *Cloud* layout had not stopped by the end of the 30 s sample. *Spiral* pins every node, so its
+layout stopped within half a second of the snapshot; two *Spiral* samples gave a p95 of 9.3 ms (the row) and
+13.3 ms. The largest single frames were 610 to 660 ms in every view; as above, a sample does not record when they
+fell.
+
 **Headset.** Not recorded. S1, S2 and S4 are to be run on the owner's headset.
 
 Scenarios: **S1** `quakes`, map table, default layers (desktop and headset); **S2** `quakes`, `?view=globe`
 (desktop and headset); **S3** `routing`, *Tiers*, live trails (desktop); **S4** `?bench=scalefree` at 1,000, 5,000
-and 20,000 nodes (desktop and headset).
+and 20,000 nodes (desktop and headset); **S5** `numbercloud`, `size: xl`, story *walks*, in *Cloud*, *Levels* and
+*Spiral* (desktop).

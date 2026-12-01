@@ -8,6 +8,13 @@ conventions.
 
 ### Added
 
+- **Number cloud demo** (`numbercloud`, *Demo: Number cloud*). The integers 2..N linked by division by a prime, at
+  four sizes up to 20,000 (19,999 nodes, 47,864 links); colour by smallest prime factor, size and label priority by
+  divisor count. Stories *walks* (division chains down to a prime) and *sieve* (Eratosthenes), shared per size and
+  story within 40 to 100 payloads a second; *Cloud*, *Levels* and *Spiral* views; a *Factor* action.
+- **Fully pinned layout.** When every node is pinned on all three axes, the layout stops after one tick instead of
+  running until it cools, and resumes where it was once a node is freed. A burst of constraints, as a view change
+  sends, posts one position frame instead of one per node.
 - **Supply network demo** (`supplynetwork`, *Demo: Global supply network*). A synthetic, seeded supply network on
   Natural Earth geography at four sizes (about 1,850 to 18,000 sites), shared by every viewer of the same size,
   story and seed. Goods flow as activities within 60 to 150 payloads a second; storylines close a port, fail a
