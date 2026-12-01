@@ -474,6 +474,12 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     return this
   }
 
+  // Orbiting or flying from where the camera is now, without going home.
+  switchDesktopNavigation(mode: DesktopMode): EventsGraph {
+    this._navigation().switchDesktop(mode)
+    return this
+  }
+
   home(): EventsGraph {
     this._navigation().home()
     return this

@@ -21,6 +21,8 @@ export interface ViewsState {
   // A compass is offered where north means something.
   compass: boolean
   scale?: AxisKey
+  // The desktop camera orbits a target instead of flying freely.
+  locked?: boolean
 }
 
 export const NO_VIEWS: ViewsState = { options: [], compass: false }

@@ -82,6 +82,8 @@ export interface Viewer {
   navigate(url: string): void
   retry(): void
   chooseView(id: string): void
+  // Overrides the current view's desktop navigation for this session: orbit when locked, fly when not.
+  setLocked(locked: boolean): void
   home(): void
   find(query: string): FindResult[]
   // Frees the pointer for the HUD, or gives it back to the scene.

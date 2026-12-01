@@ -890,7 +890,9 @@ explains both.
   errors-only filter and pause.
 - **Moving.** A context without a view flies: drag to look, arrow or WASD keys to move. A view can orbit instead:
   drag to turn about a target, right-drag to pan, the wheel to zoom; selecting a node turns the orbit to it. A view
-  opens at a home pose that fits its space.
+  opens at a home pose that fits its space. The lock beside *Home* switches the current view between orbiting and
+  flying from where the camera is, for the rest of the session in that context; the view's `navigation.desktop`
+  sets where it starts.
 - **A view in a headset** puts its space on a tabletop: 1.5 m across, its surface (or a globe's centre) at standing
   height, in front of the viewer. Holding a grip moves it; holding both turns it and scales it by how far apart the
   hands move. The thumbstick or trackpad teleports to where the controller points on the floor.

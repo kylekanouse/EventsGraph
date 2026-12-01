@@ -922,7 +922,7 @@
           }
         ],
         "navigation": {
-          "desktop": "orbit",
+          "desktop": "fly",
           "headset": "grab"
         }
       },

@@ -1,6 +1,8 @@
 import React from 'react'
 import { Box, IconButton, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material'
 import HomeIcon from '@mui/icons-material/Home'
+import LockIcon from '@mui/icons-material/Lock'
+import LockOpenIcon from '@mui/icons-material/LockOpen'
 import { Viewer } from '../../app/Viewer'
 import { useStore } from '../hooks/useStore'
 import { AxisKey } from '../../viewmodel/views'
@@ -36,7 +38,7 @@ const Scale = ({ scale }: { scale: AxisKey }) => (
 /**
  * SceneKeys
  *
- * @description Keys over the scene for the current view: a quick view switch and home, a compass where north means
+ * @description Keys over the scene for the current view: a quick view switch, home and the camera lock, a compass where north means
  *              something, and a key to the axis the view maps below its surface.
  */
 
@@ -58,6 +60,13 @@ const SceneKeys = ({ viewer }: { viewer: Viewer }) => {
             </ToggleButtonGroup>
           )}
           <Tooltip title="Home"><IconButton size="small" aria-label="Home" onClick={() => viewer.home()}><HomeIcon sx={{ fontSize: 18 }} /></IconButton></Tooltip>
+          {views.locked !== undefined && (
+            <Tooltip title={views.locked ? 'Camera locked to orbit: click to fly' : 'Flying: click to lock the camera to orbit'}>
+              <IconButton size="small" aria-label="Lock camera" aria-pressed={views.locked} onClick={() => viewer.setLocked(!views.locked)} color={views.locked ? 'primary' : 'default'}>
+                {views.locked ? <LockIcon sx={{ fontSize: 18 }} /> : <LockOpenIcon sx={{ fontSize: 18 }} />}
+              </IconButton>
+            </Tooltip>
+          )}
         </Box>
       </Box>
       {views.scale && <Scale scale={views.scale} />}

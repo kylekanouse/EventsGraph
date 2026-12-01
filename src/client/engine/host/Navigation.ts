@@ -87,6 +87,40 @@ export default class Navigation {
     if (!this._inHeadset) { this._applyDesktop() }
   }
 
+  // Changes between orbiting and flying where the camera is, looking where it looks, rather than going home.
+  switchDesktop(mode: DesktopMode): void {
+    if (mode === this._desktop) { return }
+    this._desktop = mode
+    if (this._inHeadset) { return }
+    const rig = this._parts.rig.object3D, entity = this._parts.camera.object3D, camera = this._lens, canvas = this._parts.scene.canvas
+    if (!rig || !entity || !camera || !canvas || (mode === 'orbit' && !this._home)) { this._applyDesktop(); return }
+    this._parts.hint.textContent = HINTS[mode]
+    const from = camera.getWorldPosition(new Vector3())
+
+    if (mode === 'orbit') {
+      const reach = Math.max(1, from.distanceTo(new Vector3(...this._home!.target)))
+      const target = from.clone().add(camera.getWorldDirection(new Vector3()).multiplyScalar(reach))
+      this._controls(false)
+      rig.position.set(0, 0, 0)
+      entity.position.set(0, 0, 0)
+      entity.rotation.set(0, 0, 0)
+      camera.position.copy(from)
+      if (!this._orbit) { this._orbit = new OrbitControls(camera as never, canvas) }
+      this._orbit.target.copy(target)
+      this._orbit.update()
+      return
+    }
+
+    const target = this._orbit?.target.clone() ?? from.clone().add(camera.getWorldDirection(new Vector3()))
+    this._stopOrbit()
+    camera.position.set(0, 0, 0)
+    camera.rotation.set(0, 0, 0)
+    entity.position.set(0, 0, 0)
+    rig.position.copy(from)
+    this._controls(true)
+    this._aim(entity, aimAt(from.toArray(), target.toArray()))
+  }
+
   // The scene has the keyboard and mouse (not the HUD). Flying listens only then; orbiting always, since its
   // look-controls would otherwise take pointer lock and freeze the pointer it reads.
   setFocus(focused: boolean): void {

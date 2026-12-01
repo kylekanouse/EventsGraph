@@ -321,6 +321,9 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     foundation: foundationLayers(view, catalogue),
   })
 
+  const locks = new Map<string, boolean>()
+  const lockedIn = (view: ViewSpec): boolean => locks.get(view.id) ?? view.navigation?.desktop === 'orbit'
+
   const useView = (view: ViewSpec | undefined, state?: LayerState): void => {
     currentView = view
     layers.configure(setupFor(semantics.get().context, semantics.get(), view), state)
@@ -328,11 +331,19 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     void foundation.setView(view)
     void foundation.setLook(look)
     refreshDerived()
-    views.set({ options: viewList.map(({ id, label }) => ({ id, label })), current: view?.id, compass: view?.space.system === 'spherical', scale: axisKeyOf(view) })
+    const locked = view ? lockedIn(view) : undefined
+    views.set({ options: viewList.map(({ id, label }) => ({ id, label })), current: view?.id, compass: view?.space.system === 'spherical', scale: axisKeyOf(view), locked })
     scene.setNavigation(view
-      ? { desktop: view.navigation?.desktop ?? 'fly', home: desktopHome(view), headset: view.navigation?.headset ?? 'fly', frame: headsetTransform(view) }
+      ? { desktop: locked ? 'orbit' : 'fly', home: desktopHome(view), headset: view.navigation?.headset ?? 'fly', frame: headsetTransform(view) }
       : { desktop: 'fly', headset: 'fly' })
     meaningVersion++
+  }
+
+  const setLocked = (locked: boolean): void => {
+    if (!currentView || lockedIn(currentView) === locked) { return }
+    locks.set(currentView.id, locked)
+    views.set({ ...views.get(), locked })
+    scene.switchDesktopNavigation(locked ? 'orbit' : 'fly')
   }
 
   const switchView = (id: string): void => {
@@ -347,6 +358,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     encoding = scene.setEncoding(context?.encoding, meaning)
     contextKey = request ? keyOf(request) : undefined
     viewList = viewsOf(context)
+    locks.clear()
     const saved = contextKey ? memory.load(contextKey) : {}
     semantics.set(meaning)
     useView(chooseView(viewList, search, saved.view), saved.layers ?? { visible: {}, opacity: {}, min: {} })
@@ -525,6 +537,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     navigate,
     retry: (): void => { if (lastRequest) { void open(lastRequest) } },
     chooseView: switchView,
+    setLocked,
     home: (): void => { scene.home() },
     find: (query) => find(renderer, query),
     useHud: (): void => { InteractionModeManager.enterHudMode() },

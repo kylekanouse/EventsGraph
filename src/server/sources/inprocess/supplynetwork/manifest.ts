@@ -177,7 +177,7 @@ const TIER_LABELS = ['Raw materials', 'Tier 2', 'Tier 1', 'Plants', 'Ports and a
 export const views: ViewSpec[] = [
   {
     id: 'map', label: 'Map', space: spherical('table'), scale: { metres: 1.5, height: 1 }, foundation: mapFoundation,
-    layers: [...typeLayers, ...regionLayers, ...relationLayers], navigation: { desktop: 'orbit', headset: 'grab' },
+    layers: [...typeLayers, ...regionLayers, ...relationLayers], navigation: { desktop: 'fly', headset: 'grab' },
   },
   {
     id: 'globe', label: 'Globe', space: spherical('globe'), scale: { metres: 1.5, height: 1.2 }, foundation: mapFoundation,

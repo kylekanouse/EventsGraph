@@ -17,6 +17,8 @@ conventions.
 - **Retention on activity kinds.** A manifest's activity kind may declare `retain` (`count`, `ageSec`), as an
   ontology occurrence type can; it becomes the implicit occurrence type's retention. An optional key, so contract
   version 5 is unchanged.
+- **Camera lock.** A lock beside *Home* switches the current view between orbiting and flying, keeping the camera
+  where it is. The supply network and quakes map views now fly; their globes still orbit.
 
 - **Feed-open budget.** A session may open at most 10 feeds at once and then 1 a second; closing is never limited.
 - **Feed audit lines.** Every feed opened, refused or ended writes an `audit: 'feed'` line with parameter keys, never
