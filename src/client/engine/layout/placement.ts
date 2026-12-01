@@ -3,7 +3,7 @@ export interface PlacementInput {
   positions: Float32Array
   isPlaced(slot: number): boolean
   neighbours(slot: number): Iterable<number>
-  random: () => number
+  randomFor(slot: number): () => number
 }
 
 const JITTER: number = 5,
@@ -16,8 +16,7 @@ const JITTER: number = 5,
 export const placeNodes = (input: PlacementInput): Array<[number, number, number]> => {
 
   const placed = new Map<number, number>(),
-        out: Array<[number, number, number]> = [],
-        jitter = (): number => (input.random() * 2 - 1) * JITTER
+        out: Array<[number, number, number]> = []
 
   let spiral = 0
 
@@ -37,6 +36,7 @@ export const placeNodes = (input: PlacementInput): Array<[number, number, number
     }
 
     if (count) {
+      const random = input.randomFor(slot), jitter = (): number => (random() * 2 - 1) * JITTER
       out.push([x / count + jitter(), y / count + jitter(), z / count + jitter()])
     } else {
       const i = spiral++,

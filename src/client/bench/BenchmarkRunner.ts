@@ -47,7 +47,7 @@ const LAYOUT_TIMEOUT_MS: number = 60000,
       ACTIVITY_INTERVAL_MS: number = 100,
       SAMPLER_COMPONENT: string = 'eg-bench-sampler'
 
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+export const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 const heapMB = (): number | undefined => {
   const memory = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory
@@ -66,6 +66,17 @@ const registerSamplerComponent = (): void => {
 }
 
 registerSamplerComponent()
+
+export const measurePhase = (target: BenchTarget, frameTimesMs: number[]): PhaseResult => {
+  const msPerTick = target.layoutMsPerTick?.()
+  return {
+    ...summarizeFrames(frameTimesMs),
+    drawCalls: target.drawCalls(),
+    heapMB: heapMB(),
+    layoutMsPerTick: (msPerTick === undefined) ? undefined : Math.round(msPerTick * 100) / 100,
+    activities: target.activityCounts?.(),
+  }
+}
 
 // window.requestAnimationFrame does not fire during an immersive WebXR session, so frames are sampled from A-Frame's own tick.
 export const createAFrameSampler = (): FrameSampler => {
@@ -132,16 +143,7 @@ export const runBenchmark = async (
     phases: {},
   }
 
-  const endPhase = (name: PhaseName): void => {
-    const msPerTick = target.layoutMsPerTick?.()
-    result.phases[name] = {
-      ...summarizeFrames(sampler.take()),
-      drawCalls: target.drawCalls(),
-      heapMB: heapMB(),
-      layoutMsPerTick: (msPerTick === undefined) ? undefined : Math.round(msPerTick * 100) / 100,
-      activities: target.activityCounts?.(),
-    }
-  }
+  const endPhase = (name: PhaseName): void => { result.phases[name] = measurePhase(target, sampler.take()) }
 
   sampler.start()
 
@@ -188,25 +190,30 @@ export const runBenchmark = async (
   return result
 }
 
-const createOverlay = (): { status: (message: string) => void, done: (result: BenchResult) => void } => {
+export interface ResultOverlay {
+  status(message: string): void
+  done(result: object, filename: string): void
+}
+
+export const createOverlay = (title: string): ResultOverlay => {
 
   const el = document.createElement('div')
   el.className = 'eg-bench-overlay'
   Object.assign(el.style, {
-    position: 'fixed', top: '8px', left: '8px', zIndex: '10000', maxWidth: '420px', maxHeight: '80vh',
+    position: 'fixed', bottom: '40px', left: '56px', zIndex: '10000', maxWidth: '420px', maxHeight: '70vh',
     overflow: 'auto', padding: '8px 10px', background: 'rgba(0,0,0,0.8)', color: '#e6e6e6',
-    font: '12px/1.4 monospace', whiteSpace: 'pre-wrap', borderRadius: '4px',
+    font: '12px/1.4 monospace', whiteSpace: 'pre-wrap', textAlign: 'left', borderRadius: '4px',
   })
   document.body.appendChild(el)
 
   return {
-    status: (message: string): void => { el.textContent = 'Benchmark running — ' + message },
-    done: (result: BenchResult): void => {
+    status: (message: string): void => { el.textContent = `${title} — ${message}` },
+    done: (result: object, filename: string): void => {
       const json = JSON.stringify(result, null, 2)
       el.textContent = json + '\n'
       const link = document.createElement('a')
       link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
-      link.download = `eventsgraph-bench-${result.params.kind}-${result.params.nodes}-${Date.now()}.json`
+      link.download = filename
       link.textContent = 'Download JSON'
       link.style.color = '#7cc4ff'
       el.appendChild(link)
@@ -216,7 +223,7 @@ const createOverlay = (): { status: (message: string) => void, done: (result: Be
 
 export const startBenchmark = (target: BenchTarget, params: BenchParams): void => {
 
-  const overlay = createOverlay()
+  const overlay = createOverlay('Benchmark running')
   const sampler = createAFrameSampler()
 
   runBenchmark(target, params, sampler, overlay.status)
@@ -224,7 +231,7 @@ export const startBenchmark = (target: BenchTarget, params: BenchParams): void =
       sampler.dispose()
       ;(window as unknown as { __EVENTSGRAPH_BENCH__?: BenchResult }).__EVENTSGRAPH_BENCH__ = result
       console.info('EventsGraph benchmark result', result)
-      overlay.done(result)
+      overlay.done(result, `eventsgraph-bench-${result.params.kind}-${result.params.nodes}-${Date.now()}.json`)
     })
     .catch((err: unknown) => {
       sampler.dispose()

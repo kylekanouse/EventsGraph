@@ -12,6 +12,9 @@ conventions.
 - **Feed audit lines.** Every feed opened, refused or ended writes an `audit: 'feed'` line with parameter keys, never
   their values. Tests check that a labelled session leaves no graph text or parameter value in the server log, and
   that browser storage keeps only the view id and layer state.
+- **Session sample.** `?perf=<seconds>` records frame times, draw calls, heap and layout tick time while a real
+  context runs, from the feed's first snapshot, in the benchmark's result format with a *Download JSON* link. The
+  benchmark README gains a *Results* table for recorded figures.
 
 - **In-app assistant** (behind `ENABLE_ASSISTANT`). A rail panel in the desktop HUD answers questions about the scene
   with citations that select the entity, and focuses, filters, switches views and goes home, each view change
@@ -289,6 +292,8 @@ conventions.
 
 ### Changed
 
+- **Repeatable initial placement.** A new node's jitter is drawn from a generator seeded by the context and the node's
+  id instead of `Math.random`, so the same feed loaded twice starts the layout from the same positions.
 - **Coastlines and plate boundaries no longer look alike.** In the quakes views coastlines are near-white over a land
   tint light enough to keep quakes beneath it visible, and plate boundaries are orange and dashed.
 - **Vite 8.** The client builds with Vite 8 and @vitejs/plugin-react 6, and Lightning CSS minifies the CSS. Node

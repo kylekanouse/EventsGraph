@@ -7,6 +7,7 @@ import SceneStore, { Applied, NODE_LIVE, Slot, SlotChanges, StoredLink, StoredNo
 import LayoutClient, { createInlineLayoutPort } from './layout/LayoutClient'
 import { DEFAULT_LAYOUT_PARAMS, LayoutParams, LayoutPort, TopologyChange } from './layout/layoutProtocol'
 import { placeNodes } from './layout/placement'
+import { seeded } from './layout/seeded'
 import NodeLayer, { ACTIVE_SCALE } from './render/NodeLayer'
 import LinkLayer from './render/LinkLayer'
 import LabelLayer from './render/LabelLayer'
@@ -32,7 +33,8 @@ export interface EngineRendererOptions {
   getAudioListener?: () => AudioListener | undefined
   createLayoutPort?: () => LayoutPort
   layoutParams?: LayoutParams
-  random?: () => number
+  // Same seed, node id and arrival order give the same initial positions.
+  placementSeed?: () => string
   now?: () => number
 }
 
@@ -117,7 +119,7 @@ export default class EngineRenderer implements SceneRenderer {
 
   private _activitiesRejected   : number                              = 0
 
-  private _random               : () => number
+  private _placementSeed        : () => string
 
   private _scratch              : Vector3                             = new Vector3()
 
@@ -126,7 +128,7 @@ export default class EngineRenderer implements SceneRenderer {
   constructor(options: EngineRendererOptions) {
 
     this._options         = options
-    this._random          = options.random || Math.random
+    this._placementSeed   = options.placementSeed || ((): string => '')
     this._now             = options.now || ((): number => performance.now())
     this._encoding        = createDefaultEncoding()
     this.store            = new SceneStore(this._encoding, INITIAL_CAPACITY)
@@ -170,12 +172,13 @@ export default class EngineRenderer implements SceneRenderer {
     layout.ensureCapacity(store.nodeCapacity)
 
     const added = new Set<Slot>(slots.addedNodes),
+          seed = this._placementSeed(),
           placements = placeNodes({
             slots: slots.addedNodes,
             positions: layout.positions,
             isPlaced: (slot: Slot): boolean => store.isLive(slot) && !added.has(slot),
             neighbours: (slot: Slot) => store.neighbourSlots(slot),
-            random: this._random,
+            randomFor: (slot: Slot) => seeded(`${seed}\u0000${store.nodeAt(slot)?.id ?? slot}`),
           })
 
     const change: TopologyChange = {

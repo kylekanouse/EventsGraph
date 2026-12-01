@@ -50,6 +50,11 @@ const initLoadSoundUrl              : string                        = __INIT_SOU
       defaultStatsPanelID           : 0 | 1 | 2                     = 0, // 0: fps, 1: ms, 2: mb, 3+: custom
       CAMERA_FOCUS_DISTANCE         : number                        = 50
 
+export interface EventsGraphOptions {
+  loadingText?: string
+  placementSeed?: () => string
+}
+
 /**
  * EventsGraph
  *
@@ -98,10 +103,10 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
    *
    * @param {string} id
    * @param {HTMLElement} ele
-   * @param loadingText
+   * @param options
    */
 
-  constructor(id: string, ele: HTMLElement, loadingText = "Loading") {
+  constructor(id: string, ele: HTMLElement, { loadingText = 'Loading', placementSeed }: EventsGraphOptions = {}) {
 
     this._id                  = id
 
@@ -111,7 +116,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     this._sceneManager        = new SceneManager(this._host)
     this._progressManager     = new StreamProgressManager(loadingText, () => this.scene)
 
-    this._renderer            = this._createEngine(ele)
+    this._renderer            = this._createEngine(ele, placementSeed)
     this._feed                = new SceneFeed(this._renderer, {
                                   hideLoader: (): void => { this.hideLoader() },
                                   updateProgress: (progress: number): void => { this.updateProgressText(progress) },
@@ -196,7 +201,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
                ._initCommands()
   }
 
-  private _createEngine(ele: HTMLElement): SceneRenderer {
+  private _createEngine(ele: HTMLElement, placementSeed?: () => string): SceneRenderer {
 
     const engine = new EngineRenderer({
       element: ele,
@@ -205,6 +210,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
       getRenderer: () => this._sceneManager.renderer,
       getAudioListener: () => this._audioManager.listener,
       createLayoutPort: createLayoutWorker,
+      placementSeed,
     })
 
     this._host.attach(engine.root, (time: number, timeDelta: number): void => { engine.tick(time, timeDelta) })

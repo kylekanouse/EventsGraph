@@ -22,7 +22,8 @@ The server listens on `127.0.0.1` only. To reach it from a headset or another de
 warns at startup that it is reachable from the network.
 
 Useful URL options: `?room=<name>&name=<you>` joins a shared room, `?agent` lets an MCP agent drive your scene (see
-the spec, §8), and `?bench=` runs the renderer benchmark (`src/client/bench/README.md`).
+the spec, §8), `?bench=` runs the renderer benchmark, and `?perf=<seconds>` records frame times while a context runs (both in
+`src/client/bench/README.md`).
 
 ### The in-app assistant
 
@@ -148,12 +149,14 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 
 - One scene per page: `ObserverController` is static, so two scenes side by side need two windows.
 - The audio files in `public/assets/audio/` have no recorded licence.
-- No frame-rate target has been set or measured for the map table and globe with their foundations.
+- Frame rates are recorded for one desktop only (*Results* in `src/client/bench/README.md`): there, the map table,
+  the globe, routing and synthetic graphs up to 20,000 nodes held 60 fps, and up to 5,000 nodes held 120 Hz. No
+  frame-rate target has been decided, nothing has been measured on a headset, and no node count or activity rate
+  has yet been found where 60 fps is lost.
 - Hand poses in rooms rely on A-Frame's `tracked-controls` and have not been tried on a headset.
 - The headset details panel and hover tag have not been tried on a headset: their sizes assume a three-mesh-ui
   `fontSize` in metres that is not yet measured, and their text is limited to the characters in the bundled MSDF
   font (others show as `?`).
-- No rendering limits (node counts, activity rates) have been measured; the benchmark is the place to record them.
 - Feed opens and actions are limited per connection, not per client: a client that reconnects starts with fresh
   budgets (spec, §7).
 - Write actions are declared in the contract but never run.

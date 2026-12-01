@@ -33,11 +33,11 @@ const createElement = (): HTMLElement => {
 
 const fastParams = { ...DEFAULT_LAYOUT_PARAMS, ticksPerSecond: 1000, framesPerSecond: 1000, cooldownTicks: 400 }
 
-const create = (scene: Scene = new Scene()): EngineRenderer => new EngineRenderer({
+const create = (scene: Scene = new Scene(), placementSeed?: () => string): EngineRenderer => new EngineRenderer({
   element: createElement(),
   getScene: () => scene,
   layoutParams: fastParams,
-  random: () => 0.5,
+  placementSeed,
 })
 
 const separated = (renderer: SceneRenderer): boolean => {
@@ -285,5 +285,28 @@ describe('EngineRenderer', () => {
     renderer.applyDelta({ upsertNodes: [{ id: 'd' }], upsertLinks: [{ source: 'd', target: 'a' }] })
 
     expect(sent.map((change) => change.scope)).toEqual(['global', 'local'])
+  })
+})
+
+describe('EngineRenderer initial placement', () => {
+
+  const graph = {
+    nodes: ['hub', 'a', 'b', 'c', 'd'].map((id) => ({ id })),
+    links: ['a', 'b', 'c', 'd'].map((id) => ({ source: id, target: 'hub' })),
+  }
+
+  const initialPositions = (seed: string): number[][] => {
+    const renderer = create(new Scene(), () => seed)
+    renderer.applySnapshot(graph)
+    const out = graph.nodes.map(({ id }) => renderer.node(id)!.position()!.toArray())
+    renderer.dispose()
+    return out
+  }
+
+  it('starts the same feed in the same place every time it loads, and differently under another seed', () => {
+    const first = initialPositions('quakes/live')
+
+    expect(initialPositions('quakes/live')).toEqual(first)
+    expect(initialPositions('routing/tiers').slice(1)).not.toEqual(first.slice(1))
   })
 })

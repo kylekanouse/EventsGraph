@@ -38,6 +38,7 @@ import { desktopHome, headsetTransform } from './space/systems'
 import { CompleteView as ViewSpec } from '../../contract'
 import { chooseView, viewsOf } from './space/chooseView'
 import { startBenchmark } from '../bench/BenchmarkRunner'
+import { parsePerfSeconds, startSessionSampler } from '../bench/SessionSampler'
 import Composition from '../world/Composition'
 import { askable } from '../viewmodel/composition'
 import { SceneCommands, queryScene, refName } from '../viewmodel/sceneCommands'
@@ -62,6 +63,8 @@ export interface ComposeOptions {
   onAgentRequest?: (request: OpenFeedRequest) => void
 }
 
+const keyOf = (request: OpenFeedRequest): string => `${request.oracle.toLowerCase()}/${request.context}`
+
 const findContext = (manifests: Manifest[], request: OpenFeedRequest): ManifestContext | undefined =>
   manifests.find((m) => m.oracle.id === request.oracle)?.contexts.find((c) => c.id === request.context)
 
@@ -80,7 +83,8 @@ const LAYOUT_FOLLOW_MS: number = 400
 
 export const compose = ({ element, socket, search = window.location.search, onAgentRequest }: ComposeOptions): ComposedViewer => {
 
-  const scene = new EventsGraphRenderer('events-graph', element)
+  let placementSeed = ''
+  const scene = new EventsGraphRenderer('events-graph', element, { placementSeed: () => placementSeed })
   const renderer = scene.renderer
   const space = spaceControl(renderer)
   const credits = createStore<string[]>([])
@@ -341,7 +345,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const useContext = (context: ManifestContext | undefined, request?: OpenFeedRequest): void => {
     const meaning = new Semantics(context, context?.encoding, ontology)
     encoding = scene.setEncoding(context?.encoding, meaning)
-    contextKey = request ? `${request.oracle.toLowerCase()}/${request.context}` : undefined
+    contextKey = request ? keyOf(request) : undefined
     viewList = viewsOf(context)
     const saved = contextKey ? memory.load(contextKey) : {}
     semantics.set(meaning)
@@ -381,6 +385,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     filter.reset()
     log.reset()
     actionClient.reset()
+    placementSeed = keyOf(request)
     scene.clear().showLoader()
     const answer = await feeds.open(request)
     if (lastRequest === request) { status.opened(answer) }
@@ -511,6 +516,9 @@ export const compose = ({ element, socket, search = window.location.search, onAg
 
   const benchParams = parseBenchParams(search)
   if (benchParams) { startBenchmark(scene, benchParams) }
+  const perfSeconds = benchParams ? undefined : parsePerfSeconds(search)
+  const perf = perfSeconds ? startSessionSampler(scene, () => ({ context: contextKey, view: currentView?.id, nodes: renderer.size, links: renderer.stats().links }), perfSeconds) : undefined
+  const unobservePerf = perf ? scene.observeFeed({ onMessage: (message) => { if (message.type === 'snapshot') { perf.snapshot() } } }) : undefined
 
   return {
     scene, feeds, composition, room, selection, filter, layers, views, bearing, operator, semantics, inspector, actions, status, log, counts, presence, credits, immersive, agentAllowed, open, assistant,
@@ -541,6 +549,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       offRoom()
       offImmersive()
       unobserve()
+      unobservePerf?.()
       status.dispose()
       log.dispose()
       agent?.dispose()

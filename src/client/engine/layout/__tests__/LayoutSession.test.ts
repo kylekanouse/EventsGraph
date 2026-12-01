@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import LayoutSession from '../LayoutSession'
 import { DEFAULT_LAYOUT_PARAMS } from '../layoutProtocol'
 import { placeNodes } from '../placement'
+import { seeded } from '../seeded'
 
 const run = (session: LayoutSession, max: number = 2000): number => {
   let ticks = 0
@@ -117,12 +118,42 @@ describe('placeNodes', () => {
       positions,
       isPlaced: (slot) => slot < 2,
       neighbours: (slot) => (slot === 2) ? [0, 1] : (slot === 3) ? [2] : [],
-      random: () => 0.5,
+      randomFor: () => () => 0.5,
     })
 
     expect(out[0]).toEqual([50, 50, 0])
     expect(out[1]).toEqual([50, 50, 0])
     expect(Math.hypot(...out[2])).toBeGreaterThan(1)
+  })
+
+  it('jitters each node from its own seed, so the same input places the same way and a node does not depend on its siblings', () => {
+    const positions = new Float32Array(30)
+    positions.set([10, 20, 30], 0)
+    const place = (slots: number[], seed: string) => placeNodes({
+      slots,
+      positions,
+      isPlaced: (slot) => slot === 0,
+      neighbours: () => [0],
+      randomFor: (slot) => seeded(`${seed}\u0000n${slot}`),
+    })
+
+    const first = place([1, 2, 3], 'ctx')
+
+    expect(place([1, 2, 3], 'ctx')).toEqual(first)
+    expect(place([3], 'ctx')[0]).toEqual(first[2])
+    expect(place([1, 2, 3], 'other')).not.toEqual(first)
+    first.forEach((p) => p.forEach((v, axis) => expect(Math.abs(v - [10, 20, 30][axis])).toBeLessThanOrEqual(5)))
+  })
+})
+
+describe('seeded', () => {
+
+  it('gives the same sequence for the same key, a different one for another, all in [0, 1)', () => {
+    const draw = (key: string) => { const r = seeded(key); return Array.from({ length: 50 }, () => r()) }
+
+    expect(draw('a\u0000n1')).toEqual(draw('a\u0000n1'))
+    expect(draw('a\u0000n1')).not.toEqual(draw('a\u0000n2'))
+    draw('x').forEach((v) => { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThan(1) })
   })
 })
 
