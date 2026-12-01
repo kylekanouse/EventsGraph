@@ -112,7 +112,7 @@ export const withOntology = (manifest: Manifest, ontology: Ontology): Manifest =
     })
     const activity = occurrenceTypes.map((type) => {
       const declared = context.kinds?.activity?.find((k) => k.kind === type.type)
-      return defined({ ...declared, kind: type.type, label: type.label ?? declared?.label, outcome: type.outcome ?? declared?.outcome })
+      return defined({ ...declared, kind: type.type, label: type.label ?? declared?.label, outcome: type.outcome ?? declared?.outcome, retain: type.retain ?? declared?.retain })
     })
     // A type's look is often this context's own rule, taken from it; appending it again would list it twice.
     const own = new Set([...(context.encoding?.nodes ?? []), ...(context.encoding?.links ?? [])].map((rule) => canonical(rule)))

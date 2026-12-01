@@ -18,7 +18,7 @@ export interface ContextDefinition {
   actions?: Array<{ action: ActionDescriptor, run?(target: Node | Link | undefined, params: Record<string, unknown>, subscriber?: Subscriber): Promise<ActionResult> }>
   // Operator controls over the context's shared state; never in the manifest viewers read.
   controls?: Array<{ control: ControlDescriptor, run(params: Record<string, unknown>): Promise<string> }>
-  open(params: Record<string, unknown>, sink: PayloadSink, subscriber?: Subscriber): Close
+  open(params: Record<string, unknown>, sink: PayloadSink, subscriber?: Subscriber): Close | Promise<Close>
 }
 
 export interface OracleDefinition {

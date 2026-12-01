@@ -29,6 +29,11 @@ describe('implicitOntology', () => {
     expect(ontology.occurrences?.map((o) => [o.type, o.outcome, o.properties?.length])).toEqual([['error', 'error', 1], ['request', undefined, 1]])
   })
 
+  it('carries an activity kind\'s retention onto its occurrence type', () => {
+    const ontology = implicitOntology({ ...first.contexts[0], kinds: { activity: [{ kind: 'request', retain: { count: 60 } }, { kind: 'error', outcome: 'error' }] } })
+    expect(ontology.occurrences?.map((o) => [o.type, o.retain])).toEqual([['request', { count: 60 }], ['error', undefined]])
+  })
+
   it('is empty for a context that names no kinds', () => {
     expect(implicitOntology({ id: 'x', label: 'X', streamable: false, params: { type: 'object', properties: {} } })).toMatchObject({ entities: [], relations: [], occurrences: [] })
   })

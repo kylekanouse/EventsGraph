@@ -37,7 +37,10 @@ export const NodeKindSchema = z.object({ kind: Key, label: Label.optional(), plu
 // `label` reads from the source ("calls"), `inverseLabel` from the target ("called by").
 export const LinkKindSchema = z.object({ kind: Key, label: Label.optional(), inverseLabel: Label.optional() }).strict()
 
-export const ActivityKindSchema = z.object({ kind: Key, label: Label.optional(), outcome: OutcomeSchema.optional() }).strict()
+// How many of an occurrence a stream keeps, and for how long: the newest `count`, none older than `ageSec`.
+export const RetainSchema = z.object({ count: z.number().int().positive().max(100000).optional(), ageSec: z.number().positive().max(30 * 86400).optional() }).strict()
+
+export const ActivityKindSchema = z.object({ kind: Key, label: Label.optional(), outcome: OutcomeSchema.optional(), retain: RetainSchema.optional() }).strict()
 
 export type Health = z.infer<typeof HealthSchema>
 export type Outcome = z.infer<typeof OutcomeSchema>
@@ -46,6 +49,7 @@ export type FieldRef = z.infer<typeof FieldRefSchema>
 export type NodeKind = z.infer<typeof NodeKindSchema>
 export type LinkKind = z.infer<typeof LinkKindSchema>
 export type ActivityKind = z.infer<typeof ActivityKindSchema>
+export type Retain = z.infer<typeof RetainSchema>
 
 export const HEALTH_SEVERITY: Record<Health, number> = { critical: 4, warning: 3, unknown: 2, ok: 1, inactive: 0 }
 

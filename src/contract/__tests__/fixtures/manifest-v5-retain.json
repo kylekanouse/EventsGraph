@@ -1,0 +1,30 @@
+{
+  "contractVersion": "5",
+  "oracle": {
+    "id": "busy",
+    "label": "A version 5 source that caps its routine activities"
+  },
+  "contexts": [
+    {
+      "id": "live",
+      "label": "Live",
+      "streamable": true,
+      "kinds": {
+        "activity": [
+          {
+            "kind": "request",
+            "label": "Request",
+            "retain": {
+              "count": 60
+            }
+          },
+          {
+            "kind": "outage",
+            "label": "Outage",
+            "outcome": "error"
+          }
+        ]
+      }
+    }
+  ]
+}

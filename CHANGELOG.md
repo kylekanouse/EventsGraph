@@ -8,6 +8,16 @@ conventions.
 
 ### Added
 
+- **Supply network demo** (`supplynetwork`, *Demo: Global supply network*). A synthetic, seeded supply network on
+  Natural Earth geography at four sizes (about 1,850 to 18,000 sites), shared by every viewer of the same size,
+  story and seed. Goods flow as activities within 60 to 150 payloads a second; storylines close a port, fail a
+  sole-source supplier or spike demand, with reroutes and recovery; *Impact* and *Details* actions; operator
+  controls for hubs, suppliers, demand and recovery; map, globe, tiers and network views. `npm run
+  build:demo-places` rebuilds its places file.
+- **Retention on activity kinds.** A manifest's activity kind may declare `retain` (`count`, `ageSec`), as an
+  ontology occurrence type can; it becomes the implicit occurrence type's retention. An optional key, so contract
+  version 5 is unchanged.
+
 - **Feed-open budget.** A session may open at most 10 feeds at once and then 1 a second; closing is never limited.
 - **Feed audit lines.** Every feed opened, refused or ended writes an `audit: 'feed'` line with parameter keys, never
   their values. Tests check that a labelled session leaves no graph text or parameter value in the server log, and

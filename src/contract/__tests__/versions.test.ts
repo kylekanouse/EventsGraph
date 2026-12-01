@@ -12,7 +12,7 @@ describe('contract versions', () => {
   it('speaks 5 to viewers and accepts sources declaring 2, 3, 4 or 5', () => {
     expect(CONTRACT_VERSION).toBe('5')
     expect([...SOURCE_VERSIONS]).toEqual(['2', '3', '4', '5'])
-    ;['manifest-v2.json', 'manifest-v3.json', 'manifest-v4.json', 'manifest-v4-views.json', 'manifest-v5.json'].forEach((name) => expect(ManifestSchema.safeParse(fixture(name)).success, name).toBe(true))
+    ;['manifest-v2.json', 'manifest-v3.json', 'manifest-v4.json', 'manifest-v4-views.json', 'manifest-v5.json', 'manifest-v5-retain.json'].forEach((name) => expect(ManifestSchema.safeParse(fixture(name)).success, name).toBe(true))
   })
 
   it('takes a version 3 delta from a source, and one carrying identity events', () => {

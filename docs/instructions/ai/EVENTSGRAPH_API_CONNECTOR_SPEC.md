@@ -238,7 +238,8 @@ type FieldDescriptor = {
 type Health = 'ok' | 'warning' | 'critical' | 'unknown' | 'inactive'
 type NodeKind = { kind: string, label?: string, plural?: string, icon?: string, hidden?: boolean }   // icon: a path on Events Graph
 type LinkKind = { kind: string, label?: string, inverseLabel?: string }                // "calls" / "called by"
-type ActivityKind = { kind: string, label?: string, outcome?: 'ok' | 'warning' | 'error' }
+type ActivityKind = { kind: string, label?: string, outcome?: 'ok' | 'warning' | 'error',
+                      retain?: { count?: number, ageSec?: number } }   // as an occurrence type's retention
 ```
 
 A context does not name a contract version; the manifest's `contractVersion` covers it.
@@ -306,7 +307,9 @@ starts hidden. Two contexts that declare the same type therefore share one label
   said to disagree. The built-in earthquake world's merge rules are a `Quake` type of this kind.
 - **Retention** bounds a stream's occurrences: a snapshot's backlog is cut to what each type retains before it
   reaches the session, and the viewer's event log keeps no more of a type than its rule allows (`retained` in
-  `src/contract/ontology.ts`, so both apply the same rule).
+  `src/contract/ontology.ts`, so both apply the same rule). A source declares it on an activity kind's `retain`,
+  which becomes its implicit occurrence type's; the operator's ontology wins over it. A busy source caps its routine
+  kinds this way, so its exceptions stay in the event log.
 - **Intents** in the ontology are declarations, served with it. Translated sources and composites declare the intents
   they run and how (§5.4).
 
@@ -532,6 +535,12 @@ Register it in `src/server/sources/inprocess/index.ts`. The examples:
   from the focus in a polar *Rings* view; announcements are drawn as trails along the links on their path, and each
   network counts the updates of the last 15 minutes. CAIDA's relationships are inferred, not real time; RIPEstat's
   neighbour position is shown in its own terms. Each source has a health node, and a failed source is named.
+- `supplynetwork`: a synthetic supply network, generated from `scale`, `scenario` and `seed` params on Natural Earth
+  places, with one world per param set for every viewer. A pure domain model (`domain/`: generation, an hourly
+  simulation, storylines, impact) sits behind an adapter (`adapter/`) that projects the world to nodes and links,
+  sends one delta at most each second, and fills each 100 ms tick up to the feed's budget with exceptions first and
+  flow drawn by volume after. Its routine activity kinds declare `retain`, it answers `describe` and `impact`, and its
+  operator controls reach every running world.
 
 **Per viewer.** `open` and each action's `run` receive a third argument, the subscriber (`{ session, feed }`): the
 viewer the feed or action is for. A context that keeps state per viewer, such as a World keeping each viewer's

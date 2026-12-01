@@ -1,7 +1,7 @@
 import { z } from './zod'
 import { LinkRuleSchema, NodeRuleSchema } from './encoding'
 import { ParamsSchemaSchema } from './params'
-import { FieldShape, OutcomeSchema, describeField, healthNeedsRole } from './semantics'
+import { FieldShape, OutcomeSchema, RetainSchema, describeField, healthNeedsRole } from './semantics'
 
 const Key = z.string().min(1).max(100)
 
@@ -62,8 +62,7 @@ export const OccurrenceTypeSchema = z.object({
   outcome: OutcomeSchema.optional(),
   on: z.union([Key, z.object({ from: Key, to: Key }).strict()]).optional(),
   properties: Properties.optional(),
-  // How many of these a stream keeps, and for how long: the newest `count`, none older than `ageSec`.
-  retain: z.object({ count: z.number().int().positive().max(100000).optional(), ageSec: z.number().positive().max(30 * 86400).optional() }).strict().optional(),
+  retain: RetainSchema.optional(),
 }).strict().superRefine((occurrence, ctx) => checkProperties(occurrence.properties, ctx))
 
 // Something a viewer or agent may ask of an entity of type `on`. Declared here; run through actions until intents

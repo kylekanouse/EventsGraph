@@ -49,7 +49,7 @@ not part of CI, and its options are at the top of `scripts/assistant-eval.mjs`.
 
 ## Sources
 
-Four sources are built in:
+Five sources are built in:
 
 - `dummydata`: fixed graphs, and equipment on a sample floor plan.
 - `basicnetwork`: a mock network that changes while it streams.
@@ -63,6 +63,15 @@ Four sources are built in:
   keeps its id when the agencies' reports are matched or one agency is disconnected. *Quakes nearby* is an intent
   that asks both agencies and adds what they find to that viewer's scene only. Disconnecting and reconnecting an
   agency are operator controls (spec, §5.4). The shared merge rules and stable ids are in `src/compose/`.
+- `supplynetwork` (*Demo: Global supply network*): a synthetic consumer-goods supply network on real geography,
+  generated in the server from a seed, so it needs no network and repeats exactly. Suppliers in three tiers, plants,
+  ports and airports, DCs and stores, at four sizes from about 1,850 to about 18,000 sites. Goods flow as
+  activities; storylines close the busiest named port, fail a sole-source supplier or spike demand in Europe, and
+  *tour* plays all three in about eight minutes. Viewers of the same size, story and seed share one world. *Impact*
+  on a site answers what depends on it, how much is in trouble and when the first stock runs out. The operator menu
+  closes and reopens named hubs, fails suppliers, spikes demand and recovers everything in every running world.
+  Views: map table (default), globe, tiers and a free network layout. Places come from Natural Earth through
+  `npm run build:demo-places`; the company, suppliers, stores and figures are invented.
 
 Others are configured, not compiled:
 
@@ -180,6 +189,10 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
   because an activity must name a link as the graph holds it.
 - In the polar *Rings* view, a ring is held by a pull rather than pinned, so dense rings settle a little inside or
   outside their radius.
+- The supply network demo's frame rates are not measured on any device. Its server path is: on the recorded M1 Max
+  desktop, opening the `xl` world (18,121 nodes, 26,278 links, a 6.5 MB snapshot) through the feed boundary took
+  674 ms, the session's graph rules 24 ms, and Socket.IO over loopback 69 ms. Its storylines are tuned at `small`
+  and `medium`; at `xl` the supplier failure barely reaches stores.
 - An implicit ontology gives every type all of its context's node fields, since contract fields are per context,
   not per kind; a quake's panel can list a region's empty fields.
 - A viewer's selection following a merge is covered by tests of each part (the World's identity events, the
@@ -205,3 +218,6 @@ Apache License 2.0; see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Foundation 
 footer while shown: coastlines, land and country borders from Natural Earth (public domain), and plate boundaries from Peter Bird (2003), PB2002, converted by
 Hugo Ahlenius, Nordpil (ODC-By 1.0). The sample floor plan is Events Graph's own (Apache-2.0). Routing data is credited to
 CAIDA AS Rank and to the RIPE NCC (RIPEstat, RIS Live) while shown. `npm run build:foundation` rebuilds them from their sources.
+The supply network demo's places, ports and airports (`src/server/sources/inprocess/supplynetwork/data/places.json`)
+are from Natural Earth (public domain), rebuilt by `npm run build:demo-places`; the demo's data is synthetic and
+says so in its credits and details.

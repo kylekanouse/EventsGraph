@@ -24,7 +24,7 @@ const typeRule = <R extends { match?: Record<string, unknown> }>(rules: Readonly
  * @description The ontology a context declares without saying so: each node kind it names (in its kinds, encoding
  *              or actions) is an entity type keyed by the node id, with the context's node fields as properties and
  *              its encoding rules for that kind alone as the type's look; each link kind a relation type, likewise;
- *              each activity kind an occurrence type with the activity fields.
+ *              each activity kind an occurrence type with the activity fields and the kind's retention.
  */
 
 export const implicitOntology = (context: ManifestContext): Ontology => {
@@ -46,7 +46,10 @@ export const implicitOntology = (context: ManifestContext): Ontology => {
   })
   const occurrences = ordered((kinds?.activity ?? []).map((k) => k.kind), kindsMatched(encoding?.activities)).map((type): OccurrenceType => {
     const declared = kinds?.activity?.find((k) => k.kind === type)
-    return { type, ...(declared?.label ? { label: declared.label } : {}), ...(declared?.outcome ? { outcome: declared.outcome } : {}), properties: activityFields }
+    return {
+      type, ...(declared?.label ? { label: declared.label } : {}), ...(declared?.outcome ? { outcome: declared.outcome } : {}), properties: activityFields,
+      ...(declared?.retain ? { retain: declared.retain } : {}),
+    }
   })
   return { version: EMPTY_ONTOLOGY.version, entities, relations, occurrences }
 }
