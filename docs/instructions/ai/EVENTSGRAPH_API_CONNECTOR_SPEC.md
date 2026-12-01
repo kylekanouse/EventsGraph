@@ -903,7 +903,8 @@ nodes nearest the camera.
 ## 7. Viewer protocol
 
 Socket.IO on the Events Graph server. Requests are objects, answered through Socket.IO acknowledgements. Schemas:
-`src/contract/requests.ts`.
+`src/contract/requests.ts`. The server listens on `127.0.0.1` unless `EVENTSGRAPH_HOST` names another address, and
+warns at startup when that address is not loopback.
 
 | Direction | Event | Payload | Answer |
 | :-- | :-- | :-- | :-- |
@@ -924,8 +925,8 @@ Socket.IO on the Events Graph server. Requests are objects, answered through Soc
 
 - **The answer comes first.** The server answers `openFeed` before the feed's first message, so the viewer always
   knows the feed id before its messages arrive.
-- **Refusals** (unknown oracle or context, params outside the schema, more than 4 open feeds) are `{ ok: false,
-  reason }` answers; nothing is opened.
+- **Refusals** (unknown oracle or context, params outside the schema, more than 4 open feeds, too many feeds opened)
+  are `{ ok: false, reason }` answers; nothing is opened.
 - **Switching feeds.** Send `closeFeed` for the current feed, then `openFeed`, without waiting; drop messages from any
   feed but the current one.
 - **Health.** `feedHealth` counts a feed's payloads since it opened: `received` (let through by the boundary),
@@ -947,9 +948,13 @@ Socket.IO on the Events Graph server. Requests are objects, answered through Soc
   refused. The server logs each call's id, session, model, token counts and duration, never its text. Without the
   settings, the offer says `offered: false` and model calls are refused. Shapes: `src/contract/assistant.ts`.
 - **Isolation.** Each connection is its own session. One viewer's feeds and messages never reach another.
-- **No inbound rate limit for feeds.** Requests are validated, and a viewer may hold at most 4 feeds, but how often a
-  connection opens and closes feeds is not limited (actions are). Put Events Graph behind something that limits it before exposing it beyond trusted
+- **Feed opens.** A session may open at most 10 feeds at once and then 1 a second; an open over that budget is
+  refused with a reason. Closing is never limited. Budgets are per connection, so a client that reconnects starts
+  with fresh ones: put Events Graph behind something that limits connections before exposing it beyond trusted
   viewers.
+- **Audit.** Every feed opened, refused or ended writes one audit line (`audit: 'feed'`) to the server log: session,
+  feed, oracle, context, parameter keys but not values, the outcome, the reason for a refusal or failure, and how
+  long the feed was open.
 
 **HTTP.** `GET /api/oracles` answers `{ contractVersion: '5', oracles: Manifest[], withheld, ontology }`: every oracle
 that can be reached, with a valid manifest, its fields narrowed to the field policy (§5.5), and the effective

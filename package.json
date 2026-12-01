@@ -20,7 +20,7 @@
     "eval:assistant": "node scripts/assistant-eval.mjs"
   },
   "author": "Kyle Kanouse",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "engines": {
     "node": "^20.19.0 || >=22.12.0"
   },

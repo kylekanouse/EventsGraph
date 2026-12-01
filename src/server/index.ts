@@ -4,6 +4,7 @@ require('dotenv').config({ path: process.cwd() + '/src/server/.env' })
 import express, {Request, Response, Express} from 'express'
 import { logger } from './platform/logger'
 import { contentSecurityPolicy } from './platform/csp'
+import { listenHost } from './platform/host'
 import bodyParser from 'body-parser'
 import http, { Server } from "http"
 import helmet from 'helmet'
@@ -98,5 +99,9 @@ app.get('*', function(req, res) {
 
 // START THE SERVER
 // =============================================================================
-server.listen(port)
-logger.info({ port }, 'App listening')
+const { host, loopback } = listenHost()
+server.listen(port, host)
+logger.info({ host, port }, 'App listening')
+if (!loopback) {
+  logger.warn({ host }, 'The viewer server is reachable from the network: anyone who reaches it can open feeds and use the model proxy. Expose it only to trusted viewers')
+}

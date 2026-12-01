@@ -15,6 +15,12 @@ describe('browserMemory', () => {
     expect(memory.load('other/live')).toEqual({})
   })
 
+  it('writes only the view id and layer state, never graph text it is handed', () => {
+    const storage = fakeStorage()
+    browserMemory(() => storage).save('a/b', { view: 'v', layers: { visible: {}, opacity: {}, min: {} }, label: 'Ward 7 bed 3' } as never)
+    expect(storage.getItem('eventsgraph:view:a/b')).not.toContain('Ward 7')
+  })
+
   it('treats unreadable, malformed or blocked storage as nothing remembered', () => {
     const storage = fakeStorage()
     storage.setItem('eventsgraph:view:a/b', '{not json')

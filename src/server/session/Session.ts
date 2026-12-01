@@ -31,14 +31,29 @@ export const ACTION_LIMITS = { inFlight: 4, writesInFlight: 1, perSecond: 5 }
 // The in-app assistant's own budget, so a busy assistant cannot use up the viewer's.
 export const ASSISTANT_ACTION_LIMITS = { inFlight: 2, perSecond: 2 }
 
-interface ActionBudget {
-  limits: { inFlight: number, perSecond: number }
-  inFlight: number
+// Closing is never limited, so a viewer can always stop.
+export const FEED_OPEN_LIMITS = { burst: 10, perSecond: 1 }
+
+interface Bucket {
   tokens: number
   refill: number
 }
 
+interface ActionBudget extends Bucket {
+  limits: { inFlight: number, perSecond: number }
+  inFlight: number
+}
+
 const budget = (limits: { inFlight: number, perSecond: number }): ActionBudget => ({ limits, inFlight: 0, tokens: limits.perSecond, refill: Date.now() })
+
+const take = (bucket: Bucket, capacity: number, perSecond: number): boolean => {
+  const now = Date.now()
+  bucket.tokens = Math.min(capacity, bucket.tokens + (now - bucket.refill) * perSecond / 1000)
+  bucket.refill = now
+  if (bucket.tokens < 1) { return false }
+  bucket.tokens -= 1
+  return true
+}
 
 export type SessionEvent =
   | { type: 'FeedOpened', feed: string, oracle: string, context: string, params: Record<string, unknown> }
@@ -84,6 +99,8 @@ export default class Session {
   private _budgets        : { shared: ActionBudget, assistant: ActionBudget } = { shared: budget(ACTION_LIMITS), assistant: budget(ASSISTANT_ACTION_LIMITS) }
 
   private _writesInFlight : number                          = 0
+
+  private _opens          : Bucket                          = { tokens: FEED_OPEN_LIMITS.burst, refill: Date.now() }
 
 
 
@@ -168,15 +185,6 @@ export default class Session {
     return applied
   }
 
-  private _admitAction(spent: ActionBudget): boolean {
-    const now = Date.now()
-    spent.tokens = Math.min(spent.limits.perSecond, spent.tokens + (now - spent.refill) * spent.limits.perSecond / 1000)
-    spent.refill = now
-    if (spent.tokens < 1) { return false }
-    spent.tokens -= 1
-    return true
-  }
-
   /**
    * runAction
    *
@@ -200,7 +208,7 @@ export default class Session {
     const spent = by === 'assistant' ? this._budgets.assistant : this._budgets.shared
     const who = by === 'assistant' ? 'assistant actions' : 'actions'
     if (spent.inFlight >= spent.limits.inFlight) { refuse(`at most ${spent.limits.inFlight} ${who} at a time`); return }
-    if (!this._admitAction(spent)) { refuse(`at most ${spent.limits.perSecond} ${who} a second`); return }
+    if (!take(spent, spent.limits.perSecond, spent.limits.perSecond)) { refuse(`at most ${spent.limits.perSecond} ${who} a second`); return }
 
     let prepared: Awaited<ReturnType<ActionRunner['prepareAction']>>
     try {
@@ -244,6 +252,11 @@ export default class Session {
 
     if (this.openFeeds.length >= MAX_FEEDS_PER_SESSION) {
       answer({ ok: false, reason: `At most ${MAX_FEEDS_PER_SESSION} open feeds per session` })
+      return undefined
+    }
+
+    if (!take(this._opens, FEED_OPEN_LIMITS.burst, FEED_OPEN_LIMITS.perSecond)) {
+      answer({ ok: false, reason: `Too many feeds opened: at most ${FEED_OPEN_LIMITS.burst} at once, then ${FEED_OPEN_LIMITS.perSecond} a second` })
       return undefined
     }
 

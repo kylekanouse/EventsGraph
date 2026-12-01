@@ -7,6 +7,7 @@ import RoomRegistry from '../room/RoomRegistry'
 import { registerRoomHandlers } from '../room/roomHandlers'
 import ModelProxy from '../assistant/ModelProxy'
 import { registerAssistantHandlers } from '../assistant/assistantHandlers'
+import { feedAudit } from './feedAudit'
 
 type Ack<T> = (answer: T) => void
 
@@ -35,6 +36,8 @@ export default (io: Server, opener: FeedOpener & ActionRunner, sessions: Session
 
     const session: Session = sessions.open(socket.id, (event, payload, timeoutMs) => socket.timeout(timeoutMs).emitWithAck(event, payload))
     session.on(forward(socket))
+    const audit = feedAudit(session.id)
+    session.on(audit.listen)
 
     socket.on('openFeed', (raw: unknown, ack?: unknown): void => {
       const parsed = OpenFeedRequestSchema.safeParse(raw)
@@ -42,7 +45,10 @@ export default (io: Server, opener: FeedOpener & ActionRunner, sessions: Session
         acknowledge<OpenFeedAnswer>(ack, { ok: false, reason: 'Invalid request: ' + parsed.error.issues.map((issue) => `${issue.path.join('.') || 'request'} ${issue.message}`).join('; ') })
         return
       }
-      void session.open(parsed.data, opener, (answer) => acknowledge(ack, answer))
+      void session.open(parsed.data, opener, (answer) => {
+        if (!answer.ok) { audit.refused(parsed.data, answer.reason) }
+        acknowledge(ack, answer)
+      })
     })
 
     socket.on('runAction', (raw: unknown, ack?: unknown): void => {

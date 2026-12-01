@@ -3,7 +3,7 @@ import { Asset } from '../../contract'
 // The assets Events Graph ships in public/assets/foundation/, built by `npm run build:foundation`.
 export const BUILTIN_ASSETS: Asset[] = [
   { id: 'ne-110m-coastlines', primitive: 'lines', file: 'assets/foundation/ne-110m-coastlines.json', credit: 'Coastlines: Natural Earth', licence: 'public domain' },
-  { id: 'sample-floor-plan', primitive: 'image', file: 'assets/foundation/sample-floor-plan.svg', credit: 'Floor plan: Events Graph sample (illustrative)', licence: 'MIT' },
+  { id: 'sample-floor-plan', primitive: 'image', file: 'assets/foundation/sample-floor-plan.svg', credit: 'Floor plan: Events Graph sample (illustrative)', licence: 'Apache-2.0' },
   { id: 'pb2002-boundaries', primitive: 'lines', file: 'assets/foundation/pb2002-boundaries.json', credit: 'Plate boundaries: Peter Bird (2003), PB2002; conversion by Hugo Ahlenius, Nordpil', licence: 'ODC-By 1.0' },
   { id: 'ne-110m-borders', primitive: 'lines', file: 'assets/foundation/ne-110m-borders.json', credit: 'Country borders: Natural Earth', licence: 'public domain' },
   { id: 'ne-110m-land', primitive: 'areas', file: 'assets/foundation/ne-110m-land.json', credit: 'Land: Natural Earth', licence: 'public domain' },

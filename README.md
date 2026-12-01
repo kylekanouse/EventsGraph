@@ -17,6 +17,10 @@ npm run dev                                   # server on :8050, client on :3000
 Open <http://localhost:3000> and pick a context from the request menu. `npm start` builds the client and serves
 everything from the server instead.
 
+The server listens on `127.0.0.1` only. To reach it from a headset or another device on the LAN, set
+`EVENTSGRAPH_HOST=0.0.0.0` (or the machine's LAN address) in `src/server/.env` and use `npm start`; the server then
+warns at startup that it is reachable from the network.
+
 Useful URL options: `?room=<name>&name=<you>` joins a shared room, `?agent` lets an MCP agent drive your scene (see
 the spec, §8), and `?bench=` runs the renderer benchmark (`src/client/bench/README.md`).
 
@@ -150,7 +154,8 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
   `fontSize` in metres that is not yet measured, and their text is limited to the characters in the bundled MSDF
   font (others show as `?`).
 - No rendering limits (node counts, activity rates) have been measured; the benchmark is the place to record them.
-- The viewer protocol limits actions per connection, but not how often a connection opens and closes feeds (spec, §7).
+- Feed opens and actions are limited per connection, not per client: a client that reconnects starts with fresh
+  budgets (spec, §7).
 - Write actions are declared in the contract but never run.
 - The operator's status-bar menu runs controls with no parameters or one enumerated parameter; others need the HTTP
   API.
@@ -193,7 +198,7 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 
 ## Licence
 
-MIT. Foundation assets in `public/assets/foundation/` keep their own terms and are credited in the context panel's
+Apache License 2.0; see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Foundation assets in `public/assets/foundation/` keep their own terms and are credited in the context panel's
 footer while shown: coastlines, land and country borders from Natural Earth (public domain), and plate boundaries from Peter Bird (2003), PB2002, converted by
-Hugo Ahlenius, Nordpil (ODC-By 1.0). The sample floor plan is Events Graph's own (MIT). Routing data is credited to
+Hugo Ahlenius, Nordpil (ODC-By 1.0). The sample floor plan is Events Graph's own (Apache-2.0). Routing data is credited to
 CAIDA AS Rank and to the RIPE NCC (RIPEstat, RIS Live) while shown. `npm run build:foundation` rebuilds them from their sources.

@@ -38,11 +38,11 @@ export default defineConfig(({ mode }) => {
       port: 3000,
       proxy: {
         '/api': {
-          target: 'http://localhost:8050',
+          target: 'http://127.0.0.1:8050',
           changeOrigin: true,
         },
         '/socket.io': {
-          target: 'http://localhost:8050',
+          target: 'http://127.0.0.1:8050',
           ws: true,
         },
       },

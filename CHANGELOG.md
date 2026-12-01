@@ -8,6 +8,11 @@ conventions.
 
 ### Added
 
+- **Feed-open budget.** A session may open at most 10 feeds at once and then 1 a second; closing is never limited.
+- **Feed audit lines.** Every feed opened, refused or ended writes an `audit: 'feed'` line with parameter keys, never
+  their values. Tests check that a labelled session leaves no graph text or parameter value in the server log, and
+  that browser storage keeps only the view id and layer state.
+
 - **In-app assistant** (behind `ENABLE_ASSISTANT`). A rail panel in the desktop HUD answers questions about the scene
   with citations that select the entity, and focuses, filters, switches views and goes home, each view change
   undoable; reads and opening a context wait for the viewer's approval. Models are the viewer's own: Ollama or LM
@@ -195,6 +200,11 @@ conventions.
 
 ### Changed (BREAKING)
 
+- **Apache License 2.0 instead of MIT.** The README and `package.json` named MIT; the project, its examples and the
+  sample floor plan are now under the Apache License 2.0, in `LICENSE`, with the copyright notice in `NOTICE`.
+- **The server listens on `127.0.0.1` by default.** It used to listen on every interface. Set `EVENTSGRAPH_HOST`
+  (`0.0.0.0`, or a LAN address) to reach it from a headset or another device; the server warns at startup when it is
+  reachable from the network. Vite's dev proxy targets `127.0.0.1:8050`.
 - **Contract 5.** `runAction` takes `by: 'assistant'`, and the assistant's actions have their own budget (2 running,
   2 a second) so they never use up the viewer's; audit lines name `assistant`. The model proxy's events are part of
   the viewer protocol. Sources may declare 2 to 5; viewers on contract 4 are refused with the version message.

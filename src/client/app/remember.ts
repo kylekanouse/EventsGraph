@@ -47,6 +47,6 @@ export const browserMemory = (storage: () => Storage | undefined = () => window.
     try { return parse(storage()?.getItem(PREFIX + context) ?? null) } catch { return {} }
   },
   save: (context, value) => {
-    try { storage()?.setItem(PREFIX + context, JSON.stringify(value)) } catch { /* storage full or blocked */ }
+    try { storage()?.setItem(PREFIX + context, JSON.stringify({ view: value.view, layers: value.layers })) } catch { /* storage full or blocked */ }
   },
 })
