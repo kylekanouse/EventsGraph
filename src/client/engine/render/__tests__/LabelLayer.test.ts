@@ -71,6 +71,34 @@ describe('LabelLayer', () => {
     layer.sync(store, positions, undefined, new Vector3(0, 0, 0), 0)
     expect(shown(layer)).toEqual(['N19', 'N15', 'N0', 'N1'])
   })
+
+  // Looking straight down z from far off: one scene unit is a hundredth of half the screen's height.
+  const flat = (x: number, y: number): [number, number] => [x / 100, y / 100]
+
+  it('lets a label give way to a chosen one it would overlap on screen, and fills its room with the next nearest', () => {
+    const { store, positions } = setup(6)
+    ;[0, 1, 2, 30, 60, 90].forEach((x, i) => { positions[i * 3] = x })
+    const layer = new LabelLayer(4)
+    layer.sync(store, positions, undefined, new Vector3(0, 0, 0), 0, flat)
+    expect(shown(layer)).toEqual(['N0', 'N3', 'N4', 'N5'])
+  })
+
+  it('keeps the hovered and active labels even where they overlap, and lets the others give way to them', () => {
+    const { store, positions } = setup(4)
+    ;[0, 1, 2, 3].forEach((x, i) => { positions[i * 3] = x })
+    store.setState('n2', 'active')
+    const layer = new LabelLayer(4)
+    layer.sync(store, positions, store.slotOf('n3'), new Vector3(0, 0, 0), 0, flat)
+    expect(shown(layer)).toEqual(['N3', 'N2'])
+  })
+
+  it('declutters nothing without a projection to screen', () => {
+    const { store, positions } = setup(3)
+    ;[0, 1, 2].forEach((x, i) => { positions[i * 3] = x })
+    const layer = new LabelLayer(3)
+    layer.sync(store, positions, undefined, new Vector3(0, 0, 0), 0)
+    expect(shown(layer)).toEqual(['N0', 'N1', 'N2'])
+  })
 })
 
 describe('labelScale', () => {

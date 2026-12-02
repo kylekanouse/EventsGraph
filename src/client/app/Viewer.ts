@@ -12,7 +12,7 @@ import { EntityDetails, HoverSummary, Overview } from '../viewmodel/EntityDetail
 import { LegendSection } from '../viewmodel/legend'
 import { EntityRef } from '../viewmodel/refs'
 import { FindResult } from '../viewmodel/find'
-import { ActionsState } from '../viewmodel/actions'
+import { ActionsState, SceneAction } from '../viewmodel/actions'
 import { DetailsDocument } from '../../contract'
 import { Store } from '../viewmodel/store'
 import { CompositionControls } from '../viewmodel/composition'
@@ -20,6 +20,13 @@ import type { AssistantControls } from '../viewmodel/assistant/controls'
 import type AudioControls from '../viewmodel/AudioControls'
 import type Acknowledgement from '../viewmodel/Acknowledgement'
 import type { Occurrence } from '../viewmodel/expression/lexicon'
+import type LessonRunner from '../viewmodel/Lesson'
+
+export type AlgorithmKind = 'breadthFirst' | 'shortestPath' | 'spanningTree'
+
+export interface AlgorithmState {
+  marked?: string
+}
 
 export interface SceneCounts {
   nodes: number
@@ -47,6 +54,15 @@ export interface ViewerActions {
   canDescribe(ref: EntityRef): boolean
   // Runs a read action; a details answer is returned, other answers become a note.
   run(action: string, ref: EntityRef): Promise<DetailsDocument | undefined>
+  // The open context's scene actions, and running one on the whole scene; its answer becomes a note.
+  scene(): SceneAction[]
+  runScene(intent: string, params: Record<string, unknown>): Promise<void>
+  // A graph algorithm over what the viewer is shown, from the selected node where it needs a start, drawn as the
+  // viewer's own occurrences.
+  runAlgorithm(kind: AlgorithmKind): void
+  // What the last algorithm found stays marked, and named here, until cleared.
+  algorithm: Store<AlgorithmState>
+  clearAlgorithm(): void
 }
 
 export interface Presence {
@@ -82,6 +98,7 @@ export interface Viewer {
   composition: CompositionControls
   // Absent when the build leaves the assistant out.
   assistant?: AssistantControls
+  lessons: LessonRunner
   agentAllowed: boolean
   open(request: OpenFeedRequest): Promise<OpenFeedAnswer>
   // Opens a node or link url in a new tab; anything but http(s) is refused.

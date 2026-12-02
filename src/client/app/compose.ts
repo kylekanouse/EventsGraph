@@ -1,4 +1,5 @@
 import { Socket } from 'socket.io-client'
+import { Raycaster, Vector2 } from 'three'
 import { Activity, Asset, Manifest, ManifestContext, Message, Ontology, OpenFeedAnswer, OpenFeedRequest, entityType, relationType } from '../../contract'
 import EventsGraphRenderer from '../lib/EventsGraph'
 import FeedClient from '../feed/FeedClient'
@@ -26,7 +27,7 @@ import { fieldChanges } from '../viewmodel/EventLog'
 import { layerRows } from '../viewmodel/paging'
 import { DetailsInputs, buildDetails, buildHoverSummary, buildOverview, nodeOrder } from '../viewmodel/EntityDetails'
 import { legendFromGrammar, soundSection } from '../viewmodel/legend'
-import ActionClient, { availableActions, canDescribe } from '../viewmodel/actions'
+import ActionClient, { availableActions, canDescribe, sceneActions } from '../viewmodel/actions'
 import { EntityRef, isNodeRef, refKey, sameRef } from '../viewmodel/refs'
 import { Rgb, SceneEncoding } from '../engine/scene/SceneRenderer'
 import { createDefaultEncoding } from '../engine/render/defaultEncoding'
@@ -40,8 +41,13 @@ import { derivedGeometry, followsLayout } from './derived'
 import { browserMemory } from './remember'
 import { operatorHttp, sessionTokens } from './operatorHttp'
 import { axisKeyOf, northBearing } from './space/keys'
-import { spaceControl } from './space/spaceControl'
-import { desktopHome, headsetTransform } from './space/systems'
+import { TRAVEL_MS, spaceControl } from './space/spaceControl'
+import { desktopHome, flatPlane, headsetTransform, unplace } from './space/systems'
+import { PredictionResult, predictionActivity } from '../viewmodel/Prediction'
+import { axisWriting, predictionTerms } from './predictionTerms'
+import AlgorithmMarks from './algorithmMarks'
+import { Edge, GraphInput, breadthFirst, pathTo, shortestPaths, spanningForest } from '../viewmodel/algorithms'
+import type { ReferenceItem } from '../engine/scene/SceneRenderer'
 import { CompleteView as ViewSpec } from '../../contract'
 import { chooseView, viewsOf } from './space/chooseView'
 import { earnedViews } from './space/earned'
@@ -58,7 +64,9 @@ import ProviderDirectory from '../assistant/directory'
 import { credentialStore } from '../assistant/credentials'
 import { proxyProvider } from '../assistant/proxy'
 import { typeLayer } from '../viewmodel/Layers'
-import { Inspector, Presence, SceneCounts, Viewer, ViewerActions } from './Viewer'
+import LessonRunner from '../viewmodel/Lesson'
+import { fetchLessons } from '../lib/lessons'
+import { AlgorithmState, Inspector, Presence, SceneCounts, Viewer, ViewerActions } from './Viewer'
 
 export interface ComposedViewer extends Viewer {
   scene: EventsGraphRenderer
@@ -239,6 +247,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const swatch = (node: Parameters<SceneEncoding['node']>[0]): Rgb => encoding.node(node).color
   const actionClient = new ActionClient((request) => feeds.runIntent(request))
   const recordOf = (ref: EntityRef) => isNodeRef(ref) ? renderer.record(ref.node) : renderer.linkRecord(ref.link.source, ref.link.target)
+  const algorithm = createStore<AlgorithmState>({})
   const actions: ViewerActions = {
     store: actionClient.store,
     canDescribe: (ref) => {
@@ -259,6 +268,94 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       if (outcome.text) { status.notify('info', outcome.text) }
       return outcome.details
     },
+    scene: () => sceneActions(semantics.get().context?.intents),
+    runAlgorithm: (kind) => runAlgorithm(kind),
+    algorithm,
+    clearAlgorithm: () => clearAlgorithm(),
+    runScene: async (intent, params) => {
+      const feed = feeds.current
+      if (!feed) { status.notify('warning', 'No feed is open'); return }
+      const outcome = await actionClient.runScene(feed, intent, params)
+      playSystem(outcome.ok ? 'actionDone' : 'actionFailed')
+      if (!outcome.ok) { status.notify('error', outcome.reason); return }
+      if (outcome.text) { status.notify('info', outcome.text) }
+    },
+  }
+
+  // Graph algorithms run in the viewer, over the nodes and links it shows, so they work on any context's graph; what
+  // they find is the viewer's own occurrences, one wave at a time, never a change to the source's graph. What they
+  // found stays marked in the focus colour, along the edges and across the nodes, until cleared.
+  const ALGORITHM_WAVE_MS = 300
+  const ALGORITHM_MAX_MARKS = 500
+  let algorithmTimers: Array<ReturnType<typeof setTimeout>> = []
+  let algorithmCount = 0
+  const marked = new AlgorithmMarks()
+  const drawMarks = (): void => {
+    if (marked.empty) { renderer.setReference([], 'algorithm'); return }
+    const { edges, crosses } = marked.geometry((id) => {
+      const handle = renderer.node(id), at = handle?.position()
+      return handle && at ? { at: [at.x, at.y, at.z], radius: handle.radius() } : undefined
+    })
+    const color = DEFAULT_THEME.linear('focus')
+    renderer.setReference([
+      { id: 'algorithm:edges', kind: 'lines', segments: edges, color, opacity: 1 },
+      { id: 'algorithm:nodes', kind: 'lines', segments: crosses, color, opacity: 1 },
+    ], 'algorithm')
+  }
+  const stopAlgorithm = (): void => { algorithmTimers.forEach((timer) => clearTimeout(timer)); algorithmTimers = [] }
+  const clearAlgorithm = (): void => {
+    stopAlgorithm()
+    marked.clear()
+    drawMarks()
+    if (algorithm.get().marked) { algorithm.set({}) }
+  }
+  const shownGraph = (): GraphInput => {
+    const nodes = records().filter((record) => layers.visibleNode(record)).map((record) => record.id)
+    const shown = new Set(nodes)
+    return { nodes, edges: links().filter((link) => shown.has(link.source) && shown.has(link.target)).map((link) => ({ source: link.source, target: link.target })) }
+  }
+  const play = (waves: Array<Array<{ edge?: Edge, node?: string, label: string }>>, kind: string, note: string): void => {
+    clearAlgorithm()
+    algorithm.set({ marked: note })
+    waves.forEach((wave, i) => algorithmTimers.push(setTimeout(() => {
+      wave.forEach(({ edge, node, label }) => {
+        const at = new Date().toISOString(), id = `algorithm-${++algorithmCount}`
+        const activity = edge ? { id, at, kind, source: edge.source, target: edge.target, label } : { id, at, kind, node: node as string, label }
+        renderer.emitActivity(activity)
+        log.activity(activity)
+        marked.add({ edge, node })
+      })
+      drawMarks()
+    }, i * ALGORITHM_WAVE_MS)))
+    status.notify('info', note)
+  }
+  const runAlgorithm = (kind: 'breadthFirst' | 'shortestPath' | 'spanningTree'): void => {
+    const graph = shownGraph()
+    const selected = selection.state.selected
+    const start = selected && isNodeRef(selected) ? selected.node : undefined
+    if (kind !== 'spanningTree' && (!start || !graph.nodes.includes(start))) { status.notify('warning', 'Select a node to start from.'); return }
+    if (kind === 'breadthFirst') {
+      const order = breadthFirst(graph, start as string)
+      const depth = order.length ? order[order.length - 1].depth : 0
+      const drawn = order.slice(0, ALGORITHM_MAX_MARKS)
+      const waves = Array.from({ length: depth + 1 }, (_v, d) => drawn.filter((v) => v.depth === d).map((v) => ({ edge: v.via, node: v.node, label: `Reached ${titleOf({ node: v.node })}, ${v.depth} ${v.depth === 1 ? 'edge' : 'edges'} from ${titleOf({ node: start as string })}` })))
+      play(waves, 'SearchReached', `Breadth-first search from ${titleOf({ node: start as string })} reached ${order.length} of the ${graph.nodes.length} nodes shown, the farthest ${depth} ${depth === 1 ? 'edge' : 'edges'} away${order.length > ALGORITHM_MAX_MARKS ? `; the first ${ALGORITHM_MAX_MARKS} are marked` : ''}.`)
+      return
+    }
+    if (kind === 'shortestPath') {
+      const paths = shortestPaths(graph, start as string)
+      let far = start as string
+      paths.distance.forEach((d, node) => { if (d > (paths.distance.get(far) ?? 0)) { far = node } })
+      const path = pathTo(paths, start as string, far)
+      play(path.map((edge, i) => [{ edge, label: `Step ${i + 1} of ${path.length} on the shortest path from ${titleOf({ node: start as string })} to ${titleOf({ node: far })}` }]), 'OnShortestPath',
+        `The shortest path from ${titleOf({ node: start as string })} to the node farthest from it, ${titleOf({ node: far })}, takes ${path.length} ${path.length === 1 ? 'edge' : 'edges'}. Every edge counts 1, since no relation declares a weight.`)
+      return
+    }
+    const forest = spanningForest(graph)
+    const marks = forest.edges.slice(0, ALGORITHM_MAX_MARKS)
+    const waves: Array<Array<{ edge: Edge, label: string }>> = []
+    for (let i = 0; i < marks.length; i += 25) { waves.push(marks.slice(i, i + 25).map((edge) => ({ edge, label: 'In the spanning tree' }))) }
+    play(waves, 'InSpanningTree', `A spanning tree joins the ${graph.nodes.length} nodes shown with ${forest.edges.length} edges, in ${forest.pieces} ${forest.pieces === 1 ? 'piece' : 'pieces'}${forest.edges.length > ALGORITHM_MAX_MARKS ? `; the first ${ALGORITHM_MAX_MARKS} are marked` : ''}. Every edge counts 1, so any spanning tree is a minimum one.`)
   }
 
   const inputs = (): DetailsInputs => ({
@@ -363,8 +460,14 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const onConnect = (): void => { if (disconnected) { disconnected = false; playSystem('reconnected') } }
   socket.on('disconnect', onDisconnect)
   socket.on('connect', onConnect)
-  const layoutTimer = setInterval(() => { if (followsLayout(layers.derived())) { refreshDerived() } }, LAYOUT_FOLLOW_MS)
-  const offSettled = renderer.on('settled', () => { if (followsLayout(layers.derived())) { refreshDerived() } })
+  const layoutTimer = setInterval(() => {
+    if (followsLayout(layers.derived())) { refreshDerived() }
+    if (algorithm.get().marked) { drawMarks() }
+  }, LAYOUT_FOLLOW_MS)
+  const offSettled = renderer.on('settled', () => {
+    if (followsLayout(layers.derived())) { refreshDerived() }
+    if (algorithm.get().marked) { drawMarks() }
+  })
 
   const readOracles = async (): Promise<void> => {
     let assets: Asset[]
@@ -385,11 +488,14 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   let currentView: ViewSpec | undefined
   let viewList: ViewSpec[] = []
   let declaredViews: ViewSpec[] = []
+  // Spaces fitted to what was shown when they were earned, per context, so later data never rescales them.
+  let heldSpaces = new Map<string, ViewSpec>()
 
   // Spaces the data has earned, with the context's own views patched over them by id. The current view stays.
   const earn = (): void => {
     const shown = [...renderer.nodes()].flatMap((handle) => { const record = renderer.record(handle.id); return record ? [semantics.get().coordinatesOf(record)] : [] })
-    const next = mergeById(earnedViews(shown), declaredViews, patchView) as ViewSpec[]
+    const relations = (semantics.get().context?.kinds?.link ?? []).map((kind) => kind.kind)
+    const next = mergeById(earnedViews(shown, undefined, heldSpaces, relations), declaredViews, patchView) as ViewSpec[]
     if (next.map((v) => v.id).join() === viewList.map((v) => v.id).join()) { return }
     viewList = next
     views.set({ ...views.get(), options: viewList.map(({ id, label }) => ({ id, label })) })
@@ -410,10 +516,22 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const locks = new Map<string, boolean>()
   const lockedIn = (view: ViewSpec): boolean => locks.get(view.id) ?? view.navigation?.desktop === 'orbit'
 
-  const useView = (view: ViewSpec | undefined, state?: LayerState): void => {
+  // After bodies travel to a view the viewer chose, the camera turns to the one they had selected, so they keep it.
+  let followTimer: ReturnType<typeof setTimeout> | undefined
+  const followSelection = (): void => {
+    if (followTimer !== undefined) { clearTimeout(followTimer) }
+    followTimer = setTimeout(() => {
+      followTimer = undefined
+      const selected = selection.state.selected
+      if (selected && isNodeRef(selected) && exists(selected)) { scene.focusNodeByRef(selected.node) }
+    }, TRAVEL_MS)
+  }
+
+  const useView = (view: ViewSpec | undefined, state?: LayerState, travel: boolean = false): void => {
     currentView = view
     layers.configure(setupFor(semantics.get().context, semantics.get(), view), state)
-    space.setView(view)
+    space.setView(view, { travel })
+    if (travel) { followSelection() }
     void foundation.setView(view)
     void foundation.setLook(look)
     refreshDerived()
@@ -435,7 +553,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const switchView = (id: string): void => {
     const view = viewList.find((candidate) => candidate.id === id)
     if (!view || view === currentView) { return }
-    useView(view)
+    useView(view, undefined, true)
     saveThrottle.mark()
   }
 
@@ -468,6 +586,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     contextKey = request ? keyOf(request) : undefined
     declaredViews = viewsOf(context).map((view) => groundColours(view, (role) => DEFAULT_THEME.has(role) ? DEFAULT_THEME.hex(role) : undefined))
     viewList = declaredViews
+    heldSpaces = new Map()
     locks.clear()
     const saved = contextKey ? memory.load(contextKey) : {}
     semantics.set(meaning)
@@ -503,6 +622,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       const found = titleFor(request)
       status.describe(found.title, found.streamable)
     })
+    clearAlgorithm()
     selection.reset()
     filter.reset()
     log.reset()
@@ -545,6 +665,15 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       switchView(id)
       return { ok: true, view: id }
     },
+    setLayers: (change) => {
+      const known = new Set([...layers.state.specs.map((spec) => spec.id), ...layers.state.foundation.map((entry) => entry.id)])
+      const named = [...(change.show ?? []), ...(change.hide ?? []), ...(change.solo ? [change.solo] : [])]
+      const missing = named.filter((id) => !known.has(id))
+      ;(change.show ?? []).filter((id) => known.has(id)).forEach((id) => layers.setVisible(id, true))
+      ;(change.hide ?? []).filter((id) => known.has(id)).forEach((id) => layers.setVisible(id, false))
+      if (change.solo && known.has(change.solo)) { layers.solo(change.solo) }
+      return missing.length ? { ok: false, reason: `no layer ${missing.join(', ')}; the layers are ${[...known].join(', ')}` } : { ok: true, layers: named }
+    },
     home: () => { scene.home() },
     describeScene: (options) => {
       const overview = inspector.overview()
@@ -552,6 +681,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
         ...scene.describeScene(options),
         view: currentView?.id ?? null,
         views: views.get().options,
+        layers: layers.state.specs.map((spec) => ({ id: spec.id, label: spec.label, visible: layers.isVisible(spec.id) })),
         health: overview.health,
         worst: overview.worst.map((entry) => ({ id: refName(entry.ref), title: entry.title, errors60s: entry.errors60s, ...(entry.health ? { health: entry.health } : {}) })),
       }
@@ -582,7 +712,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     rig: () => scene.cameraGroup,
     world: () => scene.scene,
     layers: {
-      rows: () => layerRows(inspector.layers(), views.get(), credits.get(), { ...audio.state, waiting: acknowledgement.waiting.length }),
+      rows: () => layerRows(inspector.layers(), views.get(), credits.get(), { ...audio.state, waiting: acknowledgement.waiting.length }, actions.scene()),
       run: (command) => {
         if (command.kind === 'show') { layers.setVisible(command.id, command.visible) }
         if (command.kind === 'solo') { layers.solo(command.id ?? layers.state.state.solo) }
@@ -590,6 +720,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
         if (command.kind === 'view') { switchView(command.id) }
         if (command.kind === 'home') { scene.home() }
         if (command.kind === 'acknowledge') { acknowledgement.acknowledgeAll() }
+        if (command.kind === 'scene') { void actions.runScene(command.intent, command.params) }
         if (command.kind === 'sound') {
           renderer.resumeAudio()
           if (command.muted !== undefined) { audio.setMuted(command.muted) }
@@ -598,7 +729,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
         }
       },
       subscribe: (listener) => {
-        const offs = [layers.subscribe(listener), views.subscribe(listener), credits.subscribe(listener), audio.store.subscribe(listener), acknowledgement.store.subscribe(listener)]
+        const offs = [layers.subscribe(listener), views.subscribe(listener), credits.subscribe(listener), audio.store.subscribe(listener), acknowledgement.store.subscribe(listener), semantics.subscribe(listener)]
         return () => offs.forEach((off) => off())
       },
     },
@@ -612,6 +743,95 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   }
 
   const agent = agentAllowed ? new AgentControl(socket, commands, openFor).start() : undefined
+
+  // A lesson's steps apply once its context is open and drawn, so they find the views and nodes they name.
+  const LESSON_OPEN_WAIT_MS = 15000
+  const openForLesson = async (request: OpenFeedRequest): Promise<OpenFeedAnswer> => {
+    const key = keyOf(request)
+    let offLoaded = (): void => {}
+    const drawn = new Promise<void>((resolve) => { offLoaded = renderer.on('loaded', () => resolve()) })
+    const answer = await openFor(request)
+    if (!answer.ok) { offLoaded(); return answer }
+    const started = Date.now()
+    await Promise.race([drawn, new Promise<void>((resolve) => setTimeout(resolve, LESSON_OPEN_WAIT_MS))])
+    offLoaded()
+    while (contextKey !== key && Date.now() - started < LESSON_OPEN_WAIT_MS) { await new Promise((resolve) => setTimeout(resolve, 50)) }
+    return answer
+  }
+  const axisValueOf = (node: string, axis: string): number | undefined => {
+    const record = renderer.record(node), space = currentView?.space
+    const spec = space?.system === 'cartesian' && (axis === 'x' || axis === 'y' || axis === 'z') ? space[axis]
+      : space?.system === 'polar' && (axis === 'radius' || axis === 'angle') ? space[axis] : undefined
+    if (!record || !spec) { return undefined }
+    const value = spec.coordinate ? semantics.get().coordinatesOf(record)[spec.coordinate] : Number(record.attrs?.[spec.property as string])
+    return value !== undefined && Number.isFinite(value) ? value : undefined
+  }
+  const lessons = new LessonRunner({
+    open: openForLesson,
+    commands,
+    runIntent: async (intent, target, params) => {
+      const feed = feeds.current
+      if (!feed) { return { ok: false, reason: 'no feed is open' } }
+      const answer = await feeds.runIntent({ feed, intent, target: target === 'scene' ? { scene: true } : isNodeRef(target) ? { node: target.node } : { link: { ...target.link } }, params })
+      if (!answer.ok) { return answer }
+      if (answer.result.type === 'details') { return { ok: true, details: answer.result.details } }
+      if (answer.result.type === 'delta') { return { ok: true, text: `${answer.result.changed} changes added to the scene` } }
+      return { ok: true, text: answer.result.text }
+    },
+    valueOf: (node, axis) => axisValueOf(node, axis),
+    describe: (axis, predicted, answer, tolerance, node) => {
+      const record = renderer.record(node)
+      const alike = record ? records().filter((other) => other.kind === record.kind).flatMap((other) => {
+        const value = axisValueOf(other.id, axis)
+        return value === undefined ? [] : [{ name: other.label || other.id, value }]
+      }) : []
+      return predictionTerms(axisWriting(currentView?.space, currentView?.foundation, axis), predicted, answer, tolerance, record?.label || node, alike)
+    },
+    clearSelection: () => selection.clear(),
+    showPrediction: (result, node) => showPrediction(result, node),
+    count: (kind) => queryScene(renderer, semantics.get(), { kind, limit: 1 }).total,
+    kindLabel: (kind) => semantics.get().kindLabel(kind, true).toLowerCase(),
+    now: () => Date.now(),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  })
+  void fetchLessons().then((offered) => lessons.offer(offered))
+
+  // A prediction is the viewer's own mark: drawn as reference geometry in the focus colour, never data, and checked as
+  // the viewer's own occurrence, through the same path as the viewer's derived changes of health.
+  let predictionMark: ReferenceItem[] = []
+  let predictionCount = 0
+  const mark = (id: string, at: [number, number, number], text: string): ReferenceItem[] => {
+    const size = 6, [x, y, z] = at
+    return [
+      { id: `${id}:cross`, kind: 'lines', segments: new Float32Array([x - size, y, z, x + size, y, z, x, y - size, z, x, y + size, z, x, y, z - size, x, y, z + size]), color: DEFAULT_THEME.linear('focus'), opacity: 1 },
+      { id: `${id}:label`, kind: 'labels', labels: [{ text, position: [x, y + 2 * size, z] }], color: DEFAULT_THEME.hex('focus') },
+    ]
+  }
+  const showPrediction = (result: PredictionResult | undefined, node?: string): void => {
+    if (!result || !node) { predictionMark = []; renderer.setReference([], 'prediction'); return }
+    const at = renderer.node(node)?.position()
+    renderer.setReference([...predictionMark, ...(at ? mark('answer', [at.x, at.y, at.z], 'Answer') : [])], 'prediction')
+    const activity = predictionActivity(result, node, `prediction-${++predictionCount}`, Date.now())
+    renderer.emitActivity(activity)
+    log.activity(activity)
+    heard(activity)
+  }
+  const raycaster = new Raycaster()
+  const onPredictClick = (event: MouseEvent): void => {
+    const predicting = lessons.state.phase === 'predicting' ? lessons.state.predicting : undefined
+    if (!predicting || !currentView) { return }
+    const plane = flatPlane(currentView.space)
+    if (!plane) { status.notify('warning', 'A prediction needs a flat view: a plane or a disc.'); return }
+    const rect = element.getBoundingClientRect()
+    raycaster.setFromCamera(new Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1), scene.camera)
+    const point = renderer.pickPlane(raycaster.ray, plane)
+    const value = point ? unplace(currentView.space, point)[predicting.axis as 'x'] : undefined
+    if (!point || value === undefined) { status.notify('warning', 'Place the prediction inside the view.'); return }
+    predictionMark = mark('predicted', point, 'Your prediction')
+    renderer.setReference(predictionMark, 'prediction')
+    lessons.predicted(value)
+  }
+  element.addEventListener('click', onPredictClick)
 
   const assistant = __ENABLE_ASSISTANT__ ? createAssistant({
     commands,
@@ -653,7 +873,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const unobservePerf = perf ? scene.observeFeed({ onMessage: (message) => { if (message.type === 'snapshot') { perf.snapshot() } } }) : undefined
 
   return {
-    scene, feeds, composition, room, selection, filter, layers, views, bearing, operator, semantics, inspector, actions, status, log, counts, presence, credits, immersive, agentAllowed, open, assistant,
+    scene, feeds, composition, room, selection, filter, layers, views, bearing, operator, semantics, inspector, actions, status, log, counts, presence, credits, immersive, agentAllowed, open, assistant, lessons,
     audio, acknowledgement,
     playCue: (cue): void => {
       renderer.resumeAudio()
@@ -675,6 +895,9 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     dispose: (): void => {
       clearInterval(logTimer)
       clearInterval(transitionTimer)
+      if (followTimer !== undefined) { clearTimeout(followTimer) }
+      element.removeEventListener('click', onPredictClick)
+      stopAlgorithm()
       window.removeEventListener('pointerdown', startAudio)
       window.removeEventListener('keydown', startAudio)
       socket.off('disconnect', onDisconnect)
@@ -699,6 +922,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       status.dispose()
       log.dispose()
       agent?.dispose()
+      lessons.stop()
       assistant?.dispose()
       bridge.dispose()
       composition.dispose()

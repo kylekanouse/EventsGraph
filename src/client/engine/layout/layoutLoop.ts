@@ -94,7 +94,7 @@ export const runLayoutLoop = (port: LayoutPort, clock: LoopClock = defaultClock)
         schedule()
         break
       case 'constrain':
-        session?.constrain(data.slot, data.axes)
+        session?.constrain(data.slot, data.axes, data.travelMs)
         postFrameSoon()
         schedule()
         break

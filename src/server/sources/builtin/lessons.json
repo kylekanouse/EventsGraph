@@ -1,0 +1,165 @@
+{
+  "lessons": [
+    {
+      "id": "sieve",
+      "title": "The sieve",
+      "summary": "How crossing out multiples leaves only the primes, and why the sieve can stop early.",
+      "context": { "oracle": "mathematics", "context": "sieve", "params": { "n": 100, "speed": 5 } },
+      "steps": [
+        {
+          "title": "Numbers in rows of ten",
+          "text": "These are the whole numbers from 2 to 100 in rows of ten, starting at the top left. None has been sieved yet. A prime is a number whose only divisors are 1 and itself. The sieve of Eratosthenes finds the primes by crossing out every number that has a smaller factor.",
+          "view": "square",
+          "layers": { "show": ["type:Unsieved", "type:SievedPrime", "type:SievedComposite", "type:SievedPrimePower"], "hide": ["relation:crossedOutBy"] },
+          "run": [{ "intent": "restart" }, { "intent": "pause" }]
+        },
+        {
+          "title": "2 is prime",
+          "text": "The first number, 2, has no number between 1 and itself to divide it, so it is prime. Every larger even number is 2 times something, so none of them is prime, and the sieve will cross them all out.",
+          "focus": "2",
+          "run": [{ "intent": "step" }]
+        },
+        {
+          "title": "Each prime crosses out its multiples",
+          "text": "Now the sieve runs on its own. Each number it reaches that has not been crossed out is prime, because no smaller prime divides it. That prime then crosses out its own multiples. Watch 2, 3, 5 and 7 take their turns; the next step waits until no number is left unsieved.",
+          "run": [{ "intent": "play" }],
+          "waitFor": { "kind": "Unsieved", "atMost": 0, "timeoutMs": 60000 }
+        },
+        {
+          "title": "Starting at the square",
+          "text": "49, which is 7 × 7, is the first number 7 crosses out. Every smaller multiple of 7, such as 14, 21 or 35, is also a multiple of 2, 3 or 5, a smaller prime, so it was crossed out already.",
+          "focus": "49"
+        },
+        {
+          "title": "Why the sieve stops at 7",
+          "text": "If a number up to 100 has a factor, it has one no larger than 10: if both factors of a product were larger than 10, the product would be larger than 100. Every prime up to 10, which is 2, 3, 5 and 7, has crossed out its multiples, so every number still standing is prime. There are 25 primes up to 100. The details of 97 show it has no divisors but 1 and itself.",
+          "focus": "97",
+          "run": [{ "intent": "factor", "on": "focus" }]
+        },
+        {
+          "title": "Gathered by the prime that crossed them out",
+          "text": "Here each crossed-out number is linked to the prime that crossed it out, which is its smallest prime factor, and linked numbers draw together. 2 crosses out 49 of the 99 numbers, every even number after itself. 3 crosses out only the odd multiples of 3 from 9, because the even ones went to 2. Larger primes cross out fewer still.",
+          "view": "cloud",
+          "layers": { "show": ["relation:crossedOutBy"] }
+        }
+      ]
+    },
+    {
+      "id": "times-tables",
+      "title": "Times tables",
+      "summary": "Curves that appear from straight chords when each number is joined to a multiple of itself on a clock face.",
+      "context": { "oracle": "mathematics", "context": "times-tables", "params": { "n": 200, "m": 2, "speed": 25 } },
+      "steps": [
+        {
+          "title": "Numbers on a clock face",
+          "text": "The numbers 0 to 199 sit around a circle like the hours on a clock, 0 at the top and counting clockwise. Counting mod 200 wraps round: 200 is 0 again, 201 is 1, and so on.",
+          "view": "clock",
+          "run": [{ "intent": "restart" }, { "intent": "pause" }]
+        },
+        {
+          "title": "Doubling",
+          "text": "Each number k is joined by a straight chord to 2k mod 200: 1 to 2, 30 to 60, and 150 to 100, because 300 wraps round to 100. Watch the chords appear one number at a time. As k goes once round the circle, 2k goes round twice, so the far end of each chord gains one turn on the near end. The chords then trace a curve with one point, a cardioid, shaped like a heart.",
+          "run": [{ "intent": "play" }]
+        },
+        {
+          "title": "A number that stays put",
+          "text": "2 × 0 is 0, so 0 is joined to nothing: doubling leaves it where it is. A number that multiplication sends to itself is called a fixed point.",
+          "focus": "0"
+        },
+        {
+          "title": "Two numbers, one target",
+          "text": "Both 50 and 150 are sent to 100, because 2 × 150 = 300, which is 100 more than 200. In the same way every even number except 0 has two numbers sent to it, and every odd number has none, since doubling only ever gives even numbers here. A number is drawn larger when more numbers are sent to it.",
+          "focus": "100"
+        },
+        {
+          "title": "Times three",
+          "text": "Now each k is joined to 3k mod 200. As k goes once round, 3k goes round three times, so the far end gains two turns on the near end, and the chords trace a curve with two points, a nephroid. With multiplier m the far end gains m − 1 turns, and the curve has m − 1 points.",
+          "run": [{ "intent": "multiplier", "params": { "m": 3 } }]
+        },
+        {
+          "title": "Test the rule",
+          "text": "Times four should give three points, because the far end gains three turns. The Scene section lets you choose other multipliers up to 10, and pause or step through the chords.",
+          "run": [{ "intent": "multiplier", "params": { "m": 4 } }]
+        }
+      ]
+    },
+    {
+      "id": "galton",
+      "title": "Why a bell curve",
+      "summary": "Why balls falling at random through pegs pile up in a predictable shape.",
+      "context": { "oracle": "mathematics", "context": "galton-board", "params": { "rows": 12, "balls": 1000, "speed": 25 } },
+      "steps": [
+        {
+          "title": "The board",
+          "text": "Balls fall from the top peg through 12 rows of pegs. At each peg a ball goes left or right with equal chance. It lands in one of 13 bins, numbered from 0 on the left to 12 on the right by how many times it went right.",
+          "view": "board",
+          "layers": { "hide": ["type:Expected"] },
+          "run": [{ "intent": "restart" }, { "intent": "pause" }]
+        },
+        {
+          "title": "One ball",
+          "text": "One ball has fallen. Which bin it reached depends only on how many of its 12 choices were rights.",
+          "run": [{ "intent": "step" }]
+        },
+        {
+          "title": "Counting the ways",
+          "text": "A ball reaches bin 6 by any path with 6 rights among its 12 choices. There are 924 such paths out of 4,096 in all, because each choice doubles the number of paths and 2 to the power 12 is 4,096. Bin 0 has just one path, all lefts. So a ball lands in bin 6 about 924 times as often as in bin 0.",
+          "focus": "b6"
+        },
+        {
+          "title": "Your prediction",
+          "text": "Before the balls fall, think about where most paths lead. Then all 1,000 balls fall, and your prediction is checked against the bin whose stack is tallest in this run. It is named by the bin nearest where you clicked, and it counts when that is the bin.",
+          "predict": { "prompt": "Where will the tallest stack be? Click on the board above that bin.", "axis": "x", "answer": "b6", "tolerance": 0.075 },
+          "run": [{ "intent": "play" }],
+          "waitFor": { "kind": "Ball", "atLeast": 1000, "timeoutMs": 90000 }
+        },
+        {
+          "title": "What theory expects",
+          "text": "The Expected bodies mark how many balls each bin should hold for the balls dropped so far: the number dropped times that bin's share of the 4,096 paths. They are theory, not balls, and they rose each time a ball landed.",
+          "layers": { "show": ["type:Expected"] }
+        },
+        {
+          "title": "The shape appears",
+          "text": "With a few balls the stacks are ragged, because chance has had little time to even out. As more fall, each bin's share of the balls comes closer to its share of the paths, so the stacks close in on the Expected marks. The counts are highest in the middle and fall away evenly on both sides, because the middle bins have the most paths. This shape is the binomial distribution, and with many rows it comes close to the bell-shaped normal curve.",
+          "focus": "e6"
+        },
+        {
+          "title": "Rare outcomes",
+          "text": "A ball in bin 0 needs 12 lefts in a row: one path out of 4,096, so in 1,000 balls you would expect it about a quarter of a time. A ball landing in a bin as unlikely as 1 in 100 is marked as notable when it happens.",
+          "focus": "b0"
+        }
+      ]
+    },
+    {
+      "id": "growth-race",
+      "title": "How big is 2²⁰?",
+      "summary": "Placing a power of two on an axis of powers of ten, and why doubling overtakes squaring.",
+      "context": { "oracle": "mathematics", "context": "growth-race", "params": { "upTo": 30, "speed": 5 } },
+      "steps": [
+        {
+          "title": "Five ways to grow",
+          "text": "Five functions of n climb together: n, n log₂ n, n², 2ⁿ (2 multiplied by itself n times) and n! (1 × 2 × … × n). Height is the value's power of ten, so each step up the axis is ten times larger than the one below it.",
+          "view": "race",
+          "run": [{ "intent": "restart" }, { "intent": "pause" }]
+        },
+        {
+          "title": "Where will 2²⁰ land?",
+          "text": "Before the race reaches n = 20, place where you think 2²⁰ lands on the axis of powers of ten. Then the race runs on to n = 20 and your prediction is checked against where 2²⁰ is. It is read as a power of ten, and it counts when it is within one power of ten of 2²⁰.",
+          "predict": { "prompt": "Click on the race at the height where you think 2²⁰ lands.", "axis": "y", "answer": "2²⁰ (2ⁿ)", "tolerance": 1 },
+          "run": [{ "intent": "play" }],
+          "waitFor": { "kind": "Exponential", "atLeast": 19, "timeoutMs": 60000 }
+        },
+        {
+          "title": "A little over a million",
+          "text": "2¹⁰ is 1,024, a little over a thousand. So 2²⁰, which is 2¹⁰ × 2¹⁰, is a little over a thousand thousand: 1,048,576, just above 10⁶, a million.",
+          "focus": "2²⁰ (2ⁿ)"
+        },
+        {
+          "title": "Doubling overtakes squaring",
+          "text": "Going from n to n + 1, 2ⁿ doubles, while n² grows by the factor ((n + 1)/n)², which is less than 2 once n is 3 or more. 2ⁿ and n² are equal at n = 2 and n = 4, and from n = 5 on 2ⁿ is ahead and stays ahead, because from then on it gains more each step. n! gains a factor of n + 1 each step, so it overtakes 2ⁿ at n = 4 and pulls away faster still.",
+          "run": [{ "intent": "play" }]
+        }
+      ]
+    }
+  ]
+}

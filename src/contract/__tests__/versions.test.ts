@@ -12,7 +12,7 @@ describe('contract versions', () => {
   it('speaks 8 to viewers and accepts sources declaring 2 to 8', () => {
     expect(CONTRACT_VERSION).toBe('8')
     expect([...SOURCE_VERSIONS]).toEqual(['2', '3', '4', '5', '6', '7', '8'])
-    ;['manifest-v2.json', 'manifest-v3.json', 'manifest-v4.json', 'manifest-v4-views.json', 'manifest-v5.json', 'manifest-v5-retain.json', 'manifest-v6-profile.json', 'manifest-v7.json'].forEach((name) => expect(SourceManifestSchema.safeParse(fixture(name)).success, name).toBe(true))
+    ;['manifest-v2.json', 'manifest-v3.json', 'manifest-v4.json', 'manifest-v4-views.json', 'manifest-v5.json', 'manifest-v5-retain.json', 'manifest-v6-profile.json', 'manifest-v7.json', 'manifest-v8-ground.json'].forEach((name) => expect(SourceManifestSchema.safeParse(fixture(name)).success, name).toBe(true))
   })
 
   it('serves no encoding profile: an older source\'s is accepted at the port and never passed on', () => {
@@ -86,5 +86,17 @@ describe('views in the manifest', () => {
     expect(ManifestSchema.safeParse(withViews([globe, globe])).success).toBe(false)
     expect(ManifestSchema.safeParse(withViews([{ ...globe, foundation: [{ id: 'c', primitive: 'lines', asset: 'https://example.com/coast.json' }] }])).success).toBe(false)
     expect(ManifestSchema.safeParse(withViews([{ ...globe, layers: [{ id: 'x', label: 'X', select: { kind: 'site' } }] }])).success).toBe(false)
+  })
+
+  it('takes generated ticks, axes through the origin, planes, spokes and value pairs as optional keys of contract 8', () => {
+    expect(ManifestSchema.safeParse(fixture('manifest-v8-ground.json')).success).toBe(true)
+    const base = fixture('manifest-v8-ground.json') as { contexts: Array<{ views: Array<{ foundation: Array<Record<string, unknown>> }> }> }
+    const withGenerate = (generate: unknown) => ({ ...base, contexts: [{ ...base.contexts[0], views: [{ ...base.contexts[0].views[0], foundation: [{ id: 'a', primitive: 'axis', generate }] }] }] })
+    expect(ManifestSchema.safeParse(withGenerate({ on: ['x', 'x'] })).success).toBe(false)
+    expect(ManifestSchema.safeParse(withGenerate({ ticks: { format: 'roman' } })).success).toBe(false)
+    expect(ManifestSchema.safeParse(withGenerate({ ticks: { step: 0 } })).success).toBe(false)
+    expect(ManifestSchema.safeParse(withGenerate({ ticks: { every: 2 } })).success).toBe(false)
+    expect(ManifestSchema.safeParse(withGenerate({ plane: 'yz' })).success).toBe(false)
+    expect(ManifestSchema.safeParse(withGenerate({ through: 'centre' })).success).toBe(false)
   })
 })

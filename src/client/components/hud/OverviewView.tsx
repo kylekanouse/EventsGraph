@@ -4,6 +4,7 @@ import { Viewer } from '../../app/Viewer'
 import { useStore } from '../hooks/useStore'
 import { plural } from '../../viewmodel/format'
 import Legend from './Legend'
+import SceneActions from './SceneActions'
 import { SectionTitle, SwatchDot } from './parts'
 import { HEALTH_LOOK } from '../../viewmodel/Semantics'
 import { healthSwatch } from '../../viewmodel/legend'
@@ -11,7 +12,8 @@ import { healthSwatch } from '../../viewmodel/legend'
 /**
  * OverviewView
  *
- * @description The feed, error rate, the worst entities, and the legend, whose kind rows show and hide kinds.
+ * @description The feed, error rate, the context's scene actions, the worst entities, and the legend, whose kind rows
+ *              show and hide kinds.
  */
 
 const OverviewView = ({ viewer }: { viewer: Viewer }) => {
@@ -30,6 +32,7 @@ const OverviewView = ({ viewer }: { viewer: Viewer }) => {
   return (
     <Box>
       <Typography variant="body2">{plural(overview.nodes, 'node')}, {log.errors60s ? `${plural(log.errors60s, 'error')} in the last minute` : 'no errors in the last minute'}</Typography>
+      <SceneActions viewer={viewer} />
       {overview.worst.length > 0 && (
         <>
           <SectionTitle>Needs attention</SectionTitle>

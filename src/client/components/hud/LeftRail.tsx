@@ -4,6 +4,7 @@ import StorageIcon from '@mui/icons-material/Storage'
 import GroupsIcon from '@mui/icons-material/Groups'
 import AddIcon from '@mui/icons-material/AddCircleOutline'
 import SmartToyIcon from '@mui/icons-material/SmartToyOutlined'
+import SchoolIcon from '@mui/icons-material/SchoolOutlined'
 import { OpenFeedRequest } from '../../../contract'
 import RoomClient from '../../room/RoomClient'
 import RequestControls from '../controls/requests/RequestControls'
@@ -12,6 +13,8 @@ import { CompositionControls } from '../../viewmodel/composition'
 import AddDataPanel from './AddDataPanel'
 import AssistantPanel from './AssistantPanel'
 import { AssistantControls } from '../../viewmodel/assistant/controls'
+import LessonRunner from '../../viewmodel/Lesson'
+import LessonPanel from './LessonPanel'
 
 // Mounted the first time it is shown and kept, so nothing is asked of the viewer's computer before then.
 const OnceShown = ({ shown, children }: { shown: boolean, children: React.ReactNode }) => {
@@ -20,16 +23,16 @@ const OnceShown = ({ shown, children }: { shown: boolean, children: React.ReactN
   return seen ? <Box sx={{ display: shown ? 'block' : 'none' }}>{children}</Box> : null
 }
 
-export type RailPanel = 'sources' | 'add' | 'room' | 'assistant' | undefined
+export type RailPanel = 'sources' | 'lessons' | 'add' | 'room' | 'assistant' | undefined
 
 /**
  * LeftRail
  *
- * @description Where feeds are opened, data added, rooms joined and the assistant asked: a narrow rail of icons, and the
- *              panel of the one chosen.
+ * @description Where feeds are opened, lessons followed, data added, rooms joined and the assistant asked: a narrow rail
+ *              of icons, and the panel of the one chosen.
  */
 
-const LeftRail = ({ panel, onPanel, onOpen, selectedRequest, room, composition, assistant }: {
+const LeftRail = ({ panel, onPanel, onOpen, selectedRequest, room, composition, assistant, lessons }: {
   panel: RailPanel
   onPanel: (panel: RailPanel) => void
   onOpen: (request: OpenFeedRequest) => void
@@ -37,12 +40,18 @@ const LeftRail = ({ panel, onPanel, onOpen, selectedRequest, room, composition, 
   room?: RoomClient
   composition?: CompositionControls
   assistant?: AssistantControls
+  lessons?: LessonRunner
 }) => (
   <Box className="eg-left-rail" sx={{ display: 'flex', height: '100%', alignItems: 'flex-start' }}>
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, p: 0.5, bgcolor: 'background.paper', borderRight: 1, borderBottom: 1, borderColor: 'divider', borderBottomRightRadius: 8 }}>
       <Tooltip title="Sources" placement="right">
         <IconButton aria-label="Sources" aria-pressed={panel === 'sources'} color={panel === 'sources' ? 'primary' : 'default'} onClick={() => onPanel(panel === 'sources' ? undefined : 'sources')}><StorageIcon /></IconButton>
       </Tooltip>
+      {lessons && (
+        <Tooltip title="Lessons" placement="right">
+          <IconButton aria-label="Lessons" aria-pressed={panel === 'lessons'} color={panel === 'lessons' ? 'primary' : 'default'} onClick={() => onPanel(panel === 'lessons' ? undefined : 'lessons')}><SchoolIcon /></IconButton>
+        </Tooltip>
+      )}
       {composition && (
         <Tooltip title="Add data" placement="right">
           <IconButton aria-label="Add data" aria-pressed={panel === 'add'} color={panel === 'add' ? 'primary' : 'default'} onClick={() => onPanel(panel === 'add' ? undefined : 'add')}><AddIcon /></IconButton>
@@ -63,6 +72,7 @@ const LeftRail = ({ panel, onPanel, onOpen, selectedRequest, room, composition, 
       <Box sx={{ display: panel === 'sources' ? 'block' : 'none' }}>
         <RequestControls onControlsUpdate={onOpen} selected={selectedRequest} />
       </Box>
+      {lessons && panel === 'lessons' && <LessonPanel lessons={lessons} />}
       {composition && panel === 'add' && <AddDataPanel composition={composition} />}
       {room && panel === 'room' && <RoomControls room={room} />}
       {__ENABLE_ASSISTANT__ && assistant && <OnceShown shown={panel === 'assistant'}><AssistantPanel assistant={assistant} /></OnceShown>}

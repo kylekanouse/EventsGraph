@@ -199,3 +199,102 @@ describe('foundations beyond geography', () => {
     expect(generate({ id: 'plan', primitive: 'image' }, tiers, undefined)).toEqual([])
   })
 })
+
+describe('mathematical ground', () => {
+
+  const labelsOf = (items: ReferenceItem[]): Array<{ text: string, position: [number, number, number] }> => {
+    const found = items.find((item) => item.kind === 'labels')
+    return found?.kind === 'labels' ? found.labels : []
+  }
+
+  const line: SpaceSpec = { system: 'cartesian', x: { property: 'value', domain: [0, 20000], range: [-400, 400], constraint: 'pin' } }
+  const logLine: SpaceSpec = { system: 'cartesian', x: { property: 'value', scale: 'log', domain: [1, 20000], range: [-400, 400], constraint: 'pin' } }
+  const plane: SpaceSpec = {
+    system: 'cartesian',
+    x: { property: 'a', domain: [-10, 10], range: [-200, 200], constraint: 'pin' },
+    y: { property: 'b', domain: [-5, 15], range: [-100, 300], constraint: 'pin' },
+    z: { property: 'c', domain: [0, 1], range: [0, 0], constraint: 'pin' },
+  }
+  const clock: SpaceSpec = { system: 'polar', radius: { property: 'k', domain: [0, 1], range: [240, 240], constraint: 'pin' }, angle: { property: 'turn', domain: [0, 360], range: [0, 360], constraint: 'pin' } }
+  const disc: SpaceSpec = { system: 'polar', radius: { property: 'r', domain: [0, 10], range: [0, 200], constraint: 'pin' }, angle: { property: 'turn', domain: [0, 360], range: [0, 360] } }
+
+  it('generate ticks on a linear axis from its domain, labelled majors with marks at each', () => {
+    const items = generate({ id: 'n', primitive: 'axis', generate: { axis: 'x', ticks: { step: 5000 } } }, line)
+    expect(labelsOf(items).map((l) => [l.text, l.position[0]])).toEqual([['0', -400], ['5,000', -200], ['10,000', 0], ['15,000', 200], ['20,000', 400]])
+    expect(segments(items).length).toBe((1 + 5) * 6)
+  })
+
+  it('generate decade ticks on a log axis, with minor marks unlabelled', () => {
+    const items = generate({ id: 'n', primitive: 'axis', generate: { axis: 'x', ticks: { minor: true, format: 'words' } } }, logLine)
+    expect(labelsOf(items).map((l) => l.text)).toEqual(['1', '10', '100', '1 thousand', '10 thousand'])
+    expect(labelsOf(items)[3].position[0]).toBeCloseTo(-400 + 800 * 3 / Math.log10(20000), 6)
+    expect(segments(items).length / 6 - 1).toBe(9 * 4 + 2)
+  })
+
+  it('read the power format on a linear axis as exponents, and listed values still win', () => {
+    const exponents: SpaceSpec = { system: 'cartesian', y: { property: 'log10', domain: [0, 160], range: [-150, 250], constraint: 'pin' } }
+    expect(labelsOf(generate({ id: 'p', primitive: 'axis', generate: { axis: 'y', ticks: { step: 40, format: 'power' } } }, exponents)).map((l) => l.text)).toEqual(['10⁰', '10⁴⁰', '10⁸⁰', '10¹²⁰', '10¹⁶⁰'])
+    expect(labelsOf(generate({ id: 'p', primitive: 'axis', generate: { axis: 'y', values: [100], labels: ['a googol'], ticks: { step: 40 } } }, exponents)).map((l) => l.text)).toEqual(['a googol'])
+  })
+
+  it('draw an axis through the other axes\' value 0 when asked, and along their edge by default', () => {
+    const through = segments(generate({ id: 'x', primitive: 'axis', generate: { axis: 'x', through: 'origin' } }, plane))
+    expect([through[1], through[4]]).toEqual([0, 0])
+    const edge = segments(generate({ id: 'x', primitive: 'axis', generate: { axis: 'x' } }, plane))
+    expect([edge[1], edge[4]]).toEqual([-100, -100])
+    const y = segments(generate({ id: 'y', primitive: 'axis', generate: { axis: 'y', through: 'origin' } }, plane))
+    expect([y[0], y[3]]).toEqual([0, 0])
+  })
+
+  it('lay a cartesian grid in the plane asked for, through the origin when asked, else on the floor', () => {
+    const floor = segments(generate({ id: 'g', primitive: 'grid', generate: { step: 100 } }, line))
+    for (let i = 1; i < floor.length; i += 3) { expect(floor[i]).toBe(0) }
+    const wall = segments(generate({ id: 'g', primitive: 'grid', generate: { step: 100, plane: 'xy', through: 'origin' } }, plane))
+    for (let i = 2; i < wall.length; i += 3) { expect(wall[i]).toBe(0) }
+    const xs = new Set<number>()
+    for (let i = 0; i < wall.length; i += 6) { if (wall[i] === wall[i + 3]) { xs.add(wall[i]) } }
+    expect(xs.has(0)).toBe(true)
+  })
+
+  it('draw a polar grid as rings at the radius axis\'s values crossed by spokes every step', () => {
+    const s = segments(generate({ id: 'g', primitive: 'grid', generate: { values: [5, 10], step: 90 } }, disc))
+    expect(s.length).toBe((2 * 96 + 4) * 6)
+    expect(Math.hypot(s[0], s[2])).toBeCloseTo(100)
+    expect(segments(generate({ id: 'g', primitive: 'grid' }, disc)).length).toBe((4 * 96 + 12) * 6)
+  })
+
+  it('draw spokes on a clock face at every step of the angle axis, labelled beyond the rim', () => {
+    const items = generate({ id: 's', primitive: 'shells', generate: { axis: 'angle', step: 90, labels: ['0', 'n/4', 'n/2', '3n/4'] } }, clock)
+    expect(segments(items).length).toBe(4 * 6)
+    const rim = labelsOf(items)
+    expect(rim.map((l) => l.text)).toEqual(['0', 'n/4', 'n/2', '3n/4'])
+    expect(rim[1].position[0]).toBeCloseTo(240 * 1.08)
+    expect(rim[0].position[2]).toBeCloseTo(-240 * 1.08)
+    expect(segments(generate({ id: 's', primitive: 'shells', generate: { axis: 'angle', step: 1 } }, clock)).length).toBe(360 * 6)
+    expect(segments(generate({ id: 'r', primitive: 'shells', generate: { values: [1] } }, clock)).length).toBe(96 * 6)
+  })
+
+  it('draw an asset\'s lines in a cartesian space as values of the axes it names, breaking where a point falls outside', () => {
+    const curve = { lines: [[0, 0, 10, 10, 20, 20, 30, 30], [-10, 5, 0, 5]] }
+    const s = segments(generate({ id: 'c', primitive: 'lines', asset: 'x', generate: { on: ['x', 'y'] } }, plane, curve))
+    expect(s.length).toBe(2 * 6)
+    expect([s[0], s[1], s[3], s[4]]).toEqual([0, 0, 200, 200])
+    expect([s[6], s[7], s[9], s[10]]).toEqual([-200, 100, 0, 100])
+    expect(segments(generate({ id: 'c', primitive: 'lines', asset: 'x' }, plane, curve))).toEqual(new Float32Array())
+    const log = segments(generate({ id: 'c', primitive: 'lines', asset: 'x', generate: { on: ['x', 'y'] } }, logLine, { lines: [[0, 0, 10, 3, 100, 6, 1000, 9]] }))
+    expect(log.length).toBe(2 * 6)
+    expect(log[4]).toBe(6)
+  })
+
+  it('draw an asset\'s lines in a polar space by radius and angle', () => {
+    const s = segments(generate({ id: 'c', primitive: 'lines', asset: 'x', generate: { on: ['angle', 'radius'] } }, disc, { lines: [[0, 10, 90, 10]] }))
+    expect(Array.from(s).map((v) => Math.round(v) + 0)).toEqual([0, 0, -200, 200, 0, 0])
+  })
+
+  it('place labels by `at` in cartesian and polar spaces, and by longitude and latitude only on a sphere', () => {
+    const asset = { labels: [{ text: 'a thousand', at: [1000, 0] as [number, number] }, { text: 'Tokyo', lon: 139.7, lat: 35.7 }] }
+    expect(labelsOf(generate({ id: 'l', primitive: 'labels', asset: 'x', generate: { on: ['x', 'y'] } }, logLine, asset)).map((l) => [l.text, l.position])).toEqual([['a thousand', [-400 + 800 * 3 / Math.log10(20000), 0, 0]]])
+    expect(labelsOf(generate({ id: 'l', primitive: 'labels', asset: 'x', generate: { on: ['radius', 'angle'] } }, disc, { labels: [{ text: 'east', at: [10, 90] }] }))[0].position.map((v) => Math.round(v) + 0)).toEqual([200, 0, 0])
+    expect(labelsOf(generate({ id: 'l', primitive: 'labels', asset: 'x' }, globe, asset)).map((l) => l.text)).toEqual(['Tokyo'])
+  })
+})

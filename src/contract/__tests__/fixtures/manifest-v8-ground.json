@@ -1,0 +1,34 @@
+{
+  "contractVersion": "8",
+  "oracle": { "id": "numbers", "label": "Numbers" },
+  "contexts": [
+    {
+      "id": "line",
+      "label": "Line",
+      "streamable": false,
+      "fields": { "node": [{ "key": "value", "type": "number", "role": "position", "coordinate": "value" }, { "key": "turn", "type": "number", "role": "position" }] },
+      "views": [
+        {
+          "id": "line-log",
+          "label": "Number line (log)",
+          "space": { "system": "cartesian", "x": { "property": "value", "scale": "log", "domain": [1, 20000], "range": [-400, 400], "constraint": "pin" } },
+          "foundation": [
+            { "id": "axis", "primitive": "axis", "generate": { "axis": "x", "through": "origin", "ticks": { "decades": true, "minor": true, "format": "words" } } },
+            { "id": "plane", "primitive": "grid", "generate": { "step": 50, "plane": "xy", "through": "origin" } },
+            { "id": "curve", "primitive": "lines", "asset": "curve-identity", "generate": { "on": ["x", "y"] } },
+            { "id": "marks", "primitive": "labels", "asset": "landmarks-powers-of-ten", "generate": { "on": ["x", "y"] } }
+          ]
+        },
+        {
+          "id": "clock",
+          "label": "Clock",
+          "space": { "system": "polar", "radius": { "property": "value", "domain": [0, 1], "range": [240, 240] }, "angle": { "property": "turn", "domain": [0, 360], "range": [0, 360] } },
+          "foundation": [
+            { "id": "spokes", "primitive": "shells", "generate": { "axis": "angle", "step": 30, "ticks": { "format": "plain" } } },
+            { "id": "disc", "primitive": "grid", "generate": { "values": [0.5, 1], "step": 45 } }
+          ]
+        }
+      ]
+    }
+  ]
+}

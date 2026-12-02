@@ -23,6 +23,7 @@ const commands = (): SceneCommands & { restored: unknown[] } => {
     focus: (ref) => 'node' in ref && ref.node === 'gone' ? { ok: false, reason: 'node gone is hidden by the layers' } : { ok: true },
     filterKinds: (kinds) => ({ shown: kinds ? 1 : 3, hidden: kinds ? 2 : 0 }),
     chooseView: (id) => ({ ok: true, view: id }),
+    setLayers: (change) => change.show?.includes('nope') ? { ok: false, reason: 'no layer nope; the layers are type:service' } : { ok: true, layers: change },
     home: vi.fn(),
     describeScene: () => ({ nodeCount: 2, focused: { id: 'a', label: 'A' }, nodes: [{ id: 'a', label: 'A', kind: 'service' }], views: [{ id: 'map', label: 'Map' }] }),
     details: (ref) => 'node' in ref ? details(ref.node) : undefined,
@@ -128,6 +129,12 @@ describe('the assistant tool executor', () => {
     if (outcome.ok && outcome.undo) { tools.undo(outcome.undo) }
     expect(scene.restored).toEqual([{ details: false, layers: { visible: {}, opacity: {}, min: {} }, view: 'graph' }])
     expect(await tools.run(callOf('focus', {}, { node: 'gone' }), signal)).toEqual({ ok: false, reason: 'node gone is hidden by the layers' })
+  })
+
+  it('shows and hides layers through the scene commands, undoably, and passes on a refusal naming the layers', async () => {
+    const { tools } = setup()
+    expect(await tools.run(callOf('set_layers', { show: ['type:service'], hide: ['relation:calls'] }), signal)).toMatchObject({ ok: true, result: { layers: { show: ['type:service'], hide: ['relation:calls'] } }, undo: { label: 'Layers' } })
+    expect(await tools.run(callOf('set_layers', { show: ['nope'] }), signal)).toEqual({ ok: false, reason: 'no layer nope; the layers are type:service' })
   })
 
   it('runs a read through the viewer\'s action path, paced, and refuses the viewer\'s own data', async () => {

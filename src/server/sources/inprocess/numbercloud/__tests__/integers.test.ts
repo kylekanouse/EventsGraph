@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  SIZES, SIZE_VALUES, bigOmega, buildIntegers, divisorCount, divisorSum, divisorsOf, factorise, integersFor, isPrime, kindOf, totient,
+  SIZES, SIZE_VALUES, bigOmega, buildIntegers, divisorCount, divisorSum, divisorsOf, factorise, integersFor, isPrime, kindOf, primeCounts, primeEstimate, totient, ulamCell,
 } from '../domain/integers'
 
 describe('the integers and their divisors', () => {
@@ -72,6 +72,25 @@ describe('the integers and their divisors', () => {
     }
     expect(best).toBe(80)
     expect(at).toEqual([15120, 18480])
+  })
+
+  it('counts the primes up to each n: 4 to 10, 25 to 100, 168 to 1,000, 1,229 to 10,000', () => {
+    const counts = primeCounts(integersFor('xl'))
+    expect([counts[2], counts[10], counts[100], counts[1000], counts[10000], counts[20000]]).toEqual([1, 4, 25, 168, 1229, 2262])
+    expect(primeCounts(integersFor('xl'))).toBe(counts)
+    expect(primeEstimate(10000)).toBeCloseTo(1085.736, 3)
+  })
+
+  it('walks the Ulam spiral anticlockwise from 1 at the origin, each ring ending on an odd square', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => { const { x, y } = ulamCell(n); return [x, y] })).toEqual([[0, 0], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1], [2, -1]])
+    ;[1, 2, 3, 70].forEach((k) => expect(ulamCell((2 * k + 1) ** 2)).toEqual({ x: k, y: -k }))
+    const seen = new Set<string>()
+    for (let n = 1; n <= 10000; n++) {
+      const { x, y } = ulamCell(n), next = ulamCell(n + 1)
+      expect(Math.abs(next.x - x) + Math.abs(next.y - y)).toBe(1)
+      seen.add(`${x},${y}`)
+    }
+    expect(seen.size).toBe(10000)
   })
 
   it('lists the sizes in order', () => {

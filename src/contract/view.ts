@@ -49,20 +49,40 @@ export const ScaleSchema = z.object({ metres: z.number().positive().max(100), he
 
 export const PoseSchema = z.object({ position: Point, target: Point }).strict()
 
+export const SPACE_AXES = ['x', 'y', 'z', 'radius', 'angle'] as const
+
+export const TICK_FORMATS = ['plain', 'power', 'words'] as const
+
+const SpaceAxis = z.enum(SPACE_AXES)
+
+// Generated from the axis's domain; listed `values` win over them.
+export const TicksSpecSchema = z.object({
+  step: z.number().positive().finite().optional(),
+  decades: z.boolean().optional(),
+  minor: z.boolean().optional(),
+  format: z.enum(TICK_FORMATS).optional(),
+}).strict()
+
 export const FoundationSpecSchema = z.object({
   id: Key,
   label: Label.optional(),
   hint: Label.optional(),
   primitive: z.enum(['axis', 'grid', 'shells', 'bands', 'surface', 'lines', 'areas', 'labels', 'image']),
   asset: AssetId.optional(),
-  // step: grid spacing (degrees on a sphere). values: where shells, bands or ticks go, in the axis's own units.
-  // axis: which axis bands and an axis line follow. labels: text for each value. An image lies flat across the
-  // extent at the first value of the y axis, or on its floor.
+  // step: grid spacing (degrees on a sphere and for spokes). values: where shells, bands, spokes or ticks go, in the
+  // axis's own units. axis: which axis bands, an axis line or spokes (angle) follow. labels: text for each value. An
+  // image lies flat across the extent at the first value of the y axis, or on its floor. on: which axes an asset's
+  // pairs are values of, in a cartesian or polar space. through: an axis or grid at the other axes' value 0, or at
+  // their edge. plane: the plane a cartesian grid lies in.
   generate: z.object({
     step: z.number().positive().max(360).optional(),
     values: z.array(z.union([Finite, z.string().max(200)])).max(100).optional(),
-    axis: z.enum(['x', 'y', 'z', 'radius']).optional(),
+    axis: SpaceAxis.optional(),
     labels: z.array(z.string().max(200)).max(100).optional(),
+    ticks: TicksSpecSchema.optional(),
+    on: z.tuple([SpaceAxis, SpaceAxis]).refine(([a, b]) => a !== b, { message: 'two different axes' }).optional(),
+    through: z.enum(['origin', 'edge']).optional(),
+    plane: z.enum(['xz', 'xy']).optional(),
   }).strict().optional(),
   style: z.object({ color: z.string().min(1).max(64).optional(), opacity: z.number().min(0).max(1).optional(), dashed: z.boolean().optional() }).strict().optional(),
   visible: z.boolean().optional(),
@@ -139,6 +159,9 @@ export type Scale = z.infer<typeof ScaleSchema>
 export type Pose = z.infer<typeof PoseSchema>
 export type FoundationSpec = z.infer<typeof FoundationSpecSchema>
 export type FoundationStyle = NonNullable<FoundationSpec['style']>
+export type TicksSpec = z.infer<typeof TicksSpecSchema>
+export type SpaceAxis = typeof SPACE_AXES[number]
+export type TickFormat = typeof TICK_FORMATS[number]
 export type ViewMatch = z.infer<typeof ViewMatchSchema>
 export type RangeFilter = z.infer<typeof RangeFilterSchema>
 export type LayerSpec = z.infer<typeof LayerSpecSchema>

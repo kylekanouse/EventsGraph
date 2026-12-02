@@ -166,6 +166,12 @@ export const assistantTools = (deps: AssistantToolDeps): ToolExecutor => {
         const answer = commands.chooseView(args.view as string)
         return answer.ok ? ok({ view: args.view }, `switched to the ${String(args.view)} view`, undo) : refuse(answer.reason)
       }
+      case 'set_layers': {
+        const change = { show: args.show as string[] | undefined, hide: args.hide as string[] | undefined, solo: args.solo as string | undefined }
+        const undo = undoable(call, 'Layers')
+        const answer = commands.setLayers(change)
+        return answer.ok ? ok({ layers: change }, 'changed the layers', undo) : refuse(answer.reason)
+      }
       case 'home':
         commands.home()
         return ok({ home: true }, 'moved the camera home')

@@ -1,7 +1,7 @@
 import fs from 'fs'
 import { search } from 'jmespath'
 import { z } from '../../contract/zod'
-import { LegacyActionSchema, SourceContextSchema, AssetSchema, EntityTypeSchema, ExpressionSchema, IntentSchema, ManifestContextSchema, OperationSchema, ResolverSchema, TranslationSchema, ViewOverlaySchema } from '../../contract'
+import { LegacyActionSchema, SourceContextSchema, AssetSchema, EntityTypeSchema, ExpressionSchema, FeaturedEntrySchema, IntentSchema, MAX_FEATURED, ManifestContextSchema, OperationSchema, ResolverSchema, TranslationSchema, ViewOverlaySchema } from '../../contract'
 import { compile } from '../../compose/translate/expression'
 import { compileProjection } from '../../compose/translate/project'
 import { compileTranslation } from '../../compose/translate/translate'
@@ -266,6 +266,8 @@ export const SourcesConfigSchema = z.object({
   assets: z.array(AssetSchema).max(200).default([]),
   views: z.record(OverlayKey, ViewOverlaySchema).default({}),
   composites: z.array(CompositeConfigSchema).max(50).default([]),
+  // Replaces Events Graph's own featured contexts; an empty list features none.
+  featured: z.array(FeaturedEntrySchema).max(MAX_FEATURED).optional(),
 }).strict().superRefine((config, ctx) => {
   const composites = new Set<string>()
   config.composites.forEach(({ id }, i) => {

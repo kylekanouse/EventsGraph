@@ -106,6 +106,29 @@ describe('LayoutSession', () => {
     nodes.forEach((n) => expect(session.position(n.slot)).toEqual([n.slot * 10, -n.slot, 3]))
   })
 
+  it('moves a node to a new constraint over its travel time, eased, and keeps running until it arrives', () => {
+    let now = 0
+    const session = new LayoutSession(DEFAULT_LAYOUT_PARAMS, () => now)
+    const nodes = Array.from({ length: 3 }, (_, i) => ({ slot: i, x: 0, y: 0, z: 0 }))
+    session.apply({ addNodes: nodes, alpha: 1 })
+    nodes.forEach((n) => session.constrain(n.slot, { x: 0, y: 0, z: 0 }))
+    run(session)
+    session.constrain(0, { x: 100, y: 0, z: 0 }, 900)
+    expect(session.running).toBe(true)
+    session.tick()
+    expect(session.position(0)![0]).toBeLessThan(1)
+    now = 450
+    session.tick()
+    expect(session.position(0)![0]).toBeCloseTo(50, 0)
+    now = 900
+    expect(session.tick()).toBe(true)
+    expect(session.position(0)![0]).toBeCloseTo(100, 6)
+    expect(session.travelling).toBe(false)
+    expect(run(session)).toBeLessThanOrEqual(1)
+    session.constrain(1, { x: 40, y: 0, z: 0 })
+    expect(session.position(1)![0]).toBe(40)
+  })
+
   it('runs as before when one axis is left free', () => {
     const session = new LayoutSession(DEFAULT_LAYOUT_PARAMS)
     const nodes = Array.from({ length: 20 }, (_, i) => ({ slot: i, x: i, y: 0, z: 0 }))

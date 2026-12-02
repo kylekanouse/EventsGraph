@@ -3,7 +3,9 @@ import {
 } from 'd3-force-3d'
 import { Axis, AxisConstraint, LayoutForces, LayoutParams, PullTarget, TopologyChange } from './layoutProtocol'
 
-type SimNode = SimulationNode & { slot: number, charge?: number, fixed?: AxisConstraint, pull?: PullTarget, held?: boolean }
+interface Travel { from: AxisConstraint, startedAt: number, ms: number }
+
+type SimNode = SimulationNode & { slot: number, charge?: number, fixed?: AxisConstraint, pull?: PullTarget, held?: boolean, travel?: Travel }
 
 const AXES: Axis[] = ['x', 'y', 'z']
 
@@ -144,11 +146,33 @@ export default class LayoutSession {
     return reached
   }
 
-  // Each axis is held at its constraint, at its current position while the node is held for a local run, or free.
+  // Each axis is held at its constraint (on the way to it while travelling), at its current position while the node
+  // is held for a local run, or free.
   private _settle(node: SimNode): void {
-    node.fx = node.fixed?.x ?? (node.held ? node.x : null)
-    node.fy = node.fixed?.y ?? (node.held ? node.y : null)
-    node.fz = node.fixed?.z ?? (node.held ? node.z : null)
+    const at = (axis: Axis): number | undefined => {
+      const to = node.fixed?.[axis], from = node.travel?.from[axis]
+      if (to === undefined || from === undefined || !node.travel) { return to }
+      const t = Math.min(1, Math.max(0, (this._now() - node.travel.startedAt) / node.travel.ms))
+      const eased = t * t * (3 - 2 * t)
+      return from + (to - from) * eased
+    }
+    node.fx = at('x') ?? (node.held ? node.x : null)
+    node.fy = at('y') ?? (node.held ? node.y : null)
+    node.fz = at('z') ?? (node.held ? node.z : null)
+  }
+
+  private _travelling: Set<SimNode> = new Set()
+
+  // Moves each travelling node a step along its way, and ends the travel of those that have arrived.
+  private _travel(): void {
+    this._travelling.forEach((node) => {
+      this._settle(node)
+      if (node.travel && this._now() - node.travel.startedAt >= node.travel.ms) {
+        node.travel = undefined
+        this._travelling.delete(node)
+        this._settle(node)
+      }
+    })
   }
 
   private _setNode(slot: number, node: SimNode | undefined): void {
@@ -285,22 +309,29 @@ export default class LayoutSession {
     this._start(alpha)
   }
 
-  // Replaces the node's constraint: the named axes jump to their values and stay there; the others are free.
-  constrain(slot: number, axes: AxisConstraint): void {
+  // Replaces the node's constraint: the named axes jump to their values, or travel there over travelMs, and stay there;
+  // the others are free.
+  constrain(slot: number, axes: AxisConstraint, travelMs?: number): void {
     const node = this._nodes[slot]
     if (!node) { return }
     const wasPinned = fixedAll(node)
-    const fixed: AxisConstraint = {}
+    const fixed: AxisConstraint = {}, from: AxisConstraint = {}
     AXES.forEach((axis) => {
       const value = axes[axis]
-      if (value !== undefined && Number.isFinite(value)) { fixed[axis] = value; node[axis] = value }
+      if (value === undefined || !Number.isFinite(value)) { return }
+      fixed[axis] = value
+      if (travelMs && travelMs > 0) { from[axis] = node[axis] as number } else { node[axis] = value }
     })
     node.fixed = Object.keys(fixed).length ? fixed : undefined
+    node.travel = travelMs && travelMs > 0 && Object.keys(from).length ? { from, startedAt: this._now(), ms: travelMs } : undefined
+    if (node.travel) { this._travelling.add(node) } else { this._travelling.delete(node) }
     this._settle(node)
     const pinned = fixedAll(node)
     if (pinned !== wasPinned) { this._pinned += pinned ? 1 : -1 }
-    if (this._suspended && !pinned) { this._start(this._sim.alpha()) }
+    if (node.travel) { this._start(this._sim.alpha()) } else if (this._suspended && !pinned) { this._start(this._sim.alpha()) }
   }
+
+  get travelling(): boolean { return this._travelling.size > 0 }
 
   pull(slot: number, target: PullTarget | undefined): void {
     const node = this._nodes[slot]
@@ -334,15 +365,16 @@ export default class LayoutSession {
 
     if (!this.running) { return false }
 
+    this._travel()
     this._sim.tick()
     this._ticks++
 
     const pinned = this._allPinned()
 
-    const done = pinned
+    const done = !this.travelling && (pinned
       || this._sim.alpha() < this._params.alphaMin
       || (this._now() - this._startedAt) > this._params.cooldownMs
-      || this._ticks >= this._params.cooldownTicks
+      || this._ticks >= this._params.cooldownTicks)
 
     if (done) {
       this._running = false

@@ -26,6 +26,31 @@ export const availableActions = (intents: ReadonlyArray<Intent> | undefined, ref
     return url ? [{ ...base, url }] : []
   })
 
+export interface SceneAction {
+  id: string
+  label: string
+  description?: string
+  // An action whose one parameter is an enumeration is offered once per value.
+  param?: { name: string, title: string, options: Array<string | number> }
+}
+
+/**
+ * sceneActions
+ *
+ * @description The reads a context declares on the whole scene that the viewer can offer as controls, in
+ *              declaration order: those with no parameters, and those whose only parameter is an enumeration. Others
+ *              are left to the assistant and agents. Nothing is read from an intent's id.
+ */
+
+export const sceneActions = (intents: ReadonlyArray<Intent> | undefined): SceneAction[] =>
+  (intents || []).filter((intent) => intent.target === 'scene' && intent.effect === 'read').flatMap((intent): SceneAction[] => {
+    const base = { id: intent.intent, label: intent.label, ...(intent.description ? { description: intent.description } : {}) }
+    const properties = Object.entries(intent.params?.properties ?? {})
+    if (!properties.length) { return [base] }
+    const [name, property] = properties[0]
+    return properties.length === 1 && property.enum?.length ? [{ ...base, param: { name, title: property.title ?? name, options: [...property.enum] } }] : []
+  })
+
 export const canDescribe = (intents: ReadonlyArray<Intent> | undefined, ref: EntityRef, record: Readonly<Node> | Readonly<Link>): boolean =>
   (intents || []).some((intent) => intent.intent === 'describe' && applies(intent, ref, record))
 
@@ -98,6 +123,21 @@ export default class ActionClient {
     } finally {
       const running = { ...this.store.get().running }
       delete running[key]
+      this.store.set({ ...this.store.get(), running })
+    }
+  }
+
+  async runScene(feed: string, intent: string, params: Record<string, unknown>): Promise<ActionOutcome> {
+    this.store.set({ ...this.store.get(), running: { ...this.store.get().running, scene: intent } })
+    try {
+      const answer = await this._send({ feed, intent, target: { scene: true }, params })
+      if (!answer.ok) { return answer }
+      if (answer.result.type === 'details') { return { ok: true, details: answer.result.details } }
+      if (answer.result.type === 'delta') { return { ok: true, text: answer.result.changed === 1 ? '1 change added to the scene' : `${answer.result.changed} changes added to the scene` } }
+      return { ok: true, text: answer.result.text }
+    } finally {
+      const running = { ...this.store.get().running }
+      delete running.scene
       this.store.set({ ...this.store.get(), running })
     }
   }

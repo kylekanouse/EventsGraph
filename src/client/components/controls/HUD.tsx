@@ -63,7 +63,7 @@ const HUD = ({ onRequestControlsUpdate, room, selectedRequest, viewer }: IHUDPro
       {viewer && <div className='hud-status'><StatusBar viewer={viewer} onShowErrors={showErrors} /></div>}
       {panels && (
         <div className='hud-left'>
-          <LeftRail panel={rail} onPanel={setRail} onOpen={onRequestControlsUpdate} selectedRequest={selectedRequest} room={room} composition={viewer?.composition} assistant={viewer?.assistant} />
+          <LeftRail panel={rail} onPanel={setRail} onOpen={onRequestControlsUpdate} selectedRequest={selectedRequest} room={room} composition={viewer?.composition} assistant={viewer?.assistant} lessons={viewer?.lessons} />
         </div>
       )}
       {viewer && panels && <div className='hud-right'><ContextPanel viewer={viewer} /></div>}

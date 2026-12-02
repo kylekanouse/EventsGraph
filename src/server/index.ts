@@ -13,6 +13,8 @@ import rateLimit from 'express-rate-limit'
 import initializeSocketIO from "./transport/socket"
 import { buildRegistry } from './sources'
 import { loadSourcesConfig } from './sources/config'
+import { featuredFor } from './sources/featured'
+import { loadLessons } from './lessons/repository'
 import { loadOperatorOntology } from './sources/ontology'
 import { createApiRouter } from './transport/http'
 import SceneControl from './agent/SceneControl'
@@ -62,7 +64,8 @@ const io = require("socket.io")(server, {
 
 // Every oracle: the in-process ones and those configured in the sources file. Remote manifests are read in the
 // background; one that is down is retried when the oracles are listed.
-const registry = buildRegistry(loadSourcesConfig(), {}, loadOperatorOntology())
+const sources = loadSourcesConfig()
+const registry = buildRegistry(sources, {}, loadOperatorOntology())
 void registry.refreshAll()
 
 // Setup socket
@@ -91,7 +94,7 @@ app.get('/', (req:Request, res:Response) => {
     res.sendFile('/dist/index.html')
 })
 
-app.use('/api', createApiRouter(registry, process.env.EVENTSGRAPH_OPERATOR_TOKEN || undefined))
+app.use('/api', createApiRouter(registry, process.env.EVENTSGRAPH_OPERATOR_TOKEN || undefined, featuredFor(sources), loadLessons()))
 
 app.get('*', function(req, res) {
   logger.warn({ path: req.path }, 'Unknown route')

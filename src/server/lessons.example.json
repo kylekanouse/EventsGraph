@@ -1,0 +1,24 @@
+{
+  "lessons": [
+    {
+      "id": "sieve-to-200",
+      "title": "The sieve to 200",
+      "summary": "An operator's lesson: the sieve over a longer range, which needs one more prime.",
+      "context": { "oracle": "mathematics", "context": "sieve", "params": { "n": 200, "speed": 10 } },
+      "steps": [
+        {
+          "title": "Rows of ten, up to 200",
+          "text": "The numbers from 2 to 200 in rows of ten. A number up to 200 with a factor has one no larger than 14, so the sieve now needs the primes 2, 3, 5, 7, 11 and 13.",
+          "view": "square",
+          "run": [{ "intent": "restart" }]
+        },
+        {
+          "title": "The first number 13 crosses out",
+          "text": "169, which is 13 × 13, is the first number 13 crosses out: every smaller multiple of 13 has a smaller prime factor.",
+          "focus": "169",
+          "run": [{ "intent": "factor", "on": "focus" }]
+        }
+      ]
+    }
+  ]
+}

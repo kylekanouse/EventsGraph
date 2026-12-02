@@ -36,3 +36,21 @@ export const axisValue = (axis: AxisSpec, value: unknown): number | undefined =>
   const [r0, r1] = axis.range
   return d1 === d0 ? r0 : r0 + (r1 - r0) * (n - d0) / (d1 - d0)
 }
+
+/**
+ * axisInverse
+ *
+ * @description The value a place on an axis stands for: the inverse of axisValue for linear, log and time axes.
+ *              Undefined for an ordinal axis, whose places stand for listed values rather than numbers, and for an axis
+ *              whose range has no width.
+ */
+
+export const axisInverse = (axis: AxisSpec, place: number): number | undefined => {
+  if (axis.scale === 'ordinal') { return undefined }
+  if (!axis.range) { return place }
+  const [r0, r1] = axis.range
+  if (r1 === r0) { return undefined }
+  const [d0, d1] = (axis.domain ?? [0, 1]).map((d) => axis.scale === 'log' ? Math.log10(Math.max(d, Number.MIN_VALUE)) : d)
+  const n = d0 + (d1 - d0) * (place - r0) / (r1 - r0)
+  return axis.scale === 'log' ? Math.pow(10, n) : n
+}

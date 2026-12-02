@@ -260,7 +260,7 @@ type FieldDescriptor = {
   role?: 'health' | 'group' | 'position' | 'identifier' | 'magnitude'   // what the field means
         | 'primary' | 'secondary' | 'detail' | 'hidden'                // the older spelling of show
   show?: 'primary' | 'secondary' | 'detail' | 'hidden'                 // how prominent it is in panels
-  coordinate?: 'latitude' | 'longitude' | 'height' | 'level' | 'time'  // only with role 'position'; degrees for lat/lon
+  coordinate?: 'latitude' | 'longitude' | 'height' | 'level' | 'time' | 'value'  // only with role 'position'; degrees for lat/lon
   health?: Record<string, Health>   // value → health; only with role 'health'
   scale?: 'linear' | 'sqrt' | 'log', domain?: [number, number]         // only with role 'magnitude': how values normalise
 }
@@ -295,7 +295,8 @@ and says so.
   normalised). `show` says how prominent it is: `primary` (shown in the summary), `secondary`, `detail`, or `hidden`
   (left out of the panels). A disclosure value in `role` is read as `show`.
 - **Coordinates.** A position field may say which coordinate it is, so a space can use it whatever the field is
-  called (§6.1). Latitude and longitude are degrees; a value out of range places nothing.
+  called (§6.1). Latitude and longitude are degrees; a value out of range places nothing. `value` is a place on a
+  number line, any finite number, so any quantity a source has can earn a number line.
 - **Magnitude from an older profile.** Where a contract 6 or earlier profile sizes one kind from one field, the port
   makes that field the kind's magnitude, with the rule's scale and domain.
 - **Health.** At most one field per list has role `health`. A node's health is the value's entry in `health`, the
@@ -636,9 +637,53 @@ Register it in `src/server/sources/inprocess/index.ts`. The examples:
   operator controls reach every running world.
 - `numbercloud`: the integers 2..N linked by division by a prime. The structure is pure (`domain/integers.ts`) and
   memoised per `size`, so a feed opens on a graph already built; one activity stream per `size` and `story` is
-  shared by every viewer and fills each 100 ms tick up to a budget of 40 to 100 payloads a second. Its *Spiral* view
-  maps both `radius` and `angle` with `constraint: 'pin'`, so every node is fully pinned and the layout stops after
-  one tick. It answers `factor` from the node id alone, without an open feed.
+  shared by every viewer and fills each 100 ms tick up to a budget of 40 to 100 payloads a second. Each number
+  carries its value (coordinate `value`, so it earns both number lines, §6.1), π(n) (the primes up to it), its
+  departure from the estimate n / ln n and its cell on the Ulam spiral as position fields. Its *Spiral* view maps
+  both `radius` and `angle` with `constraint: 'pin'`, so every node is fully pinned and the layout stops after one
+  tick. Its declared plots place the value over 2..20,000 for every size: *Levels over a line* adds Ω(n) on y;
+  *Ulam spiral* pins the square spiral's column and row in a flat plane and opens on the primes alone; *Prime count*
+  plots π(n) over the estimate drawn as a reference curve; *Prime count against its estimate* plots the departure,
+  with the axis at 0 as the estimate. The flat views pin their third axis with a range of zero width. It answers
+  `factor` from the node id alone, without an open feed.
+- `mathematics` (*Demo: Mathematics*): mathematical structures generated from params, one context per structure,
+  each a pure domain model (`domain/`) projected by its own adapter. Every viewer's feed gets its own player, which
+  sends a snapshot and plays as it opens; `play`, `pause`, `step`, `back`, `restart` and `speed` (1, 2, 5, 10 or 25
+  steps a second) are scene intents that answer a message and move only that viewer's run. *Back* and *Restart*
+  replay the run silently from its start and send a snapshot. A player fills each 100 ms tick with at most 12
+  payloads: the step's delta, then milestones, then routine activity. *Times tables on a circle* (`n` up to 500,
+  `m` from 2 to n − 1) draws the chord from k to m·k mod n one residue a step in a polar *Clock* view; a fixed point
+  has no chord, and the last step completes the figure as a notable occurrence. Its `multiplier` scene intent (m
+  from 2 to 10) draws the asking viewer's run again from the start with another m, its snapshot replacing the old
+  chords. *Growth race* (`upTo` up to 100)
+  adds n, n log₂ n, n², 2ⁿ and n! for each n from 2, holding whole values exactly (BigInt) and sending them as text,
+  placed by log₁₀ on a linear axis with power ticks; each overtaking is a notable occurrence. *Random graph*
+  (`model` uniform, preferential or smallWorld, `n` up to 5,000, `seed`) grows by one random edge a step
+  (Erdős–Rényi, n edges), one vertex joining two others in proportion to their degree (Barabási–Albert, from a
+  triangle), or one shortcut across a ring of near neighbours (Newman–Watts, n/4 shortcuts), with components kept by
+  union–find. Each vertex carries its degree (its magnitude) and its component's size; *By component size* pins
+  height to that size on a log axis, so the giant component rises out of the rest. A join of two components of two
+  or more vertices is an occurrence, notable when the smaller has 20 or more; the first component to hold more than
+  half the vertices is notable. Because a join touches every vertex of the component it grows, its steps are sent
+  together at most once a second as one delta. *Galton board* (`rows` 2 to 20, `balls` up to 10,000, `seed`) drops
+  one ball a step through the pegs, left or right with chance ½, into its bin, where it stacks. Each bin's expected
+  count for the balls dropped so far, dropped × C(rows, bin) / 2^rows, is an `Expected` body of its own type and
+  layer at the height its stack should reach, rising only when a ball lands: theory, drawn as data until a source
+  can send ground. A landing as unlikely as 1 in 100 is notable. *Sieve of Eratosthenes* (`n` from 10 to 2,000) runs
+  the sieve over 2..N one prime or one crossing-out a step, in rows of ten: a number shows as not yet sieved until
+  the sieve reaches it, a composite is linked to the prime that crossed it out (its smallest prime factor), and a last
+  step names every number left standing a prime. Its numbers have the sieve's own types (`Unsieved`, `SievedPrime`,
+  `SievedPrimePower`, `SievedComposite`), so they take no fields from the number cloud's and earn no number line, and
+  it answers `factor`. *Prime intervals* counts the primes below ten million in intervals, starting from 2 to 9 and
+  each power of ten to the next, each sized by its count on a log scale; its node intents `expand` and `collapse`
+  answer deltas to the asking viewer only, cutting an interval into the next power of ten down (or into its numbers
+  once it holds ten or fewer) and putting it back, within 2,000 added nodes per viewer. *Stern–Brocot tree* (`depth`
+  up to 12) adds a level a step, each fraction the mediant of its neighbours, hanging over a log number line by
+  value and level. *Pascal's triangle mod m* (`rows` up to 128, `m` from 2 to 7) adds a row a step, each entry held
+  exactly and sent as text, its remainder mod m a nominal value its type's fill shows. *Collatz tree* (`starts` up to
+  1,000) follows each start to a value already seen, with *Steps to 1* and *Peak* views; its description says the
+  conjecture is unproved and that only the starts it follows are shown to reach 1. No activity carries health; outcomes
+  are `ok`.
 
 **Per viewer.** `open` and each intent's `run` receive a third argument, the subscriber (`{ session, feed }`): the
 viewer the feed or intent is for. A context that keeps state per viewer, such as a World keeping each viewer's
@@ -866,14 +911,19 @@ moves only the nodes near the change; the rest of the layout holds still.
 To cluster entities, link them. For a hierarchy, link children to a root.
 
 **Earned spaces.** The viewer offers spaces of its own once the data has earned them, by role and never by field
-name: *Map* and *Globe* when at least half of what is shown carries a latitude and a longitude, with *Network* beside
-them as the way back to the plain layout. Their ground is drawn in the theme's ground colours. Nodes a map cannot place
-are left to the layout, which draws them towards located neighbours along their relations. Earning never changes the
-view a context opens on.
+name: *Map* and *Globe* when at least half of what is shown carries a latitude and a longitude, and *Number line*
+when at least half carries a `value`, with *Network* beside them as the way back to the plain layout. *Number line
+(log)* comes too when every value shown is positive and they span more than two decades. A number line pins x to the
+value and holds y and z on the line, so every body's place is its value alone and bodies close in value overlap; its
+axis has generated ticks (decades on the log line), and it starts with every relation of the context hidden, which
+the Layers panel can show again. Its domain is what was shown when it was earned, and is then held for the context
+with the line itself, so data arriving later never rescales it or takes it away. Their ground is drawn in the
+theme's ground colours. Nodes a space cannot place are left to the layout, which draws them towards placed neighbours
+along their relations. Earning never changes the view a context opens on.
 
 **Views.** A context can declare views that place nodes by their properties instead of leaving them to the layout
 (`views` in the manifest, `src/contract/view.ts`; the first opens by default). A declared view with the id of an
-earned space (`network`, `map`, `globe`) patches it. A view has:
+earned space (`network`, `map`, `globe`, `line`, `line-log`) patches it. A view has:
 
 - **a space:** *cartesian*, where each mapped axis is pinned to a property's value or pulled towards it by a
   positioning force, and the other axes stay under the layout; *spherical*, which pins nodes by latitude, longitude
@@ -888,6 +938,24 @@ earned space (`network`, `map`, `globe`) patches it. A view has:
   from others by more than colour. An image lies flat across the extent, at the y axis's first `values` entry
   or on the floor. Where a cartesian space leaves x and z to the layout, floors and bands take their width from the
   extent.
+- **ground for numbers:** an `axis` in a cartesian space draws its line with a mark and a label at each tick: the
+  listed `values`, else ticks generated from the axis's domain by `generate.ticks` (`step`, or powers of ten with
+  `decades`, the default on a log axis; `minor` adds four marks between steps, or 2 to 9 times each power; `format`
+  is `plain`, `words` for thousand to trillion, or `power`, which on a linear axis reads each tick as an exponent, so
+  an axis over log₁₀ of a value is labelled 10⁰, 10²⁰, …). Ticks are capped at 400 per axis, dropping minor marks
+  first and then thinning to the next step of 1, 2 or 5. `generate.through: 'origin'` draws an axis or a grid
+  through the other axes' value 0 when it is in their domain; by default, `edge`, at their low end (the near end of
+  z). A cartesian `grid` lies on the floor (`plane: 'xz'`, the default) or upright (`'xy'`), its lines from the
+  origin when it passes through it. In a polar space, `shells` with `generate.axis: 'angle'` draws spokes at the
+  listed angles or every `step`, labelled beyond the rim, at most 360; angles are in the angle axis's own units, or
+  degrees without one. A polar `grid` draws rings at the radius axis's `values` (quarters of the disc without them)
+  crossed by spokes every `step` degrees. `lines` and `labels` from the catalogue draw in cartesian and polar spaces
+  too: `generate.on` names the two axes (`x`, `y`, `z`, or `radius` and `angle`) whose values an asset's pairs are,
+  so a curve in data units lands right on a linear or log axis. A line breaks where a point falls outside an
+  axis's domain or cannot be placed; a cartesian axis the space leaves to the layout takes the value as scene units.
+  A label is placed by `at`, a pair read through `generate.on`, beside `lon` and `lat` on a sphere. Built-in
+  reference assets, computed by `npm run build:reference`: the curve x / ln x for 2 to 20,000, the line y = x,
+  powers of ten from ten to a trillion at their values, and a million, a trillion and a googol at their exponents.
 - **layers** (below), a headset scale, a desktop home pose and navigation.
 
 ```ts
@@ -903,7 +971,10 @@ type ViewSpec = {
 type AxisSpec = { property?: string, coordinate?: Coordinate,   // exactly one: a property, or a coordinate read from whichever field each type declares
                   scale?, order?, domain?: [number, number], range?: [number, number], constraint?: 'pin' | 'pull', label?, unit? }
 type FoundationSpec = { id, label?, hint?, primitive: 'axis' | 'grid' | 'shells' | 'bands' | 'surface' | 'lines' | 'areas' | 'labels' | 'image',
-                        asset?: string, generate?: { step?, values?, axis?, labels? }, style?: { color?, opacity?, dashed? }, visible?, distance? }
+                        asset?: string, style?: { color?, opacity?, dashed? }, visible?, distance?,
+                        generate?: { step?, values?, axis?: 'x' | 'y' | 'z' | 'radius' | 'angle', labels?,
+                                     ticks?: { step?, decades?, minor?, format?: 'plain' | 'power' | 'words' },
+                                     on?: [axis, axis], through?: 'origin' | 'edge', plane?: 'xz' | 'xy' } }
 type LayerSpec = { id, label?, band?: 'data' | 'derived', of?: 'nodes' | 'links', select?: { type?: string | string[], where?: Record<string, scalar> },
                    parent?, hint?, filter?: { property, label, domain, step? }, derive?: 'dropLine' | 'hull', group?: string,
                    style?, visible?, opacity?, attribution?: string[] }
@@ -920,8 +991,10 @@ given. A role the theme does not have leaves the default colour. The built-in so
 
 - `assets`: catalogue entries `{ id, primitive: 'lines' | 'areas' | 'labels' | 'image', file, credit, licence }` that
   extend the built-in ones (Natural Earth coastlines, land and country borders, PB2002 plate boundaries, a sample floor
-  plan) and replace any with the same id. A lines file is `{ lines: [[lon, lat, lon, lat, …], …] }`; an areas file is
-  `{ areas: [[outline, ...holes], …] }` with each ring a flat `[lon, lat, …]` list. An image is a png, jpeg, webp or svg file. `file` is a path under
+  plan, Events Graph's reference curves and landmarks) and replace any with the same id. A lines file is
+  `{ lines: [[lon, lat, lon, lat, …], …] }`, or pairs of axis values for `generate.on`; an areas file is
+  `{ areas: [[outline, ...holes], …] }` with each ring a flat `[lon, lat, …]` list; a labels file is
+  `{ labels: [{ text, lon, lat } | { text, at: [a, b] }, …] }`. An image is a png, jpeg, webp or svg file. `file` is a path under
   `assets/` with no dot segments or scheme; every entry has a credit.
 - `views`: overlays keyed `*` (every context) or `<oracle>/<context>`, each `{ views?, remove?, default? }`. An
   overlay view patches the view with its id or adds one; `remove` drops views; `default` puts one first.
@@ -1055,13 +1128,46 @@ treated the same way.
   the viewer; it moves with the viewer's rig and updates its values in place. Choosing a row in *Links* selects that
   entity; a row in *Actions* runs the action or opens its link. The trigger on empty space closes it. Hovering a node
   shows a small tag beside it. Find is desktop only.
+- **Scene actions.** The Overview's *Scene* section lists the open context's reads on the whole scene, in the order it
+  declares them: a button for one with no parameters, a menu for one whose only parameter is an enumeration. Others
+  are left to the assistant and agents. The answer shows as a note. Nothing is read from an intent's id, so the
+  mathematics contexts' playback is simply these controls. The headset's Layers page lists the same actions, one row
+  per value of an enumerated one.
+- **Travel.** When the viewer changes the view, each body the new space places moves from where it is to its new place
+  over 900 ms, eased, instead of jumping; once it arrives, the camera turns to the selected node, so the viewer keeps
+  hold of it. Data arriving, and a view chosen as a context opens, place bodies at once, so movement comes only from
+  the viewer's own action. Above 20,000 nodes bodies jump.
+- **Lessons.** The left rail's *Lessons* panel lists the lessons the server offers (§7). Starting one opens its
+  context; each step then shows its title and text and applies, in order, its view, its layers, its focus and the
+  intents it runs, on the scene or on the focused node. A view, layer, node or intent the scene lacks is listed as a
+  problem of that step, and the rest of the step still applies. Details an intent answers show under the step's text.
+  The assistant and agents change layers the same way, through `set_layers`. A step that waits holds *Next*, saying
+  what it waits for, until the scene holds at least or at most so many nodes of a kind; a wait that runs out is a
+  problem of the step. A step that predicts clears the selection and its details, brings the camera home, so the
+  whole view is in sight and nothing chosen earlier gives the answer away, and asks the learner to click in a flat
+  view (a plane, or a polar disc): the ground pick reads the point back as values of the view's axes, a mark is drawn
+  there as reference geometry, the step's intents run, and the answer node's value on the named axis is compared with
+  the prediction. Both are stated in the learner's terms: where an axis foundation writes values on that axis, as its
+  ticks write them, to the precision the tolerance asks for (10⁸⁰ on an axis of powers of ten); otherwise the
+  prediction is named by the node of the answer's own type nearest it on the axis, and the answer by its name (*Bin
+  6*). The outcome is the viewer's own `PredictionChecked` occurrence, `ok` within the step's tolerance and `warning`
+  outside it, through the same path as the viewer's derived changes of health.
+- **Graph algorithms.** The Overview's *Graph* section runs a breadth-first search or the shortest path to the farthest
+  node from the selected node, or a spanning tree, over the nodes and links the viewer is shown, whatever the context.
+  They run in the viewer, not in a source, because a source's intent sees only its own graph and no source can declare
+  an intent for every context. Every link weighs 1, since no relation type declares a weight. What they find arrives
+  as the viewer's own occurrences, one wave at a time, and stays marked until *Clear marks*, another algorithm or
+  another context: in the focus colour, a line along each edge and a cross through each node, following the nodes as
+  they move, and named in the section's note of what was found (at most 500 marks). The source's graph does not
+  change.
 
 ### 6.5 Budgets
 
 The engine draws every node in one instanced draw and every link in one more. At most 2,048 activities are in
 flight at once; when the pool is full the oldest gives way. At most 16 activity sounds play at once, and sounds
-starting less than 30 ms apart are skipped. At most 64 labels are shown: the hovered node, selected nodes, then the
-nodes nearest the camera.
+starting less than 30 ms apart are skipped. At most 64 labels are shown: the hovered node, selected nodes, emphasised
+nodes, then the nodes nearest the camera. An emphasised or nearest node's label gives way to one already chosen that
+it would overlap on screen, and the next nearest takes its place; the hovered and selected nodes keep theirs.
 
 ## 7. Viewer protocol
 
@@ -1123,6 +1229,28 @@ warns at startup when that address is not loopback.
 that can be reached, with a valid manifest, its fields narrowed to the field policy (§5.5), and the effective
 ontology over them (§4.6). The viewer checks `contractVersion` before anything else and refuses a server that speaks
 another version, or does not say.
+
+`GET /api/featured` answers `{ featured: Array<{ oracle, context, label?, params? }> }`, at most 20 entries
+(`FeaturedListSchema` in `src/contract/featured.ts`): the contexts the request menu shows first, under *Featured*,
+each choosing its context and filling in its params as an agent's request does. The list is Events Graph's own
+(`src/server/sources/builtin/featured.json`: the times tables with m = 2, the growth race, then the Galton board) unless `sources.json`
+gives `featured`, which replaces it; an empty list features nothing. An entry naming a context that is not served,
+or params its schema refuses, is left out, with one log line. The route is viewer protocol, not part of the
+contract: a viewer that gets 404 from an older server shows no featured group. The viewer never tells a demo from
+its label.
+
+`GET /api/lessons` answers `{ lessons: Lesson[] }` (`LessonsFileSchema` in `src/contract/lesson.ts`): at most 100
+lessons, each `{ id, title, summary?, context: { oracle, context, params? }, steps }` with 1 to 50 steps of
+`{ title, text, view?, layers?: { show?, hide?, solo? }, focus?, run?: [{ intent, on?: 'scene' | 'focus', params? }],
+waitFor?: { kind, atLeast? | atMost?, timeoutMs? }, predict?: { prompt, axis: 'x' | 'y' | 'z' | 'radius' | 'angle',
+answer, tolerance } }` (at most 5 runs; a wait lasts 60 s unless it says otherwise, and a prediction's tolerance is in
+the axis's own units). Events Graph's own (`src/server/sources/builtin/lessons.json`: *The sieve*, *Times tables*,
+*Why a bell curve*, *How big is 2²⁰?*) are merged with the operator's file (`EVENTSGRAPH_LESSONS_FILE`, default `src/server/lessons.json`,
+template `src/server/lessons.example.json`) by id, the operator's winning. An invalid file is logged and ignored. A
+lesson whose context is not served, whose params its schema refuses, or which runs an intent its context does not
+declare is left out, with one log line. Lessons are viewer protocol, not part of the contract: a viewer that gets 404
+from an older server offers none. Step text is shown as text, and a step's intents run through the same session
+budgets and audit line as any other.
 
 ## 8. Agent control over MCP
 

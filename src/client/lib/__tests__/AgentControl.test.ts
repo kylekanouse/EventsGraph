@@ -29,6 +29,7 @@ const fakeScene = (): SceneCommands => ({
   focus: (ref) => ({ ok: true, focused: ref }),
   filterKinds: () => ({ shown: 1, hidden: 0 }),
   chooseView: (id) => id === 'map' ? { ok: true, view: id } : { ok: false, reason: `no view ${id}` },
+  setLayers: () => ({ ok: true }),
   home: vi.fn(),
   describeScene: () => ({ nodeCount: 1 }),
   details: (ref) => 'node' in ref ? details(ref.node) : undefined,

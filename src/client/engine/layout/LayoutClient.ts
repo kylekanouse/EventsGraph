@@ -128,11 +128,11 @@ export default class LayoutClient {
     this._port.postMessage({ type: 'topology', version: ++this._sentVersion, capacity: this._capacity, change })
   }
 
-  // Constrained axes are shown at their values at once, before the layout's next frame.
-  constrain(slot: number, axes: AxisConstraint): void {
+  // Constrained axes are shown at their values at once, before the layout's next frame, unless they travel there.
+  constrain(slot: number, axes: AxisConstraint, travelMs?: number): void {
     const p = this._display
-    this.place(slot, axes.x ?? p[slot * 3], axes.y ?? p[slot * 3 + 1], axes.z ?? p[slot * 3 + 2])
-    this._port.postMessage({ type: 'constrain', slot, axes })
+    if (!travelMs) { this.place(slot, axes.x ?? p[slot * 3], axes.y ?? p[slot * 3 + 1], axes.z ?? p[slot * 3 + 2]) }
+    this._port.postMessage({ type: 'constrain', slot, axes, ...(travelMs ? { travelMs } : {}) })
   }
 
   pull(slot: number, target: PullTarget | undefined): void { this._port.postMessage({ type: 'pull', slot, target }) }

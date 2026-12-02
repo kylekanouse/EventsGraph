@@ -38,6 +38,61 @@ conventions.
 
 ### Added
 
+- **Demo: Mathematics.** A new in-process oracle with one context per structure, each a pure domain model run by
+  a player per viewer: the run sends a snapshot and plays as it opens, and `play`, `pause`, `step`, `back`,
+  `restart` and `speed` are scene intents that move only the asking viewer's run. *Times tables on a circle* draws
+  k → m·k mod n chord by chord on a clock face; *Growth race* climbs n, n log₂ n, n², 2ⁿ and n! to n = 100, exact
+  where whole and placed by log₁₀, marking each overtaking. Its types have identity slots in the system ontology.
+- **Number lines and plots in the number cloud.** Each number carries its value, the primes up to it, its departure
+  from n / ln n and its Ulam spiral cell. New views: *Levels over a line*, *Ulam spiral*, *Prime count* (over the
+  estimate as a reference curve) and *Prime count against its estimate*; its number lines are earned (below).
+  *Factor* also answers the primes up to a number and its departure from the estimate.
+- **Ground for numbers (contract 8, optional keys).** An axis generates its ticks from its domain
+  (`generate.ticks`: a step, decades, minor marks, and plain, words or power labels), capped at 400; an axis or grid
+  can pass through the origin (`through`); a cartesian grid can stand upright (`plane: 'xy'`); polar spaces get
+  spokes (`shells` on the `angle` axis) and a grid of rings and spokes; `lines` and `labels` draw in cartesian and
+  polar spaces as values of the axes `generate.on` names, and a label asset may place a label by `at`.
+- **Reference curves and landmarks.** `npm run build:reference` computes x / ln x for 2 to 20,000, the line y = x,
+  and landmark labels for powers of ten, as Events Graph's own assets in the catalogue.
+- **Predict, then reveal.** A lesson step can ask the learner to click in a flat view; the ground pick and inverse
+  placement read the point as the view's axis values, the step's intents reveal the answer, and the result is the
+  viewer's own occurrence, `ok` within the step's tolerance and `warning` outside it, stated in the learner's terms
+  (a bin's name, a power of ten). The step clears the selection first. *Why a bell curve* and the new *How big is
+  2²⁰?* use it. Lesson steps can also wait until the scene holds so many nodes of a kind.
+- **More structures in Demo: Mathematics:** *Prime intervals* (expand and collapse, per viewer), *Stern–Brocot
+  tree*, *Pascal's triangle mod m* and *Collatz tree*.
+- **Graph algorithms** over any graph shown: breadth-first search, shortest path and spanning tree, arriving as the
+  viewer's own occurrences and staying marked until cleared.
+- **Labels give way** to labels they would overlap on screen, so crowded nodes are labelled in turn by priority.
+- **The assistant cites every exact value** it states, from a read's answer or the scene data; `npm run
+  eval:assistant-math` checks this on exact questions against a local model.
+- **Scene actions in the HUD.** The context panel's *Scene* section lists the open context's reads on the whole
+  scene in declaration order, a button for one with no parameters and a menu for one enumerated parameter; the
+  headset's Layers page lists the same. The mathematics contexts' playback runs from here, and *Multiplier* redraws a
+  times table with another m for the asking viewer only.
+- **Lessons.** `GET /api/lessons` serves narrated lessons, Events Graph's own merged with the operator's
+  `src/server/lessons.json` by id; the left rail's *Lessons* panel walks their steps, each applying a view, layers, a
+  focus and intents, and lists what a step names that the scene lacks. Built in: *The sieve*, *Times tables* and *Why
+  a bell curve*. The assistant can show, hide and solo layers (`set_layers`).
+- **Travel between views.** Changing the view moves each body to its new place over 900 ms; the camera then turns to
+  the selected node. Data arriving still places bodies at once.
+- **Sieve of Eratosthenes** in Demo: Mathematics: the sieve over 2 to N per viewer, in rows of ten, each composite
+  linked to the prime that crossed it out, with types of its own.
+- **Emergence in Demo: Mathematics.** *Random graph* grows a graph edge by edge (uniform), by preferential
+  attachment or by shortcuts across a ring, with components kept by union–find; *By component size* lifts the giant
+  component out of the rest, and joins of large components and the first component past half the vertices are
+  notable. *Galton board* drops balls into stacked bins beside each bin's expected binomial count for the balls
+  dropped so far, drawn as an `Expected` type of its own. A player can send a second's steps as one delta, which the random graph does.
+- **Earned number lines.** `value` joins the coordinates (contract 8, an optional value). When at least half of what is
+  shown carries one, the viewer offers *Number line*, and *Number line (log)* when every value is positive and spans
+  more than two decades, each fitted to what was shown when earned and held for the context, every body held on the
+  line, and the context's relations hidden until shown. The number cloud's value is such a coordinate, so its
+  number lines are earned rather than declared and fit each size.
+- **Featured contexts.** `GET /api/featured` lists the contexts the request menu shows first, under *Featured*;
+  choosing one selects its context with its params filled in. Events Graph features the times tables (m = 2), the
+  growth race and the Galton board; `featured` in `sources.json` replaces the list. Entries naming a context that is not served are
+  left out with a log line, and a viewer that gets 404 from an older server shows no featured group.
+
 - **Sound from meaning.** Every activity's cue is chosen by what it means: two notes for notable and three for major,
   their interval by outcome (consonant, open, or dissonant and rough), falling for an onset and rising for its
   recovery, louder with magnitude, in the voice of its node's type. Routine activity is a quiet background of grains,

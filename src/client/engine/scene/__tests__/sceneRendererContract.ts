@@ -210,6 +210,13 @@ export const describeSceneRendererContract = (name: string, harness: SceneRender
       expect(renderer.pick(ray)?.id).toBe('a')
     })
 
+    it('picks where a ray meets a flat plane, and nothing for a ray parallel to it or pointing away', () => {
+      expect(renderer.pickPlane(new Ray(new Vector3(10, 100, -20), new Vector3(0, -1, 0)), { axis: 'y', at: 0 })).toEqual([10, 0, -20])
+      expect(renderer.pickPlane(new Ray(new Vector3(0, 0, 500), new Vector3(0.6, 0, -0.8)), { axis: 'z', at: 0 })?.map((v) => Math.round(v))).toEqual([375, 0, 0])
+      expect(renderer.pickPlane(new Ray(new Vector3(0, 100, 0), new Vector3(1, 0, 0)), { axis: 'y', at: 0 })).toBeUndefined()
+      expect(renderer.pickPlane(new Ray(new Vector3(0, 100, 0), new Vector3(0, 1, 0)), { axis: 'y', at: 0 })).toBeUndefined()
+    })
+
     it('picks a link when no node is under the ray', async () => {
       renderer.applySnapshot(snapshot())
       await harness.settle(renderer)

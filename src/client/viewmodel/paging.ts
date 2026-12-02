@@ -4,6 +4,7 @@ import { formatValue, plural } from './format'
 import { EntityRef } from './refs'
 import type { LayerRow } from './Layers'
 import type { ViewsState } from './views'
+import type { SceneAction } from './actions'
 
 export const ROWS_PER_PAGE: number = 6
 
@@ -21,6 +22,7 @@ export type LayerCommand =
   | { kind: 'home' }
   | { kind: 'sound', muted?: boolean, majorOnly?: boolean, background?: boolean }
   | { kind: 'acknowledge' }
+  | { kind: 'scene', intent: string, params: Record<string, string | number> }
 
 // The sound controls and waiting major occurrences, as the Layers page offers them.
 export interface SoundRows {
@@ -102,11 +104,11 @@ const nextMinimum = (filter: NonNullable<LayerRow['filter']>): number => {
  * layerRows
  *
  * @description The Layers page for the headset: major occurrences waiting to be acknowledged and the sound controls,
- *              the view and home, then each layer with its show or hide, the filters a step at a time, solo for source
- *              sub-layers, and the credits owed.
+ *              the context's scene actions, one row per value of an enumerated one, the view and home, then each layer
+ *              with its show or hide, the filters a step at a time, solo for source sub-layers, and the credits owed.
  */
 
-export const layerRows = (rows: LayerRow[], views: ViewsState, credits: string[], sound?: SoundRows): PanelRow[] => {
+export const layerRows = (rows: LayerRow[], views: ViewsState, credits: string[], sound?: SoundRows, scene: SceneAction[] = []): PanelRow[] => {
   const current = views.options.find((option) => option.id === views.current)
   const out: PanelRow[] = []
   if (sound) {
@@ -115,6 +117,11 @@ export const layerRows = (rows: LayerRow[], views: ViewsState, credits: string[]
     out.push({ label: `Cues: ${sound.majorOnly ? 'major only' : 'notable and major'}`, value: sound.majorOnly ? 'hear notable too' : 'major only', command: { kind: 'sound', majorOnly: !sound.majorOnly } })
     out.push({ label: `Background: ${sound.background ? 'on' : 'off'}`, value: sound.background ? 'turn off' : 'turn on', command: { kind: 'sound', background: !sound.background } })
   }
+  scene.forEach((action) => {
+    if (!action.param) { out.push({ label: `Scene: ${action.label}`, value: 'run', command: { kind: 'scene', intent: action.id, params: {} } }); return }
+    const { name, title, options } = action.param
+    options.forEach((option) => out.push({ label: `Scene: ${action.label}`, value: `${title} ${option}`, command: { kind: 'scene', intent: action.id, params: { [name]: option } } }))
+  })
   out.push(...views.options.filter((option) => option.id !== views.current)
     .map((option): PanelRow => ({ label: `View: ${current?.label ?? 'none'}`, value: `switch to ${option.label}`, command: { kind: 'view', id: option.id } })))
   if (views.options.length) { out.push({ label: 'Home', value: 'back to where the view starts', command: { kind: 'home' } }) }

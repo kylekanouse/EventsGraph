@@ -19,13 +19,13 @@ describe('the number cloud oracle', () => {
   beforeEach(() => { vi.useFakeTimers() })
   afterEach(() => { vi.useRealTimers() })
 
-  it('has a valid manifest with the cloud, levels and spiral views', () => {
+  it('has a valid manifest with the cloud, levels, spiral and plot views, all served', () => {
     const manifest = buildRegistry().listManifests().find((m) => m.oracle.id === 'numbercloud')
     expect(ManifestSchema.safeParse(manifest).success).toBe(true)
     expect(manifest?.oracle.label).toBe('Demo: Number cloud')
     expect(manifest?.oracle.description).toMatch(/^Mathematics, not measurements/)
     const context = manifest?.contexts.find((c) => c.id === CONTEXT_ID)
-    expect(context?.views?.map((v) => v.id)).toEqual(['cloud', 'levels', 'spiral'])
+    expect(context?.views?.map((v) => v.id)).toEqual(['cloud', 'levels', 'spiral', 'levels-line', 'ulam', 'prime-count', 'departure'])
     expect(context?.intents?.map((i) => i.intent)).toEqual(['factor'])
   })
 
@@ -125,7 +125,7 @@ describe('the number cloud oracle', () => {
     const answer = await ask('360')
     expect(answer.type).toBe('details')
     if (answer.type !== 'details') { return }
-    expect(answer.details.sections.map((s) => s.title)).toEqual(['Number', 'Divisors', 'In this graph'])
+    expect(answer.details.sections.map((s) => s.title)).toEqual(['Number', 'Divisors', 'Primes up to it', 'In this graph'])
     const value = (title: string, label: string) => {
       const section = answer.details.sections.find((s) => s.title === title)
       return section && 'fields' in section ? section.fields.find((f) => f.label === label)?.value : undefined
@@ -137,6 +137,9 @@ describe('the number cloud oracle', () => {
     expect(value('Divisors', 'Abundance')).toMatch(/^Abundant/)
     expect(value('In this graph', 'Links down to')).toBe('180 (÷ 2), 120 (÷ 3), 72 (÷ 5)')
     expect(value('In this graph', 'Level')).toBe('6')
+    expect(value('Primes up to it', 'Primes up to it')).toBe(72)
+    expect(value('Primes up to it', 'Estimate n / ln n')).toBe(61.2)
+    expect(value('Primes up to it', 'Departure from the estimate')).toBe(10.8)
     await expect(ask('1')).rejects.toThrow(/integers from 2 to 20,000/)
     await expect(ask('20001')).rejects.toThrow(/integers from 2 to 20,000/)
     feed.close()

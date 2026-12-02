@@ -1,9 +1,10 @@
 import React from "react"
-import { Box, Stack, Typography, FormControl, Select, MenuItem, SelectChangeEvent } from "@mui/material"
-import { OpenFeedRequest, ManifestContext } from "../../../../contract"
+import { Box, Stack, Typography, FormControl, Select, MenuItem, ListSubheader, SelectChangeEvent } from "@mui/material"
+import { FeaturedEntry, OpenFeedRequest, ManifestContext } from "../../../../contract"
 import IControlProps from "../../../domain/IControlsProps"
 import GeneratedRequestControls from './GeneratedRequestControls'
 import { ContractMismatch, fetchManifests } from '../../../lib/manifests'
+import { fetchFeatured } from '../../../lib/featured'
 import FocusManager from '../../../lib/FocusManager'
 
 interface IRequestControlsState {
@@ -11,6 +12,8 @@ interface IRequestControlsState {
   options: ContextOption[]
   prefill?: Record<string, unknown>
   formKey: number
+  // Contexts the server highlights, shown above the full list.
+  featured: FeaturedEntry[]
   // Why no context can be offered, when the server cannot serve this viewer.
   problem?: string
 }
@@ -29,20 +32,27 @@ interface ContextOption {
 
 const optionValue = (oracleId: string, contextId: string): string => `${oracleId}:${contextId}`
 
+// No oracle id starts with '#', so a featured entry's value never equals a context's.
+const FEATURED = '#featured:'
+
 /**
  * RequestControls
  *
- * @description Lists every context the oracles' manifests offer, with a form generated from its parameter schema
+ * @description Lists every context the oracles' manifests offer, with a form generated from its parameter schema.
+ *              The contexts the server features come first, each choosing its context with its params filled in.
  */
 
 export default class RequestControls extends React.Component<IRequestControlsProps, IRequestControlsState> {
 
   constructor(props: IRequestControlsProps) {
     super(props)
-    this.state = { selected: '', options: [], formKey: 0 }
+    this.state = { selected: '', options: [], formKey: 0, featured: [] }
   }
 
-  componentDidMount(): void { void this._loadOptions() }
+  componentDidMount(): void {
+    void this._loadOptions()
+    void fetchFeatured().then((featured) => this.setState({ featured }))
+  }
 
   componentDidUpdate(previous: IRequestControlsProps): void {
     if (this.props.selected && this.props.selected !== previous.selected) { void this._select(this.props.selected) }
@@ -79,8 +89,22 @@ export default class RequestControls extends React.Component<IRequestControlsPro
     })
   }
 
+  // Only entries whose context the menu lists, so a featured entry never selects nothing.
+  private _featured(): Array<{ entry: FeaturedEntry, option: ContextOption, index: number }> {
+    return this.state.featured.flatMap((entry, index) => {
+      const option = this.state.options.find((candidate) => candidate.value === optionValue(entry.oracle, entry.context))
+      return option ? [{ entry, option, index }] : []
+    })
+  }
+
   handleSelectChange = (e: SelectChangeEvent<string>): void => {
-    this.setState({ selected: e.target.value, prefill: undefined })
+    const value = e.target.value
+    const entry = value.startsWith(FEATURED) ? this.state.featured[Number(value.slice(FEATURED.length))] : undefined
+    if (entry) {
+      this.setState((state) => ({ selected: optionValue(entry.oracle, entry.context), prefill: entry.params, formKey: state.formKey + 1 }))
+    } else {
+      this.setState({ selected: value, prefill: undefined })
+    }
     FocusManager.restoreSceneFocus()
   }
 
@@ -89,6 +113,7 @@ export default class RequestControls extends React.Component<IRequestControlsPro
   }
 
   render() {
+    const featured = this._featured()
     return (
       <div className='control-btn-container'>
         <Box>
@@ -97,6 +122,11 @@ export default class RequestControls extends React.Component<IRequestControlsPro
             <FormControl size="small" fullWidth>
               <Select displayEmpty value={this.state.selected} onChange={this.handleSelectChange} MenuProps={{ disableRestoreFocus: true }}>
                 <MenuItem value="" disabled>Select Context ----</MenuItem>
+                {featured.length > 0 && <ListSubheader>Featured</ListSubheader>}
+                {featured.map(({ entry, option, index }) => (
+                  <MenuItem key={`${FEATURED}${index}`} value={`${FEATURED}${index}`}>{entry.label ?? option.text}</MenuItem>
+                ))}
+                {featured.length > 0 && <ListSubheader>All contexts</ListSubheader>}
                 {this.state.options.map(opt => (
                   <MenuItem key={opt.value} value={opt.value}>{opt.text}</MenuItem>
                 ))}

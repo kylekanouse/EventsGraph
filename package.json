@@ -17,8 +17,10 @@
     "lint:fix": "eslint src/ --fix",
     "format": "prettier --write src/",
     "build:foundation": "node scripts/build-foundation.mjs",
+    "build:reference": "node scripts/build-reference.mjs",
     "build:demo-places": "node scripts/build-demo-places.mjs",
-    "eval:assistant": "node scripts/assistant-eval.mjs"
+    "eval:assistant": "node scripts/assistant-eval.mjs",
+    "eval:assistant-math": "node scripts/assistant-math-eval.mjs"
   },
   "author": "Kyle Kanouse",
   "license": "Apache-2.0",

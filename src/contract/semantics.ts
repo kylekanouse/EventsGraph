@@ -20,8 +20,9 @@ export const DISCLOSURES = ['primary', 'secondary', 'detail', 'hidden'] as const
 // `role` also accepts a disclosure, the older spelling of `show`.
 export const ROLES = ['health', 'primary', 'secondary', 'group', 'detail', 'position', 'identifier', 'hidden', 'magnitude'] as const
 
-// Which dimension a position is, so a space can use it without naming the field. Latitude and longitude are degrees.
-export const COORDINATES = ['latitude', 'longitude', 'height', 'level', 'time'] as const
+// Which dimension a position is, so a space can use it without naming the field. Latitude and longitude are degrees;
+// value is a place on a number line, any finite number.
+export const COORDINATES = ['latitude', 'longitude', 'height', 'level', 'time', 'value'] as const
 
 const Range = z.tuple([z.number().finite(), z.number().finite()])
 

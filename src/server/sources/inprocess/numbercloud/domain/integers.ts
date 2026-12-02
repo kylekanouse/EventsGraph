@@ -99,6 +99,52 @@ export const buildIntegers = (N: number): Integers => {
   return { N, spf, links }
 }
 
+const counted: Map<number, Int32Array> = new Map()
+
+/**
+ * primeCounts
+ *
+ * @description π(n), the number of primes up to n, for every n up to N; memoised per N.
+ */
+
+export const primeCounts = (integers: Integers): Int32Array => {
+  let found = counted.get(integers.N)
+  if (!found) {
+    found = new Int32Array(integers.N + 1)
+    for (let n = 2; n <= integers.N; n++) { found[n] = found[n - 1] + (integers.spf[n] === n ? 1 : 0) }
+    counted.set(integers.N, found)
+  }
+  return found
+}
+
+// The prime number theorem's first estimate of π(n).
+export const primeEstimate = (n: number): number => n / Math.log(n)
+
+export interface SpiralCell {
+  x: number
+  y: number
+}
+
+/**
+ * ulamCell
+ *
+ * @description Where n sits on the Ulam spiral: 1 at the origin, 2 to its right, then anticlockwise in square rings,
+ *              so ring k ends at (2k + 1)² in its lower right corner.
+ */
+
+export const ulamCell = (n: number): SpiralCell => {
+  if (n <= 1) { return { x: 0, y: 0 } }
+  const k = Math.ceil((Math.sqrt(n) - 1) / 2)
+  const side = 2 * k
+  let corner = (side + 1) * (side + 1)
+  if (n >= corner - side) { return { x: k - (corner - n), y: -k } }
+  corner -= side
+  if (n >= corner - side) { return { x: -k, y: -k + (corner - n) } }
+  corner -= side
+  if (n >= corner - side) { return { x: -k + (corner - n), y: k } }
+  return { x: k, y: k - (corner - n - side) }
+}
+
 const built: Map<number, Integers> = new Map()
 
 export const integersFor = (size: Size): Integers => {

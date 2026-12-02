@@ -221,6 +221,18 @@ const build = (): ToolSpec[] => {
       },
     },
     {
+      id: 'set_layers', title: 'Show or hide layers', risk: 'view', runsIn: 'page',
+      assistant: {
+        name: 'set_layers',
+        description: 'Shows, hides or solos layers by the ids describe_scene lists; solo draws only that layer\'s nodes',
+        input: z.object({
+          show: z.array(z.string().max(100)).max(50).optional().describe('Layer ids to show'),
+          hide: z.array(z.string().max(100)).max(50).optional().describe('Layer ids to hide'),
+          solo: z.string().max(100).optional().describe('A layer id to show alone'),
+        }),
+      },
+    },
+    {
       id: 'home', title: 'Home', risk: 'view', runsIn: 'page',
       assistant: { name: 'home', description: 'Moves the camera back to the view\'s home position', input: empty() },
       mcp: { name: 'home', description: 'Moves the viewer\'s camera back to the view\'s home position', input: z.object({ session: Session }) },

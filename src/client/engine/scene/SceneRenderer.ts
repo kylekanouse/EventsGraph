@@ -7,6 +7,11 @@ export type { AxisConstraint, LayoutForces, PullTarget }
 
 export type Id = string
 
+// travelMs: the node moves to its new place over this long instead of at once, for a change the viewer asked for.
+export interface ConstrainOptions {
+  travelMs?: number
+}
+
 // Where the whole scene sits in the room: a headset moves, turns and scales it; on a desktop it stays put.
 export interface WorldTransform {
   position: [number, number, number]
@@ -221,7 +226,9 @@ export interface SceneRenderer {
   // A pinned node keeps its current position while the layout runs.
   pin(id: Id): void
   // Holds the named axes of a node at the given values; the others stay under the layout. Replaces any earlier one.
-  constrain(id: Id, axes: AxisConstraint): void
+  constrain(id: Id, axes: AxisConstraint, options?: ConstrainOptions): void
+  // Where a ray meets the plane at `at` on one axis, in the scene's own coordinates; undefined when it never does.
+  pickPlane(ray: Ray, plane: { axis: 'x' | 'y' | 'z', at: number }): [number, number, number] | undefined
   unpin(id: Id): void
   // Draws a node towards a target with the layout's positioning forces; undefined stops.
   pull(id: Id, target: PullTarget | undefined): void

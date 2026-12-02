@@ -4,7 +4,7 @@ import { NodeHandle, SceneEvent, SceneEvents, emptyChangeSet } from '../../../en
 import { chooseView } from '../chooseView'
 import { quakeViews } from '../../__tests__/quakeViews'
 import { axisValue } from '../scales'
-import { spaceControl } from '../spaceControl'
+import { spaceControl, TRAVEL_MAX_NODES, TRAVEL_MS } from '../spaceControl'
 import { SPHERE_RADIUS, desktopHome, extentOf, headsetTransform, pinsAxes, place } from '../systems'
 import { CompleteView as ViewSpec, SpaceSpec } from '../../../../contract'
 
@@ -92,7 +92,7 @@ const fakeRenderer = (records: Record<string, Node>) => {
     records,
     record: (id: string) => records[id],
     nodes: () => Object.keys(records).map((id) => ({ id }) as NodeHandle),
-    constrain: (id: string, axes: object) => { calls.push(`constrain ${id} ${Object.keys(axes).join('')}`) },
+    constrain: (id: string, axes: object, options?: { travelMs?: number }) => { calls.push(`constrain ${id} ${Object.keys(axes).join('')}${options?.travelMs ? ` travel ${options.travelMs}` : ''}`) },
     unpin: (id: string) => { calls.push(`unpin ${id}`) },
     pull: (id: string, target?: object) => { if (target) { calls.push(`pull ${id} ${Object.keys(target).join('')}`) } },
     setForces: (forces: { center: boolean }) => { calls.push(`center ${forces.center}`) },
@@ -124,6 +124,29 @@ describe('spaceControl', () => {
     renderer.calls.length = 0
     control.setView(undefined)
     expect(renderer.calls).toEqual(['center true', 'unpin q', 'unpin feed'])
+  })
+
+  it('moves bodies to a view the viewer chose over the travel time, and places arriving data at once', () => {
+    const renderer = fakeRenderer({ q: { id: 'q', attrs: { lat: 0, lon: 90 } } })
+    const control = spaceControl(renderer)
+    control.setView({ id: 'g', label: 'G', space: globe }, { travel: true })
+    expect(renderer.calls).toEqual(['center false', `constrain q xyz travel ${TRAVEL_MS}`])
+    renderer.calls.length = 0
+    renderer.records.r = { id: 'r', attrs: { lat: 10, lon: 20 } }
+    renderer.emit('changed', changed({ addedNodes: ['r'] }))
+    renderer.records.q = { id: 'q', attrs: { lat: 5, lon: 90 } }
+    renderer.emit('changed', changed({ updatedNodes: ['q'] }))
+    expect(renderer.calls).toEqual(['constrain r xyz', 'constrain q xyz'])
+    renderer.calls.length = 0
+    control.setView({ id: 'm', label: 'M', space: { ...globe, projection: 'table' } })
+    expect(renderer.calls.filter((call) => call.includes('travel'))).toEqual([])
+  })
+
+  it('lets bodies jump on a scene too large to travel', () => {
+    const records = Object.fromEntries(Array.from({ length: 3 }, (_, i) => [`n${i}`, { id: `n${i}`, attrs: { lat: i, lon: i } }]))
+    const renderer = { ...fakeRenderer(records), size: TRAVEL_MAX_NODES + 1 }
+    spaceControl(renderer).setView({ id: 'g', label: 'G', space: globe }, { travel: true })
+    expect(renderer.calls.filter((call) => call.includes('travel'))).toEqual([])
   })
 })
 

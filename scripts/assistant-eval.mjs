@@ -36,8 +36,8 @@ const { buildDetails, buildOverview } = await load('/src/client/viewmodel/Entity
 const { availableActions } = await load('/src/client/viewmodel/actions.ts')
 const { find } = await load('/src/client/viewmodel/find.ts')
 const { queryScene } = await load('/src/client/viewmodel/sceneCommands.ts')
-const { createStore } = await load('/src/client/viewmodel/store.ts')
 const { refKey } = await load('/src/client/viewmodel/refs.ts')
+const { ManifestSchema, CONTRACT_VERSION } = await load('/src/contract/index.ts')
 
 // A deterministic synthetic scene: sensors at sites, sites reporting to gateways.
 let seed = 7
@@ -72,14 +72,17 @@ const build = () => {
 const context = {
   id: 'live', label: 'Sensors (live)', streamable: true, params: { type: 'object', properties: {} },
   fields: { node: [{ key: 'status', role: 'health', health: { ok: 'ok', warning: 'warning', critical: 'critical' } }, { key: 'reading', label: 'Reading', unit: 'units', role: 'primary' }, { key: 'battery', label: 'Battery', unit: '%' }, { key: 'at', label: 'Measured', type: 'time' }, { key: 'sensors', label: 'Sensors' }] },
-  kinds: { node: [{ kind: 'Sensor', label: 'Sensor' }, { kind: 'Site', label: 'Site' }, { kind: 'Gateway', label: 'Gateway' }], link: [{ kind: 'at', label: 'at' }, { kind: 'reports to', label: 'reports to' }] },
-  encoding: { nodes: [{ match: { kind: 'Sensor' }, size: { from: 'attrs.reading', scale: 'linear', domain: [0, 100], range: [2, 9] } }] },
-  actions: [{ id: 'nearby', label: 'Sensors nearby', target: 'node', effect: 'read', result: 'delta', match: { kind: 'Sensor' } }],
+  kinds: { node: [{ kind: 'Sensor', label: 'Sensor', magnitude: { from: 'reading', scale: 'linear', domain: [0, 100] } }, { kind: 'Site', label: 'Site' }, { kind: 'Gateway', label: 'Gateway' }], link: [{ kind: 'at', label: 'at' }, { kind: 'reports to', label: 'reports to' }] },
+  intents: [{ intent: 'nearby', label: 'Sensors nearby', target: 'node', on: 'Sensor', effect: 'read', result: 'delta' }],
 }
 const manifests = [
-  { contractVersion: '4', oracle: { id: 'sensors', label: 'Sensor network' }, contexts: [context] },
-  { contractVersion: '4', oracle: { id: 'dummydata', label: 'Sample data' }, contexts: [{ id: 'floorplan', label: 'Equipment on a floor plan', streamable: false, params: { type: 'object', properties: {} } }] },
+  { contractVersion: CONTRACT_VERSION, oracle: { id: 'sensors', label: 'Sensor network' }, contexts: [context] },
+  { contractVersion: CONTRACT_VERSION, oracle: { id: 'dummydata', label: 'Sample data' }, contexts: [{ id: 'floorplan', label: 'Equipment on a floor plan', streamable: false, params: { type: 'object', properties: {} } }] },
 ]
+manifests.forEach((manifest) => {
+  const parsed = ManifestSchema.safeParse(manifest)
+  if (!parsed.success) { throw new Error(`the evaluation's manifest for ${manifest.oracle.id} does not meet contract ${CONTRACT_VERSION}: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`) }
+})
 
 // One synthetic world and the scene commands over it, as the composition root provides them.
 const world = () => {
@@ -94,11 +97,11 @@ const world = () => {
     nodes: () => [...byId.values()].map((n) => ({ id: n.id, label: n.label, kind: n.kind, position: () => null, radius: () => 1 })),
     on: () => () => {},
   }
-  const semantics = new Semantics(context, context.encoding)
+  const semantics = new Semantics(context)
   const log = new EventLog()
   const state = { selected: undefined, hidden: new Set(), view: 'graph', calls: [] }
   const exists = (ref) => 'node' in ref ? byId.has(ref.node) : !!reader.linkRecord(ref.link.source, ref.link.target)
-  const inputs = () => ({ reader, log, semantics, source: { oracle: 'Sensor network', context: 'Sensors (live)' }, actions: (ref, record) => availableActions(context.actions, ref, record) })
+  const inputs = () => ({ reader, log, semantics, source: { oracle: 'Sensor network', context: 'Sensors (live)' }, actions: (ref, record) => availableActions(context.intents, ref, record) })
   const commands = {
     resolveNode: (name) => byId.has(name) ? { ok: true, ref: { node: name } } : { ok: false, reason: `no node ${name}` },
     exists,
@@ -118,6 +121,7 @@ const world = () => {
     find: (query, limit) => find(reader, query, limit),
     queryScene: (query) => queryScene(reader, semantics, query),
     snapshot: () => ({ selected: state.selected, details: false, layers: { visible: {}, opacity: {}, min: {} }, view: state.view }),
+    events: () => ({ matched: 0, rows: [], byKind: {}, kinds: {}, held: 0 }),
     restore: (snapshot) => { state.selected = snapshot.selected; state.view = snapshot.view },
   }
   return { nodes, byId, reader, semantics, log, state, commands, inputs }
@@ -144,7 +148,7 @@ const TASKS = [
   },
   {
     id: 'nearby', question: 'Find sensors near the selected one.', select: 'sensor:1010',
-    check: ({ state }) => state.calls.some(([tool, request]) => tool === 'run_read' && request.action === 'nearby' && request.target.node === 'sensor:1010'),
+    check: ({ state }) => state.calls.some(([tool, request]) => tool === 'run_read' && request.intent === 'nearby' && request.target.node === 'sensor:1010'),
   },
   {
     id: 'busiest-site', question: 'Which site has the most sensors right now?',
@@ -192,7 +196,7 @@ const trial = async (task) => {
     commands: w.commands,
     directory: new ProviderDirectory(credentialStore(() => undefined), { ollamaUrl: OLLAMA, lmStudioUrl: 'http://127.0.0.1:9/v1/' }),
     open: async (request) => { w.state.calls.push(['open_context', request]); return { ok: true, feed: 'f2' } },
-    runAction: async (request) => { w.state.calls.push(['run_read', request]); return { ok: true, result: { type: 'delta', changed: 2 } } },
+    runIntent: async (request) => { w.state.calls.push(['run_read', request]); return { ok: true, result: { type: 'delta', changed: 2 } } },
     feed: () => 'f1',
     manifests: () => manifests,
     contextKey: () => 'sensors/live',
@@ -235,8 +239,12 @@ const trial = async (task) => {
 }
 
 const report = { model: MODEL, think: THINK, trials: TRIALS, startedAt: new Date().toISOString(), tasks: {} }
+const version = await fetch(`${OLLAMA}/api/version`).then((response) => response.json()).catch((err) => {
+  console.error(`Cannot reach Ollama at ${OLLAMA} (${err.cause?.code ?? err.message}). Start it, or pass --ollama <url>.`)
+  return undefined
+})
+if (!version) { await server.close(); process.exit(2) }
 try {
-  const version = await (await fetch(`${OLLAMA}/api/version`)).json()
   report.ollama = version.version
   console.log(`Ollama ${version.version}, ${MODEL}, thinking ${THINK ? 'on' : 'off'}, ${TRIALS} trials per request type`)
   for (const task of TASKS.filter((t) => !ONLY.length || ONLY.includes(t.id))) {

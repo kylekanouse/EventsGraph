@@ -49,7 +49,8 @@ export interface LayoutForces {
 export type ToLayout =
   | { type: 'init', capacity: number, params: LayoutParams }
   | { type: 'topology', version: number, capacity: number, change: TopologyChange }
-  | { type: 'constrain', slot: number, axes: AxisConstraint }
+  // travelMs: the named axes move from where the node is to their values over this long, instead of at once.
+  | { type: 'constrain', slot: number, axes: AxisConstraint, travelMs?: number }
   | { type: 'pull', slot: number, target?: PullTarget }
   | { type: 'forces', forces: LayoutForces }
   | { type: 'nudge', alpha: number }

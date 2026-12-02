@@ -6,5 +6,11 @@
     { "id": "land", "label": "Land", "primitive": "areas", "asset": "ne-110m-land", "ground": "land", "opacity": 0.45 },
     { "id": "graticule", "label": "Graticule 30°", "primitive": "grid", "generate": { "step": 30 }, "ground": "grid", "opacity": 0.5 },
     { "id": "surface", "label": "Surface", "primitive": "surface", "ground": "surface", "opacity": 0.55 }
+  ],
+  "numeric": [
+    { "id": "line", "label": "Number line", "hint": "Each body at its value along the line, ticks at round steps", "primitive": "axis", "generate": { "axis": "x", "ticks": { "minor": true } }, "ground": "line", "opacity": 0.7 }
+  ],
+  "numeric-log": [
+    { "id": "line", "label": "Number line (log)", "hint": "Each body at its value along the line, each power of ten an equal step", "primitive": "axis", "generate": { "axis": "x", "ticks": { "decades": true, "minor": true, "format": "words" } }, "ground": "line", "opacity": 0.7 }
   ]
 }

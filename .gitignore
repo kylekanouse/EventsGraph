@@ -22,5 +22,11 @@ test/*.log
 # Local operator ontology; src/server/ontology.example.json is the template
 /src/server/ontology.json
 
+# Local operator lessons
+/src/server/lessons.json
+
+# Local scratch output: headless screenshots, evaluation reports
+/.scratch/
+
 # Reference documents kept local until cleared for the public repo
 /docs/authoratative-references/

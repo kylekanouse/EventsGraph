@@ -3,13 +3,20 @@ import { Coordinates, Placement, extentOf, pinsAxes, place } from './systems'
 import { CompleteView as ViewSpec } from '../../../contract'
 
 export interface SpaceControl {
-  setView(view: ViewSpec | undefined): void
+  // travel: the viewer chose this view, so bodies move to their new places over TRAVEL_MS instead of jumping.
+  setView(view: ViewSpec | undefined, options?: { travel?: boolean }): void
   dispose(): void
 }
 
 const SHELL_MARGIN: number = 1.25
 
-type Placer = Pick<SceneRenderer, 'record' | 'nodes' | 'constrain' | 'unpin' | 'pull' | 'setForces' | 'on'>
+// Provisional: long enough to follow one body from its old place to its new one.
+export const TRAVEL_MS: number = 900
+
+// Provisional: above this many nodes the bodies jump, so a view change stays quick on a large scene.
+export const TRAVEL_MAX_NODES: number = 20000
+
+type Placer = Pick<SceneRenderer, 'record' | 'nodes' | 'constrain' | 'unpin' | 'pull' | 'setForces' | 'on'> & { readonly size?: number }
 
 /**
  * spaceControl
@@ -31,12 +38,12 @@ export const spaceControl = (renderer: Placer, coordinatesOf: (id: Id) => Coordi
     return { constrain: {}, pull: { radius: extentOf(view.space).radius * SHELL_MARGIN } }
   }
 
-  const apply = (id: Id): void => {
+  const apply = (id: Id, travelMs?: number): void => {
     const placement = placementOf(id)
     const key = placement ? JSON.stringify(placement) : ''
     if (applied.get(id) === key || (!placement && !applied.has(id))) { return }
     if (placement) {
-      renderer.constrain(id, placement.constrain)
+      renderer.constrain(id, placement.constrain, travelMs ? { travelMs } : undefined)
       renderer.pull(id, placement.pull)
       applied.set(id, key)
     } else {
@@ -46,7 +53,7 @@ export const spaceControl = (renderer: Placer, coordinatesOf: (id: Id) => Coordi
     }
   }
 
-  const applyAll = (): void => { for (const handle of renderer.nodes()) { apply(handle.id) } }
+  const applyAll = (travelMs?: number): void => { for (const handle of renderer.nodes()) { apply(handle.id, travelMs) } }
 
   const offs: Unsubscribe[] = [
     renderer.on('loaded', () => { applied.clear(); applyAll() }),
@@ -57,10 +64,10 @@ export const spaceControl = (renderer: Placer, coordinatesOf: (id: Id) => Coordi
   ]
 
   return {
-    setView: (next: ViewSpec | undefined): void => {
+    setView: (next: ViewSpec | undefined, options?: { travel?: boolean }): void => {
       view = next
       renderer.setForces({ center: !next || !pinsAxes(next.space) })
-      applyAll()
+      applyAll(options?.travel && (renderer.size ?? 0) <= TRAVEL_MAX_NODES ? TRAVEL_MS : undefined)
     },
     dispose: (): void => { offs.forEach((off) => off()) },
   }

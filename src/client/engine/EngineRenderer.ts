@@ -2,7 +2,7 @@ import { AudioListener, Camera, Group, Object3D, Ray, Scene, Vector3, WebGLRende
 import {
   AxisConstraint, ChangeSet, DeltaResult, IDENTITY_TRANSFORM, LayoutForces, PullTarget, ReferenceItem, WorldTransform, Id, LinkEnd, NodeHandle, NodeState, PickResult, PickTarget, Rgb, SceneActivity, SceneDelta,
   SceneEncoding, SceneEvent, SceneEvents, SceneLink, SceneNode, SceneRenderer, SceneSnapshot, SceneStats, Unsubscribe, linkKey,
-  AudioSettings, AudioState, Cue,
+  AudioSettings, AudioState, Cue, ConstrainOptions,
 } from './scene/SceneRenderer'
 import SceneStore, { Applied, NODE_LIVE, Slot, SlotChanges, StoredLink, StoredNode, stateCode } from './scene/SceneStore'
 import LayoutClient, { createInlineLayoutPort } from './layout/LayoutClient'
@@ -11,7 +11,7 @@ import { placeNodes } from './layout/placement'
 import { seeded } from './layout/seeded'
 import NodeLayer, { ACTIVE_SCALE } from './render/NodeLayer'
 import LinkLayer from './render/LinkLayer'
-import LabelLayer from './render/LabelLayer'
+import LabelLayer, { ScreenProjection } from './render/LabelLayer'
 import ReferenceLayer from './render/ReferenceLayer'
 import ActivityLayer from './render/ActivityLayer'
 import CueScheduler, { Position } from './audio/CueScheduler'
@@ -97,6 +97,8 @@ export default class EngineRenderer implements SceneRenderer {
   private _reference            : ReferenceLayer                      = new ReferenceLayer()
 
   private _cameraPosition       : Vector3                             = new Vector3()
+
+  private _screenPoint          : Vector3                             = new Vector3()
 
   // Where the camera was when strands were last spread; they follow it while any link has several.
   private _strandCamera         : Vector3 | undefined
@@ -450,6 +452,17 @@ export default class EngineRenderer implements SceneRenderer {
     return found ? { ...found, distance: found.distance * this._transform.scale } : null
   }
 
+  pickPlane(worldRay: Ray, plane: { axis: 'x' | 'y' | 'z', at: number }): [number, number, number] | undefined {
+    this.root.updateMatrixWorld()
+    const ray = worldRay.clone().applyMatrix4(this.root.matrixWorld.clone().invert())
+    const i = ['x', 'y', 'z'].indexOf(plane.axis)
+    const o = ray.origin.toArray(), d = ray.direction.toArray()
+    if (Math.abs(d[i]) < 1e-9) { return undefined }
+    const t = (plane.at - o[i]) / d[i]
+    if (t < 0) { return undefined }
+    return [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t]
+  }
+
   private _pickLocal(ray: Ray): PickResult {
 
     const store = this.store,
@@ -561,10 +574,10 @@ export default class EngineRenderer implements SceneRenderer {
     this._layout.constrain(slot, { x: p[slot * 3], y: p[slot * 3 + 1], z: p[slot * 3 + 2] })
   }
 
-  constrain(id: Id, axes: AxisConstraint): void {
+  constrain(id: Id, axes: AxisConstraint, options?: ConstrainOptions): void {
     const slot = this.store.slotOf(id)
     if (slot === undefined) { return }
-    this._layout.constrain(slot, axes)
+    this._layout.constrain(slot, axes, options?.travelMs)
     this._positionsDirty = true
   }
 
@@ -606,6 +619,14 @@ export default class EngineRenderer implements SceneRenderer {
     return (): void => { listeners?.delete(cb) }
   }
 
+  private _screen(camera: Camera): ScreenProjection {
+    const aspect = (camera as Camera & { aspect?: number }).aspect ?? 1
+    return (x, y, z) => {
+      const point = this.root.localToWorld(this._screenPoint.set(x, y, z)).project(camera)
+      return point.z < -1 || point.z > 1 ? undefined : [point.x * aspect, point.y]
+    }
+  }
+
   tick(timeMs: number, _deltaMs: number): void {
 
     this._ensureAttached()
@@ -615,7 +636,7 @@ export default class EngineRenderer implements SceneRenderer {
           camera = this._options.getCamera?.()
 
     const cameraHere = camera ? this.root.worldToLocal(camera.getWorldPosition(this._cameraPosition)) : undefined
-    this._labelLayer.sync(this.store, positions, this._hoverSlot(), cameraHere, timeMs)
+    this._labelLayer.sync(this.store, positions, this._hoverSlot(), cameraHere, timeMs, camera ? this._screen(camera) : undefined)
     this._reference.sync(cameraHere)
     this._activities.sync(positions, this._now())
     this._cues?.tick(this._now())

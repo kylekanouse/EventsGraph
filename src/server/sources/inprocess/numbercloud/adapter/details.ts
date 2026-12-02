@@ -1,5 +1,5 @@
 import { ActionResult } from '../../../../../contract'
-import { LARGEST, bigOmega, divisorCount, divisorSum, divisorsOf, factorise, kindOf, totient } from '../domain/integers'
+import { LARGEST, bigOmega, divisorCount, divisorSum, divisorsOf, factorise, integersFor, kindOf, primeCounts, primeEstimate, totient, ulamCell } from '../domain/integers'
 import { factorsText } from './project'
 
 const KIND_LABEL = { Prime: 'Prime', PrimePower: 'Prime power', Composite: 'Composite number' } as const
@@ -30,6 +30,7 @@ export const factor = (id: string | undefined): ActionResult => {
   const sigma = divisorSum(factors)
   const omega = bigOmega(factors)
   const below = factors.filter(({ prime }) => prime !== n).map(({ prime }) => `${n / prime} (÷ ${prime})`)
+  const primes = primeCounts(integersFor('xl'))[n], estimate = primeEstimate(n), cell = ulamCell(n)
   return {
     type: 'details',
     details: {
@@ -48,9 +49,15 @@ export const factor = (id: string | undefined): ActionResult => {
           { label: 'Abundance', value: abundance(n, sigma) },
           { label: 'Totient (numbers up to it sharing no factor with it)', value: totient(factors) },
         ] },
+        { title: 'Primes up to it', fields: [
+          { label: 'Primes up to it', value: primes },
+          { label: 'Estimate n / ln n', value: Math.round(estimate * 10) / 10 },
+          { label: 'Departure from the estimate', value: Math.round((primes - estimate) * 10) / 10 },
+        ] },
         { title: 'In this graph', fields: [
           { label: 'Links down to', value: below.length ? below.join(', ') : 'nothing: a prime is the floor' },
           { label: 'Level', value: omega === 1 ? '1 (primes)' : String(omega) },
+          { label: 'Ulam spiral cell', value: `column ${cell.x}, row ${cell.y}` },
         ] },
       ],
     },

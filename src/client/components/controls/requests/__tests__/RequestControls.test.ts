@@ -2,9 +2,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import React, { act } from 'react'
 import { createRoot, Root } from 'react-dom/client'
-import { OpenFeedRequest, Manifest } from '../../../../../contract'
+import { FeaturedEntry, OpenFeedRequest, Manifest } from '../../../../../contract'
 
-const { manifests } = vi.hoisted(() => ({ manifests: { calls: 0, responses: [] as Manifest[][] } }))
+const { manifests, featured } = vi.hoisted(() => ({ manifests: { calls: 0, responses: [] as Manifest[][] }, featured: { entries: [] as FeaturedEntry[] } }))
 
 vi.mock('../../../../lib/manifests', () => ({
   fetchManifests: async (): Promise<Manifest[]> => {
@@ -13,6 +13,8 @@ vi.mock('../../../../lib/manifests', () => ({
     return response
   },
 }))
+
+vi.mock('../../../../lib/featured', () => ({ fetchFeatured: async (): Promise<FeaturedEntry[]> => featured.entries }))
 
 const { default: RequestControls } = await import('../RequestControls')
 
@@ -43,6 +45,7 @@ describe('RequestControls showing a request made outside the menu', () => {
   beforeEach(() => {
     manifests.calls = 0
     manifests.responses = [[live('mesh', 'Mesh')]]
+    featured.entries = []
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -91,5 +94,66 @@ describe('RequestControls showing a request made outside the menu', () => {
     await render({ oracle: 'retired', context: 'gone', params: {} })
     expect(shown()).toContain('Select Context')
     expect(fieldValue()).toBeUndefined()
+  })
+})
+
+describe('RequestControls featuring contexts', () => {
+
+  let container: HTMLDivElement
+  let root: Root
+
+  const maths: Manifest = {
+    contractVersion: '8',
+    oracle: { id: 'mathematics', label: 'Demo: Mathematics' },
+    contexts: [{
+      id: 'times-tables', label: 'Times tables on a circle', streamable: true,
+      params: { type: 'object', properties: { n: { type: 'integer', minimum: 3, maximum: 500, default: 200 }, m: { type: 'integer', minimum: 2, maximum: 499, default: 3 } } },
+    }],
+  }
+
+  const shown = (): string => container.querySelector('[role=combobox]')?.textContent || ''
+
+  const openMenu = async (): Promise<void> => {
+    await act(async () => { container.querySelector('[role=combobox]')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })) })
+  }
+
+  const menu = (): string[] => Array.from(document.querySelectorAll('[role=listbox] > li')).map((li) => li.textContent || '')
+
+  beforeEach(async () => {
+    manifests.calls = 0
+    manifests.responses = [[live('mesh', 'Mesh'), maths]]
+    featured.entries = []
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+
+  afterEach(async () => {
+    await act(async () => { root.unmount() })
+    container.remove()
+    document.body.innerHTML = ''
+  })
+
+  it('lists the featured contexts first, under their own heading, and leaves out one the menu cannot offer', async () => {
+    featured.entries = [{ oracle: 'mathematics', context: 'times-tables', label: 'Times tables: a cardioid', params: { n: 120, m: 2 } }, { oracle: 'retired', context: 'gone' }]
+    await act(async () => { root.render(React.createElement(RequestControls, { onControlsUpdate: () => {} })) })
+    await openMenu()
+    expect(menu()).toEqual(['Select Context ----', 'Featured', 'Times tables: a cardioid', 'All contexts', 'Mesh: Topology', 'Demo: Mathematics: Times tables on a circle'])
+  })
+
+  it('chooses a featured entry\'s context and fills its form with the entry\'s params', async () => {
+    featured.entries = [{ oracle: 'mathematics', context: 'times-tables', label: 'Times tables: a cardioid', params: { n: 120, m: 2 } }]
+    await act(async () => { root.render(React.createElement(RequestControls, { onControlsUpdate: () => {} })) })
+    await openMenu()
+    const entry = Array.from(document.querySelectorAll('[role=option]')).find((li) => li.textContent === 'Times tables: a cardioid')
+    await act(async () => { entry?.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    expect(shown()).toBe('Demo: Mathematics: Times tables on a circle')
+    expect(Array.from(container.querySelectorAll('.control-btn-container input[type=number]')).map((input) => (input as HTMLInputElement).value)).toEqual(['120', '2'])
+  })
+
+  it('shows no featured group when the server features nothing, as an older server answering 404 does', async () => {
+    await act(async () => { root.render(React.createElement(RequestControls, { onControlsUpdate: () => {} })) })
+    await openMenu()
+    expect(menu()).toEqual(['Select Context ----', 'Mesh: Topology', 'Demo: Mathematics: Times tables on a circle'])
   })
 })

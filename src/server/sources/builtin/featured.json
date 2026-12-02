@@ -1,0 +1,7 @@
+{
+  "featured": [
+    {"oracle": "mathematics", "context": "times-tables", "label": "Times tables on a circle: ×2 draws a cardioid", "params": {"n": 120, "m": 2, "speed": 25}},
+    {"oracle": "mathematics", "context": "growth-race", "label": "Growth race: n, n log₂ n, n², 2ⁿ and n!", "params": {"upTo": 100, "speed": 5}},
+    {"oracle": "mathematics", "context": "galton-board", "label": "Galton board: balls stack into a bell curve", "params": {"rows": 12, "balls": 1000, "speed": 25}}
+  ]
+}

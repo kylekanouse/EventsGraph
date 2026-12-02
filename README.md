@@ -14,8 +14,8 @@ cp src/server/.env.example src/server/.env   # adjust as needed
 npm run dev                                   # server on :8050, client on :3000 with hot reload
 ```
 
-Open <http://localhost:3000> and pick a context from the request menu. `npm start` builds the client and serves
-everything from the server instead.
+Open <http://localhost:3000> and pick a context from the request menu; the contexts the server features come first.
+`npm start` builds the client and serves everything from the server instead.
 
 The server listens on `127.0.0.1` only. To reach it from a headset or another device on the LAN, set
 `EVENTSGRAPH_HOST=0.0.0.0` (or the machine's LAN address) in `src/server/.env` and use `npm start`; the server then
@@ -49,7 +49,7 @@ not part of CI, and its options are at the top of `scripts/assistant-eval.mjs`.
 
 ## Sources
 
-Six sources are built in:
+Seven sources are built in:
 
 - `dummydata`: fixed graphs, and equipment on a sample floor plan.
 - `basicnetwork`: a mock network that changes while it streams.
@@ -77,9 +77,39 @@ Six sources are built in:
   nodes and 47,864 links). Primes are the floor and have no down-links. Colour follows the smallest prime factor,
   size and label priority the divisor count, so the labels land on the most divisible numbers. Two stories:
   *walks* divides random composites by a prime factor, hop by hop, down to a prime; *sieve* replays the sieve of
-  Eratosthenes over the cloud. Views: a free *Cloud* layout (default), *Levels* by number of prime factors, and the
-  *Spiral* (Sacks spiral, r = √n, θ = 2π√n), which pins every node so it appears without a layout run. *Factor* on
-  a number gives its factorisation, divisors, divisor sum, totient and abundance.
+  Eratosthenes over the cloud. Views: a free *Cloud* layout (default), *Levels* by number of prime factors, the
+  *Spiral* (Sacks spiral, r = √n, θ = 2π√n), which pins every node so it appears without a layout run, *Levels over
+  a line*, the *Ulam spiral* (flat, opening on the primes, whose diagonals show at the larger sizes), *Prime count*
+  over the estimate n / ln n drawn as a reference curve, and *Prime count against its estimate*, where height 0 is
+  the estimate. Each number's value is a number-line coordinate, so the viewer also offers a *Number line* and a
+  *Number line (log)* fitted to the size shown. *Factor* on a number
+  gives its factorisation, divisors, divisor sum, totient, abundance, the primes up to it and its departure from
+  n / ln n.
+- `mathematics` (*Demo: Mathematics*): mathematical structures generated in the server from params, so they need no
+  network and repeat exactly. Each viewer gets their own run, which plays as it opens; play, pause, step, back,
+  restart and speed are scene intents, in the context panel's *Scene* section. *Times tables on a circle* joins each
+  residue mod n to m times itself, chord by chord, on a clock face with twelfths of n marked: m = 2 draws a
+  cardioid, 3 a nephroid, and *Multiplier* redraws the viewer's own run with another m. *Growth race* climbs n, n log₂ n, n², 2ⁿ and n! from n = 2 to 100, each placed by its power
+  of ten and held exactly (100! has all 158 digits), with every overtaking marked. *Random graph* grows up to 5,000
+  vertices edge by edge (uniform), by preferential attachment or by shortcuts across a ring, and *By component size*
+  shows the giant component rising out of the small ones once the edges pass about half the vertices. *Galton
+  board* drops up to 10,000 balls through up to 20 rows of pegs into stacks, each bin's expected binomial count for
+  the balls dropped so far beside it as an *Expected* body of its own. *Sieve of Eratosthenes* crosses out multiples
+  over 2 to N (up to 2,000) in rows of ten, revealing each number only when the sieve reaches it. *Prime intervals*
+counts the primes below ten million in intervals each viewer expands and collapses. *Stern–Brocot tree* hangs every
+fraction over a log number line; *Pascal's triangle mod m* holds every entry exactly and colours it by remainder (m = 2
+draws Sierpinski's triangle); *Collatz tree* joins the starts' trajectories into one tree falling to 1, and says the
+conjecture is unproved. The request menu
+  features the times tables, the growth race and the Galton board.
+
+**Lessons.** The left rail's *Lessons* panel walks through a narrated sequence of steps over one context, each step
+choosing a view, layers, a focus and intents to run, with text that stands without the picture. A step can wait for
+the scene to reach a point, and can ask the learner to predict by clicking in a flat view before the answer is
+revealed and checked. Four are built in: *The sieve*, *Times tables*, *Why a bell curve* and *How big is 2²⁰?*. The
+Overview's *Graph* section runs a breadth-first search, a shortest path or a spanning tree over whatever graph is
+shown. An operator adds or replaces lessons in `src/server/lessons.json`
+(template: `src/server/lessons.example.json`; spec, §7). Changing the view, from the panel or a lesson, moves bodies
+to their new places instead of jumping, and the camera then turns to the selected node.
 
 Others are configured, not compiled:
 
@@ -103,7 +133,8 @@ entities keep their ids, and only the server's entities can be asked of it (spec
 cross-origin reads.
 
 Sources declare views (spaces, foundations, layers) in their manifests. The operator adds assets to the catalogue
-and patches, adds or reorders any context's views with `assets` and `views` in `sources.json` (spec, §6.1).
+and patches, adds or reorders any context's views with `assets` and `views` in `sources.json` (spec, §6.1), and
+replaces the featured contexts with `featured` (spec, §7).
 
 Every source's kinds and fields are its implicit ontology. A deployment can name and describe its types once, for
 every source, in `src/server/ontology.json` (template: `src/server/ontology.example.json`): labels, layer defaults, looks, value
@@ -120,6 +151,7 @@ the graph contract (version 8), the source protocols, how data becomes the scene
 | `src/models/` | Model provider protocols (Ollama's chat API, OpenAI-compatible chat completions) over the contract's request and event shapes. Pure; the browser's assistant and the server's model proxy both import it |
 | `src/compose/` | What several sources say about one world, merged by identity under stable ids, and the event-matching rule EMSC's EventID service documents. Pure; server and client may both import it |
 | `src/server/sources/` | The oracle registry, the feed boundary every payload passes, and the source adapters (in-process, HTTP + SSE, MCP) |
+| `src/server/lessons/` | The lessons repository: Events Graph's own lessons and the operator's file, merged by id and served at `/api/lessons` |
 | `src/server/session/` | One session per viewer: feeds, seqs, the graph each feed has sent, domain events |
 | `src/server/transport/` | The Socket.IO viewer protocol and the HTTP API |
 | `src/server/agent/`, `src/server/room/` | Agent control over MCP, its tools registered from the tool contract; rooms and presence |
@@ -163,7 +195,7 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - an import's case differs from the file on disk;
 - the name of a removed concept comes back;
 - the spaces, foundations, derived geometry, engine, view models, theme or encoding name a data domain (quakes,
-  routing and the like);
+  routing, primes and the like);
 - a view model or the engine reads the theme, the theme imports anything outside itself, or anything but encoding,
   the HUD and the composition root reads it;
 - a built-in source names a colour or a sound (their views name ground roles, and the theme must have each), or
@@ -214,6 +246,39 @@ manifests knows every channel a profile could set, so none is dropped unreported
   cannot be asked of the server. Browser composition has been checked headless in Chromium, not in a headset or
   other browsers, and its cost at large entity counts is not measured.
 - The headset Layers page and its menu-button binding have not been tried on a headset.
+- The number cloud's views and number lines, and the mathematics contexts, have been checked headless in Chromium
+  with software rendering only; their frame rates on a desktop with a GPU, at `xl` or any other size, are not
+  recorded. The number cloud's declared plots (*Levels over a line*, *Prime count* and *Prime count against its
+  estimate*) span 2 to 20,000 for every size, since a view is the same for every param, so the smaller sizes fill
+  only the left of each plot; the earned number lines fit what is shown. An earned number line holds every body on
+  the line, so bodies close in value overlap; a pull towards the line was tried first, and the repulsion of
+  thousands of bodies still spread them into a band hundreds of units tall.
+- The mathematics contexts' server path, measured on the recorded M1 Max desktop (Node 24, one run after a warm-up):
+  a full snapshot at the largest sizes built in 1 to 14 ms and passed the feed boundary in 23 to 36 ms, the
+  session's graph rules took 2 to 8 ms, and Socket.IO over loopback 7 to 12 ms (random graph, 5,000 vertices and up
+  to 11,250 edges, about 1 MB; Galton board, 20 rows and 10,000 balls, 10,252 nodes, 1.2 MB). The random graph's
+  last batched second at 5,000 vertices updated 3,981 vertices (uniform) or all 5,000 (preferential) in one delta of
+  about 0.5 MB: 12 to 15 ms at the boundary, 1 ms of graph rules and 4 to 5 ms over Socket.IO.
+- The Galton board draws each ball's fall into its bin as one particle; the hops from peg to peg are not drawn. Its
+  expected counts are bodies, pickable and in the legend, because a source cannot yet send ground.
+- The headset Layers page's scene actions have not been tried on a headset. The HUD's *Scene* section reads no
+  meaning from intent ids, so playback is a row of generic buttons, not a playback bar.
+- The built-in lessons have been walked through headless in Chromium, every step applying with no problems; they
+  have not been tried with learners, and nothing here yet shows that they teach. A wait names a count of a kind of
+  node, so a run whose progress no node count shows cannot be waited for.
+- Travel between views has been checked in tests of the layout and the space, and watched headless; its 900 ms and
+  the 20,000-node limit are provisional and unmeasured on a device with a GPU.
+- Predictions have been checked in tests and headless in Chromium, not with learners; they work in flat views only.
+  The graph algorithms run in the viewer over what it shows, with every link weighing 1, and mark at most 500 nodes
+  and edges; they do not change the source's graph and cannot be asked of the server or by agents.
+- Prime intervals give each viewer at most 2,000 added nodes (provisional); the first open sieves to ten million in
+  the server.
+- The Galton board's peg-to-peg hops are not drawn, because an activity cannot be delayed within a step and a tick's
+  payload budget would drop most of them.
+- The epicycloid and cusp counts named in the times tables' description, the playback speeds, the 12-payload tick
+  budget, the growth race's 0 to 160 power axis, the Ulam spiral's cell size, the random graph's notable join (20
+  vertices) and shortcut count (n/4), the Galton board's notable landing (1 in 100), the log line's two decades and
+  the once-a-second delta batch are provisional choices, not tested with learners.
 - The routing context's terms: RIPEstat asks that research use be notified to the RIPE NCC, and which CAIDA agreement
   covers AS Rank has not been confirmed; both must be settled before a public demonstration. CAIDA's `relationship`
   is read as the far network's role towards the near one, because its counts match CAIDA's own degree figures; the
@@ -259,7 +324,8 @@ manifests knows every channel a profile could set, so none is dropped unreported
 
 Apache License 2.0; see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Foundation assets in `public/assets/foundation/` keep their own terms and are credited in the context panel's
 footer while shown: coastlines, land and country borders from Natural Earth (public domain), and plate boundaries from Peter Bird (2003), PB2002, converted by
-Hugo Ahlenius, Nordpil (ODC-By 1.0). The sample floor plan is Events Graph's own (Apache-2.0). Routing data is credited to
+Hugo Ahlenius, Nordpil (ODC-By 1.0). The sample floor plan, and the reference curves and landmarks built by
+`npm run build:reference`, are Events Graph's own (Apache-2.0). Routing data is credited to
 CAIDA AS Rank and to the RIPE NCC (RIPEstat, RIS Live) while shown. `npm run build:foundation` rebuilds them from their sources.
 The supply network demo's places, ports and airports (`src/server/sources/inprocess/supplynetwork/data/places.json`)
 are from Natural Earth (public domain), rebuilt by `npm run build:demo-places`; the demo's data is synthetic and

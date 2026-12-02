@@ -10,6 +10,12 @@ export type CommandAnswer = { ok: true, [key: string]: unknown } | { ok: false, 
 
 export type FieldValue = string | number | boolean
 
+export interface LayerChange {
+  show?: string[]
+  hide?: string[]
+  solo?: string
+}
+
 export interface SceneQuery {
   kind: string
   where?: Record<string, FieldValue>
@@ -54,6 +60,8 @@ export interface SceneCommands {
   focus(ref: EntityRef): CommandAnswer
   filterKinds(kinds: string[] | null): { shown: number, hidden: number }
   chooseView(id: string): CommandAnswer
+  // Shows, hides or solos layers by id; ids the scene does not have are named in the refusal, and the rest apply.
+  setLayers(change: LayerChange): CommandAnswer
   home(): void
   describeScene(options: { kind?: string, limit?: number }): Record<string, unknown>
   details(ref: EntityRef): EntityDetails | undefined

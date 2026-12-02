@@ -1,5 +1,5 @@
 import type { AxisConstraint, PullTarget, WorldTransform } from '../../engine/scene/SceneRenderer'
-import { axisValue } from './scales'
+import { axisInverse, axisValue } from './scales'
 import { AxisSpec, CompleteView as ViewSpec, Coordinate, Pose, SpaceSpec } from '../../../contract'
 
 // Where a node is by coordinate, as its type's position fields say; an axis that names a coordinate reads this.
@@ -169,4 +169,55 @@ export const headsetTransform = (view: ViewSpec): WorldTransform => {
   const forward = Math.max(0.6, extent.half[2] * scale + 0.3)
   const [cx, cy, cz] = table && view.space.system === 'spherical' ? [0, 0, 0] : extent.centre
   return { position: [-cx * scale, height - cy * scale, -forward - cz * scale], yaw: 0, scale }
+}
+
+export type PlaneAxis = 'x' | 'y' | 'z'
+
+export interface Plane {
+  axis: PlaneAxis
+  at: number
+}
+
+/**
+ * flatPlane
+ *
+ * @description The plane a flat space lies in, where a point the viewer chooses can be read back as values: a polar
+ *              disc's horizontal plane, or a cartesian space whose one axis is pinned with a range of no width.
+ *              Undefined for a space with depth, where one click cannot say how far away the viewer meant.
+ */
+
+export const flatPlane = (space: SpaceSpec): Plane | undefined => {
+  if (space.system === 'polar') { return { axis: 'y', at: extentOf(space).centre[1] } }
+  if (space.system !== 'cartesian') { return undefined }
+  const flat = (['x', 'y', 'z'] as const).filter((axis) => { const r = space[axis]?.range; return space[axis]?.constraint !== 'pull' && r !== undefined && r[0] === r[1] })
+  return flat.length === 1 ? { axis: flat[0], at: (space[flat[0]]?.range as [number, number])[0] } : undefined
+}
+
+export type SpaceValues = Partial<Record<'x' | 'y' | 'z' | 'radius' | 'angle', number>>
+
+/**
+ * unplace
+ *
+ * @description What a point in a flat space stands for, in each axis's own units: the inverse of place() for
+ *              cartesian and polar spaces. An axis left to the layout, or ordinal, gives no value.
+ */
+
+export const unplace = (space: SpaceSpec, point: [number, number, number]): SpaceValues => {
+  const out: SpaceValues = {}
+  if (space.system === 'cartesian') {
+    ;(['x', 'y', 'z'] as const).forEach((axis, i) => {
+      const spec = space[axis]
+      const value = spec ? axisInverse(spec, point[i]) : undefined
+      if (value !== undefined) { out[axis] = value }
+    })
+  }
+  if (space.system === 'polar') {
+    const [x, , z] = point
+    const radius = axisInverse(space.radius, Math.hypot(x, z))
+    if (radius !== undefined) { out.radius = radius }
+    const degrees = ((Math.atan2(x, -z) / DEG) + 360) % 360
+    const angle = space.angle ? axisInverse(space.angle, degrees) : degrees
+    if (angle !== undefined) { out.angle = angle }
+  }
+  return out
 }

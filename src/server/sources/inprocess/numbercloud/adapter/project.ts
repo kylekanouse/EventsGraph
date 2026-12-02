@@ -1,5 +1,5 @@
 import { Link, Node } from '../../../../../contract'
-import { Divisor, PrimePower, SIZES, Size, bigOmega, divisorCount, factorise, integersFor, kindOf } from '../domain/integers'
+import { Divisor, PrimePower, SIZES, Size, bigOmega, divisorCount, factorise, integersFor, kindOf, primeCounts, primeEstimate, ulamCell } from '../domain/integers'
 
 const SUPERSCRIPT = '⁰¹²³⁴⁵⁶⁷⁸⁹'
 
@@ -20,9 +20,11 @@ const round = (value: number, places: number): number => {
   return Math.round(value * unit) / unit
 }
 
-export const nodeOf = (n: number, N: number): Node => {
+// primes: π(n), the number of primes up to n.
+export const nodeOf = (n: number, N: number, primes: number): Node => {
   const factors = factorise(n)
   const root = Math.sqrt(n)
+  const cell = ulamCell(n)
   return {
     id: String(n),
     label: String(n),
@@ -35,6 +37,11 @@ export const nodeOf = (n: number, N: number): Node => {
       smallestPrime: smallestPrimeOf(factors),
       spiralR: round(root / Math.sqrt(N), 5),
       spiralTurn: round(360 * (root - Math.floor(root)), 3),
+      value: n,
+      primes,
+      departure: round(primes - primeEstimate(n), 3),
+      ulamX: cell.x,
+      ulamZ: cell.y,
     },
   }
 }
@@ -53,10 +60,10 @@ const projected: Map<Size, Graph> = new Map()
 export const graphFor = (size: Size): Graph => {
   let found = projected.get(size)
   if (!found) {
-    const N = SIZES[size]
+    const N = SIZES[size], integers = integersFor(size), counts = primeCounts(integers)
     const nodes: Node[] = []
-    for (let n = 2; n <= N; n++) { nodes.push(nodeOf(n, N)) }
-    found = { nodes, links: integersFor(size).links.map(linkOf) }
+    for (let n = 2; n <= N; n++) { nodes.push(nodeOf(n, N, counts[n])) }
+    found = { nodes, links: integers.links.map(linkOf) }
     projected.set(size, found)
   }
   return found
