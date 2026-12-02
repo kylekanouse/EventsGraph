@@ -1231,7 +1231,7 @@ ontology over them (§4.6). The viewer checks `contractVersion` before anything 
 another version, or does not say.
 
 `GET /api/featured` answers `{ featured: Array<{ oracle, context, label?, params? }> }`, at most 20 entries
-(`FeaturedListSchema` in `src/contract/featured.ts`): the contexts the request menu shows first, under *Featured*,
+(`FeaturedListSchema` in `src/contract/featured.ts`): the contexts the request menu offers first, as the *Featured* source,
 each choosing its context and filling in its params as an agent's request does. The list is Events Graph's own
 (`src/server/sources/builtin/featured.json`: the times tables with m = 2, the growth race, then the Galton board) unless `sources.json`
 gives `featured`, which replaces it; an empty list features nothing. An entry naming a context that is not served,

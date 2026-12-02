@@ -8,6 +8,8 @@ conventions.
 
 ### Changed
 
+- **The request menu in two steps.** A viewer chooses a source, then one of its contexts, so neither list runs
+  past the panel; a source with one context chooses it, and each menu is at most half the window tall.
 - **Contract 8: provenance is a node field.** Who reports a node, whether fewer sources report it than its type,
   what they dispute, and whether it is known only by reference travel as `provenance` on the node.
 - **Contract 8: intents are the one declaration.** A context declares `intents`: what a viewer or agent may ask of a
@@ -88,7 +90,7 @@ conventions.
   more than two decades, each fitted to what was shown when earned and held for the context, every body held on the
   line, and the context's relations hidden until shown. The number cloud's value is such a coordinate, so its
   number lines are earned rather than declared and fit each size.
-- **Featured contexts.** `GET /api/featured` lists the contexts the request menu shows first, under *Featured*;
+- **Featured contexts.** `GET /api/featured` lists the contexts the request menu offers first, as the *Featured* source;
   choosing one selects its context with its params filled in. Events Graph features the times tables (m = 2), the
   growth race and the Galton board; `featured` in `sources.json` replaces the list. Entries naming a context that is not served are
   left out with a log line, and a viewer that gets 404 from an older server shows no featured group.

@@ -14,7 +14,8 @@ cp src/server/.env.example src/server/.env   # adjust as needed
 npm run dev                                   # server on :8050, client on :3000 with hot reload
 ```
 
-Open <http://localhost:3000> and pick a context from the request menu; the contexts the server features come first.
+Open <http://localhost:3000> and pick a source, then one of its contexts, from the request menu. *Featured*, the
+contexts the server features, is the first source and is shown before any choice.
 `npm start` builds the client and serves everything from the server instead.
 
 The server listens on `127.0.0.1` only. To reach it from a headset or another device on the LAN, set
