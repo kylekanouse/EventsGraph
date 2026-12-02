@@ -275,6 +275,9 @@ manifests knows every channel a profile could set, so none is dropped unreported
   the server.
 - The Galton board's peg-to-peg hops are not drawn, because an activity cannot be delayed within a step and a tick's
   payload budget would drop most of them.
+- The mathematics contexts cover discrete structures, processes and probability; calculus appears only as reference
+  curves. There is no coordinate for the complex plane and no param slider. A lesson runs for one viewer, and a room
+  cannot follow it. A prediction on an ordinal axis is reported in axis units.
 - The epicycloid and cusp counts named in the times tables' description, the playback speeds, the 12-payload tick
   budget, the growth race's 0 to 160 power axis, the Ulam spiral's cell size, the random graph's notable join (20
   vertices) and shortcut count (n/4), the Galton board's notable landing (1 in 100), the log line's two decades and
