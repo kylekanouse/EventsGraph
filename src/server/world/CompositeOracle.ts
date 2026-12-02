@@ -1,7 +1,4 @@
-import {
-  ActionCaller, ActionDescriptor, ActionResult, CONTRACT_VERSION, EMPTY_PARAMS_SCHEMA, Link, Manifest, ManifestContext, ManifestSchema, Node, Payload,
-  RunActionRequest, fieldKey,
-} from '../../contract'
+import { ActionCaller, ActionResult, CONTRACT_VERSION, EMPTY_PARAMS_SCHEMA, Link, ManifestContext, Node, Payload, fieldKey, SourceManifestSchema, SourceContext, SourceManifest, Intent, RunIntentRequest } from '../../contract'
 import { logger } from '../platform/logger'
 import { COMPOSITE_ORACLE, CompositeConfig } from '../sources/config'
 import { Close, ControlDescriptor, OracleAdapter, PayloadSink, Subscriber, subscriberKey } from '../sources/OracleAdapter'
@@ -9,14 +6,14 @@ import { Contribution } from '../../compose/World'
 import { rekeyer } from '../../compose/translate/resolve'
 import { Occurrence, Rekey } from '../../compose/translate/translate'
 import HeldGraph, { factsOf, refOf } from '../../compose/heldGraph'
-import WorldHub, { Fetch, HEALTH_FIELDS, HEALTH_KIND, Performed, Sink, intentAction } from './WorldHub'
+import WorldHub, { Fetch, HEALTH_FIELDS, HEALTH_KIND, Performed, Sink } from './WorldHub'
 
 // How the composite reaches its members: the registry's own paths, so every member payload passes its feed boundary
 // and every member action its broker.
 export interface SourcePort {
   context(oracle: string, context: string): ManifestContext | undefined
   open(request: { oracle: string, context: string, params: Record<string, unknown> }, sink: (payload: Payload) => void, subscriber: Subscriber): Promise<Close>
-  action(source: { oracle: string, context: string }, request: RunActionRequest, target: Node | undefined, caller: { session: string, by: ActionCaller }): Promise<ActionResult>
+  run(source: { oracle: string, context: string }, request: RunIntentRequest, target: Node | undefined, caller: { session: string, by: ActionCaller }): Promise<ActionResult>
 }
 
 export interface CompositeDeps {
@@ -60,7 +57,7 @@ const MEMBER_PARAMS = (members: Member[]) => ({ type: 'object' as const, propert
  *              shared by every viewer and reference-counted: members open with the first viewer and close with the
  *              last. Members' nodes and links become facts by their kinds and ids, and resolvers say which members'
  *              entities are one. Each member's health is a node of its own. Details are attributed to members; a
- *              member's read actions run on the member that holds the entity, and what they add goes to the asking
+ *              member's read intents run on the member that holds the entity, and what they add goes to the asking
  *              viewer's overlay only. The operator can disconnect a member, which retracts exactly its facts.
  */
 
@@ -84,38 +81,37 @@ export default class CompositeOracle implements OracleAdapter {
 
   private _label(config: CompositeConfig, member: string): string { return config.sources.find((m) => m.id === member)?.label ?? member }
 
-  // A member's read and navigate actions, named for the member; a write never passes through a composite.
-  private _memberActions(config: CompositeConfig): Array<{ member: Member, action: ActionDescriptor, exposed: ActionDescriptor }> {
-    return config.sources.flatMap((member) => (this._port.context(member.oracle, member.context)?.actions ?? [])
-      .filter((action) => action.effect !== 'write' && action.target === 'node')
-      .map((action) => ({
-        member, action,
+  // A member's read and navigate intents on nodes, named for the member; a write never passes through a composite.
+  private _memberIntents(config: CompositeConfig): Array<{ member: Member, intent: Intent, exposed: Intent }> {
+    return config.sources.flatMap((member) => (this._port.context(member.oracle, member.context)?.intents ?? [])
+      .filter((intent) => intent.effect !== 'write' && (intent.target ?? 'node') === 'node')
+      .map((intent) => ({
+        member, intent,
         exposed: {
-          ...action, id: `${member.id}${SEPARATOR}${action.id}`.slice(0, 100), label: `${action.label} (${member.label ?? member.id})`.slice(0, 200),
-          ...(action.effect === 'read' && action.result === 'delta' ? { result: 'message' as const, description: `${action.description ?? action.label}; what it finds is added to your view only`.slice(0, 500) } : {}),
+          ...intent, intent: `${member.id}${SEPARATOR}${intent.intent}`.slice(0, 100), label: `${intent.label} (${member.label ?? member.id})`.slice(0, 200),
+          ...(intent.effect === 'read' && intent.result === 'delta' ? { result: 'facts' as const, description: `${intent.description ?? intent.label}; what it finds is added to your view only` } : {}),
         },
       })))
   }
 
-  private _context(config: CompositeConfig): ManifestContext {
+  private _context(config: CompositeConfig): SourceContext {
     const declared = config.fields?.node ?? []
     const keys = new Set(declared.map(fieldKey))
     return {
       id: config.id, label: config.label, streamable: true, params: EMPTY_PARAMS_SCHEMA,
       fields: { ...config.fields, node: [...declared, ...HEALTH_FIELDS.filter((field) => !keys.has(fieldKey(field)))] },
       kinds: { ...config.kinds, node: [...(config.kinds?.node ?? []).filter((k) => k.kind !== HEALTH_KIND), { kind: HEALTH_KIND, label: 'Source', plural: 'Sources', hidden: true }] },
-      ...(config.encoding ? { encoding: config.encoding } : {}),
       ...(config.views ? { views: config.views } : {}),
-      actions: [
-        { id: 'describe', label: 'Details', target: 'node', effect: 'read', result: 'details' },
-        ...config.intents.map(intentAction),
-        ...this._memberActions(config).map(({ exposed }) => exposed),
+      intents: [
+        { intent: 'describe', label: 'Details', effect: 'read', result: 'details' },
+        ...config.intents,
+        ...this._memberIntents(config).map(({ exposed }) => exposed),
       ],
     }
   }
 
-  manifest(): Manifest {
-    return ManifestSchema.parse({
+  manifest(): SourceManifest {
+    return SourceManifestSchema.parse({
       contractVersion: CONTRACT_VERSION,
       oracle: { id: COMPOSITE_ORACLE, label: 'Composite contexts', description: 'Contexts that merge other sources into one world.' },
       contexts: this._configs.map((config) => this._context(config)),
@@ -230,24 +226,24 @@ export default class CompositeOracle implements OracleAdapter {
     return `${label} reconnected`
   }
 
-  async run(context: ManifestContext, action: ActionDescriptor, target: Node | Link | undefined, params: Record<string, unknown>, subscriber?: Subscriber): Promise<ActionResult> {
+  async run(context: ManifestContext, asked: Intent, target: Node | Link | undefined, params: Record<string, unknown>, subscriber?: Subscriber): Promise<ActionResult> {
     const running = this._runningFor(context.id)
     const viewer = subscriber ? subscriberKey(subscriber) : undefined
     const node = target && 'id' in target ? target : undefined
-    if (!node) { throw new Error('composite actions act on a node') }
+    if (!node) { throw new Error('composite intents act on a node') }
     const label = (member: string): string => this._label(running.config, member)
-    const call = (member: Member, actionId: string, entityId: string): Promise<ActionResult> => {
+    const call = (member: Member, intentId: string, entityId: string): Promise<ActionResult> => {
       const entry = running.members.get(member.id)
       const entity = running.hub.entity(entityId, viewer)
       const own = entity && entry ? entry.held.nodes().find((n) => { const ref = refOf(n); return ref.type === entity.type && entity.aliases.includes(running.rekey(ref.type, ref.key)) }) : undefined
       if (!entry || !own) { return Promise.reject(new Error(`${label(member.id)} has nothing on this entity`)) }
-      return this._port.action({ oracle: member.oracle, context: member.context }, { feed: subscriber?.feed ?? 'composite', action: actionId, target: { node: own.id }, params }, own, { session: subscriber?.session ?? COMPOSITE_ORACLE, by: subscriber?.by ?? 'viewer' })
+      return this._port.run({ oracle: member.oracle, context: member.context }, { feed: subscriber?.feed ?? 'composite', intent: intentId, target: { node: own.id }, params }, own, { session: subscriber?.session ?? COMPOSITE_ORACLE, by: subscriber?.by ?? 'viewer' })
     }
 
-    if (action.id === 'describe') {
+    if (asked.intent === 'describe') {
       const own = running.hub.describe(node.id, label, viewer)
       const entity = running.hub.entity(node.id, viewer)
-      const asked = running.config.sources.filter((m) => entity?.sources.includes(m.id) && this._port.context(m.oracle, m.context)?.actions?.some((a) => a.id === 'describe'))
+      const asked = running.config.sources.filter((m) => entity?.sources.includes(m.id) && this._port.context(m.oracle, m.context)?.intents?.some((i) => i.intent === 'describe'))
       const answers = await Promise.allSettled(asked.map((m) => call(m, 'describe', node.id)))
       const sections = asked.flatMap((m, i) => {
         const answer = answers[i]
@@ -257,7 +253,7 @@ export default class CompositeOracle implements OracleAdapter {
       return { type: 'details', details: { sections: [...own.sections, ...sections].slice(0, 12) } }
     }
 
-    const intent = running.config.intents.find((candidate) => candidate.intent === action.id)
+    const intent = running.config.intents.find((candidate) => candidate.intent === asked.intent)
     if (intent) {
       const bound = running.config.bindings.filter((b) => b.intent === intent.intent && !running.members.get(b.source)?.disconnected)
       return running.hub.runIntent({
@@ -275,10 +271,10 @@ export default class CompositeOracle implements OracleAdapter {
       })
     }
 
-    const routed = this._memberActions(running.config).find(({ exposed }) => exposed.id === action.id)
-    if (!routed) { throw new Error(`no action ${action.id}`) }
+    const routed = this._memberIntents(running.config).find(({ exposed }) => exposed.intent === asked.intent)
+    if (!routed) { throw new Error(`no intent ${asked.intent}`) }
     const entry = running.members.get(routed.member.id)
-    const result = await call(routed.member, routed.action.id, node.id)
+    const result = await call(routed.member, routed.intent.intent, node.id)
     if (result.type !== 'delta') { return result }
     if (!viewer) { throw new Error('only a viewer can be shown what this finds') }
     const added = rekeyed(factsOf(result.delta.upsertNodes ?? [], result.delta.upsertLinks ?? [], (id) => entry?.held.node(id)), running.rekey)

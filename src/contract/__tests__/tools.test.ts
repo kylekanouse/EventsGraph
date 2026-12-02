@@ -4,7 +4,7 @@ import { tools, toolSchema, toolsFor } from '../tools'
 // Ollama does not show Gemma 4 a parameter with one of these names (Ollama issue #18468).
 const HIDDEN_NAMES = ['description', 'type', 'properties', 'required', 'nullable']
 
-const LEGACY_MCP = ['close_feed', 'describe_scene', 'filter_kinds', 'focus_node', 'list_oracles', 'list_sessions', 'open_feed', 'query_world', 'run_action', 'run_intent']
+const LEGACY_MCP = ['close_feed', 'describe_scene', 'filter_kinds', 'focus_node', 'list_oracles', 'list_sessions', 'open_feed', 'query_world', 'run_intent']
 
 const surfaces = tools().flatMap((spec) => [spec.assistant, spec.mcp].flatMap((surface) => surface ? [{ spec, surface }] : []))
 

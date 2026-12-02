@@ -1,0 +1,51 @@
+{
+  "version": "1.0.0",
+  "entities": [
+    {"type": "provider", "key": ["id"], "identity": 1},
+    {"type": "publisher", "key": ["id"], "identity": 5},
+    {"type": "service", "key": ["id"], "identity": 3},
+    {"type": "Rack", "key": ["id"], "identity": 1},
+    {"type": "Switch", "key": ["id"], "identity": 6},
+    {"type": "AccessPoint", "key": ["id"], "identity": 3},
+    {"type": "Printer", "key": ["id"], "identity": 4},
+    {"type": "Display", "key": ["id"], "identity": 5},
+    {"type": "Bench", "key": ["id"], "identity": 2},
+    {"type": "Power", "key": ["id"], "identity": 7},
+    {"type": "Network", "key": ["id"], "identity": 1, "fill": "relation", "properties": [{"key": "relation", "label": "Relation to the focus", "values": {"focus": "Focus network", "provider": "Its providers", "peer": "Its peers", "customer": "Its customers", "adjacent": "Adjacent (RIPEstat only)", "indirect": "Customers of its customers"}, "slots": {"focus": 6, "provider": 2, "peer": 1, "customer": 3, "indirect": 8, "adjacent": 7}}]},
+    {"type": "Source", "key": ["id"], "identity": 5},
+    {"type": "RawSupplier", "key": ["id"], "identity": 6},
+    {"type": "ComponentSupplier", "key": ["id"], "identity": 4},
+    {"type": "Supplier", "key": ["id"], "identity": 2},
+    {"type": "Plant", "key": ["id"], "identity": 5},
+    {"type": "Hub", "key": ["id"], "identity": 3},
+    {"type": "DC", "key": ["id"], "identity": 1},
+    {"type": "Store", "key": ["id"], "identity": 7},
+    {"type": "Scenario", "key": ["id"], "identity": 8},
+    {"type": "Prime", "key": ["id"], "identity": 3},
+    {"type": "PrimePower", "key": ["id"], "identity": 5},
+    {"type": "Composite", "key": ["id"], "identity": 1, "fill": "smallestPrime", "properties": [{"key": "smallestPrime", "label": "Smallest prime factor", "values": {"2": "Even", "3": "Smallest prime factor 3", "5": "Smallest prime factor 5", "7": "Smallest prime factor 7", "11+": "Smallest prime factor 11 or more"}, "slots": {"2": 1, "3": 6, "5": 2, "7": 7, "11+": 4}}]},
+    {"type": "Quake", "key": ["id"], "identity": 1},
+    {"type": "Region", "key": ["id"], "identity": 6},
+    {"type": "Agency", "key": ["id"], "identity": 7}
+  ],
+  "relations": [
+    {"type": "calls", "identity": 6},
+    {"type": "cabled", "identity": 6},
+    {"type": "powers", "identity": 2},
+    {"type": "provides", "identity": 4},
+    {"type": "peers", "identity": 6},
+    {"type": "adjacent", "identity": 7},
+    {"type": "supplies", "identity": 2},
+    {"type": "ships-via", "identity": 3},
+    {"type": "lane", "identity": 6},
+    {"type": "serves", "identity": 7},
+    {"type": "replenishes", "identity": 8},
+    {"type": "divisor", "identity": 6},
+    {"type": "inRegion", "identity": 6},
+    {"type": "locatedBy", "identity": 7}
+  ],
+  "sources": [
+    {"source": "usgs", "label": "USGS", "identity": 2},
+    {"source": "emsc", "label": "EMSC", "identity": 3}
+  ]
+}

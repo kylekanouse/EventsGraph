@@ -1,6 +1,5 @@
 import { defineOracle } from '../defineOracle'
 import BasicNetworkLiveFeed from './BasicNetworkLiveFeed'
-import { liveEncoding } from './liveEncoding'
 
 // A mock service network that changes while it streams.
 export const basicNetwork = defineOracle({
@@ -10,7 +9,6 @@ export const basicNetwork = defineOracle({
     id: 'basicnetwork-live',
     label: 'Live',
     streamable: true,
-    encoding: liveEncoding,
     fields: {
       node: [
         { key: 'status', label: 'Status', role: 'health', health: { ok: 'ok', degraded: 'warning', down: 'critical' } },
@@ -18,12 +16,12 @@ export const basicNetwork = defineOracle({
       ],
     },
     kinds: {
-      node: [{ kind: 'provider', label: 'Provider' }, { kind: 'publisher', label: 'Publisher' }, { kind: 'service', label: 'Service', plural: 'Services' }],
-      link: [{ kind: 'calls', label: 'calls', inverseLabel: 'called by' }],
+      node: [{ kind: 'provider', label: 'Provider' }, { kind: 'publisher', label: 'Publisher' }, { kind: 'service', label: 'Service', plural: 'Services', magnitude: { from: 'weight', scale: 'sqrt', domain: [1, 10] } }],
+      link: [{ kind: 'calls', label: 'calls', inverseLabel: 'called by', closeness: 'close' }],
       activity: [{ kind: 'request', label: 'Request' }, { kind: 'error', label: 'Error', outcome: 'error' }],
     },
-    actions: [{
-      action: { id: 'describe', label: 'Describe', target: 'node', match: { kind: 'service' }, effect: 'read', result: 'details' },
+    intents: [{
+      intent: { intent: 'describe', label: 'Describe', on: 'service', effect: 'read', result: 'details' },
       run: async (target) => {
         const attrs = (target as { attrs?: Record<string, string | number | boolean> } | undefined)?.attrs || {}
         return {

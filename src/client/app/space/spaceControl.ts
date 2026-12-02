@@ -1,5 +1,5 @@
 import { Id, SceneRenderer, Unsubscribe } from '../../engine/scene/SceneRenderer'
-import { Placement, extentOf, pinsAxes, place } from './systems'
+import { Coordinates, Placement, extentOf, pinsAxes, place } from './systems'
 import { CompleteView as ViewSpec } from '../../../contract'
 
 export interface SpaceControl {
@@ -19,14 +19,14 @@ type Placer = Pick<SceneRenderer, 'record' | 'nodes' | 'constrain' | 'unpin' | '
  *              they arrive and change. Without a view, every node is left to the layout.
  */
 
-export const spaceControl = (renderer: Placer): SpaceControl => {
+export const spaceControl = (renderer: Placer, coordinatesOf: (id: Id) => Coordinates = () => ({})): SpaceControl => {
 
   let view: ViewSpec | undefined
   const applied = new Map<Id, string>()
 
   const placementOf = (id: Id): Placement | undefined => {
     if (!view) { return undefined }
-    const found = place(view.space, renderer.record(id)?.attrs as Record<string, unknown> | undefined)
+    const found = place(view.space, renderer.record(id)?.attrs as Record<string, unknown> | undefined, coordinatesOf(id))
     if (found || view.unplaced !== 'shell') { return found }
     return { constrain: {}, pull: { radius: extentOf(view.space).radius * SHELL_MARGIN } }
   }

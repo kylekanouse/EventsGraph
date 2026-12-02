@@ -3,7 +3,7 @@ import http from 'http'
 import { AddressInfo } from 'net'
 import { Server } from 'socket.io'
 import { io as connect, Socket as ClientSocket } from 'socket.io-client'
-import { CONTRACT_VERSION, Manifest } from '../../../contract'
+import { SourceManifest } from '../../../contract'
 import { logger } from '../../platform/logger'
 import { DEFAULT_POLICY } from '../../sources/boundary'
 import { OracleAdapter } from '../../sources/OracleAdapter'
@@ -15,8 +15,9 @@ const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(
 // Every piece of graph text and every parameter value carries this mark; no log line may.
 const MARK = 'zz-graph-text'
 
-const manifest: Manifest = {
-  contractVersion: CONTRACT_VERSION,
+// On contract 7, so its actions arrive as intents through the port.
+const manifest: SourceManifest = {
+  contractVersion: '7',
   oracle: { id: 'labelled', label: 'Labelled' },
   contexts: [{
     id: 'live',
@@ -47,7 +48,7 @@ const adapter: OracleAdapter = {
     sink({ type: 'delta', delta: { upsertNodes: [{ id: 'c', label: `${MARK} c` }], upsertLinks: [{ source: 'c', target: 'ghost', label: `${MARK} bad` }] } })
     return () => {}
   },
-  run: async (_context, action) => action.id === 'describe'
+  run: async (_context, intent) => intent.intent === 'describe'
     ? { type: 'details', details: { sections: [{ title: `${MARK} title`, fields: [{ label: 'note', value: `${MARK} value` }] }] } }
     : { type: 'delta', delta: { upsertNodes: [{ id: 'd', label: `${MARK} d` }] } },
 }
@@ -78,8 +79,8 @@ describe('feed audit lines and the server log', () => {
     const opened: Answer = await socket.emitWithAck('openFeed', { oracle: 'labelled', context: 'live', params: { q: `${MARK} param` } })
     if (!opened.ok) { throw new Error(opened.reason) }
     await wait(100)
-    await socket.emitWithAck('runAction', { feed: opened.feed, action: 'describe', target: { node: 'a' }, params: {} })
-    await socket.emitWithAck('runAction', { feed: opened.feed, action: 'expand', target: { node: 'a' }, params: {} })
+    await socket.emitWithAck('runIntent', { feed: opened.feed, intent: 'describe', target: { node: 'a' }, params: {} })
+    await socket.emitWithAck('runIntent', { feed: opened.feed, intent: 'expand', target: { node: 'a' }, params: {} })
     await socket.emitWithAck('openFeed', { oracle: 'labelled', context: 'nowhere', params: { q: `${MARK} param` } })
     await socket.emitWithAck('closeFeed', { feed: opened.feed })
     socket.close()

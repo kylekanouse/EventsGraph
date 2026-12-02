@@ -297,14 +297,14 @@ describe('McpOracle actions, against the example MCP server', () => {
 
   afterAll(async () => { await oracle?.close() })
 
-  it('declares the configured actions and maps tool answers to details and deltas', async () => {
+  it('declares the configured actions as intents and maps tool answers to details and deltas', async () => {
     const context = oracle.manifest()?.contexts.find((c) => c.id === 'hosts')
-    expect(context?.actions?.map((a) => a.id)).toEqual(['describe', 'neighbours'])
-    const details = await oracle.run(context as never, context?.actions?.[0] as never, { id: 'north-host-1' }, {}) as { type: string, details: { sections: Array<{ title: string, table: { rows: unknown[][] } }> } }
+    expect(context?.intents?.map((i) => i.intent)).toEqual(['describe', 'neighbours'])
+    const details = await oracle.run(context as never, context?.intents?.[0] as never, { id: 'north-host-1' }, {}) as { type: string, details: { sections: Array<{ title: string, table: { rows: unknown[][] } }> } }
     expect(details.type).toBe('details')
     expect(details.details.sections[0].title).toBe('north')
     expect(details.details.sections[0].table.rows[0]).toEqual(['north-host-1', 17])
-    const delta = await oracle.run(context as never, context?.actions?.[1] as never, { id: 'north-host-1' }, { region: 'south' }) as { delta: { upsertNodes: Array<{ id: string }>, upsertLinks: unknown[] } }
+    const delta = await oracle.run(context as never, context?.intents?.[1] as never, { id: 'north-host-1' }, { region: 'south' }) as { delta: { upsertNodes: Array<{ id: string }>, upsertLinks: unknown[] } }
     expect(delta.delta.upsertNodes.map((n) => n.id)).toContain('south-host-2')
     expect(delta.delta.upsertLinks).toHaveLength(4)
   })

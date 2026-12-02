@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import SceneStore, { Encoder, NODE_LIVE } from '../SceneStore'
+import SceneStore, { Encoder, MAX_STRANDS, NODE_LIVE } from '../SceneStore'
 import { linkKey } from '../SceneRenderer'
 
 const encoder: Encoder = {
@@ -100,5 +100,32 @@ describe('SceneStore upserts', () => {
     store.applyDelta({ upsertNodes: [{ id: 'a', label: 'A2' }] })
     expect(store.node('a')?.label).toBe('A2')
     expect(store.node('a')?.desc).toBeUndefined()
+  })
+
+  it('encodes each relation type of a link as its own strand, with the shortest rest length', () => {
+    const byKind: Encoder = {
+      node: () => ({ size: 1, color: [1, 0, 0] }),
+      link: (link) => link.kind === 'near' ? { color: [0, 0, 1], distance: 10 } : { color: [0, 1, 0], distance: 40 },
+    }
+    const strands = new SceneStore(byKind)
+    strands.applySnapshot({ nodes: [{ id: 'a' }, { id: 'b' }], links: [{ source: 'a', target: 'b', kind: 'in', kinds: ['in', 'near'] }] })
+    const slot = strands.linkSlotOf(linkKey('a', 'b')) as number
+    expect(strands.linkStrands[slot]).toBe(2)
+    expect(strands.strandStride).toBe(2)
+    expect(Array.from(strands.linkStrandColor.slice(slot * MAX_STRANDS * 3, slot * MAX_STRANDS * 3 + 6))).toEqual([0, 1, 0, 0, 0, 1])
+    expect(strands.distance(slot)).toBe(10)
+  })
+
+  it('hides strands one by one, and the link when every strand is hidden', () => {
+    const store = new SceneStore(encoder)
+    store.applySnapshot({ nodes: [{ id: 'a' }, { id: 'b' }], links: [{ source: 'a', target: 'b', kind: 'in', kinds: ['in', 'near'] }] })
+    const key = linkKey('a', 'b'), slot = store.linkSlotOf(key) as number
+    expect(store.setLinkHidden(key, [false, true])).toBe(true)
+    expect([store.linkHidden[slot], store.linkStrandHidden[slot]]).toEqual([0, 2])
+    expect(store.setLinkHidden(key, [false, true])).toBe(false)
+    expect(store.setLinkHidden(key, [true, true])).toBe(true)
+    expect(store.linkHidden[slot]).toBe(1)
+    expect(store.setLinkHidden(key, false)).toBe(true)
+    expect([store.linkHidden[slot], store.linkStrandHidden[slot]]).toEqual([0, 0])
   })
 })

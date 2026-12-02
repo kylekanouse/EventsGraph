@@ -1,4 +1,4 @@
-import { ActionDescriptor, EncodingProfile, ManifestContext, ParamsSchema, ValueMapping, ViewSpec } from '../../../../contract'
+import { Intent, ManifestContext, ParamsSchema, ViewSpec } from '../../../../contract'
 import { SIZE_VALUES } from './domain/integers'
 import { SMALLEST_PRIME_VALUES } from './adapter/project'
 import { ROUTINE_KINDS, STORY_VALUES } from './adapter/activity'
@@ -45,11 +45,14 @@ const ROUTINE_RETAIN = { count: 60 }
 
 const ACTIVITY_LABELS: Record<string, string> = { FactorStep: 'Division by a prime', SieveCross: 'Crossed out', PrimeReached: 'Prime reached', SievePrime: 'Sieving by a prime' }
 
+// Linear, so most numbers stay small and only the highly divisible ones grow into hubs.
+const DIVISORS = { from: 'divisors', domain: [2, 80] as [number, number] }
+
 export const kinds: NonNullable<ManifestContext['kinds']> = {
   node: [
-    { kind: 'Prime', label: 'Prime', plural: 'Primes' },
-    { kind: 'PrimePower', label: 'Prime power', plural: 'Prime powers' },
-    { kind: 'Composite', label: 'Composite number', plural: 'Composite numbers' },
+    { kind: 'Prime', label: 'Prime', plural: 'Primes', magnitude: DIVISORS },
+    { kind: 'PrimePower', label: 'Prime power', plural: 'Prime powers', magnitude: DIVISORS },
+    { kind: 'Composite', label: 'Composite number', plural: 'Composite numbers', magnitude: DIVISORS },
   ],
   link: [
     { kind: 'divisor', label: 'is a multiple of', inverseLabel: 'divides' },
@@ -61,38 +64,8 @@ export const kinds: NonNullable<ManifestContext['kinds']> = {
   ],
 }
 
-const byDivisors = (scale: ValueMapping['scale'], range: [number, number]): ValueMapping => ({ from: 'attrs.divisors', scale, domain: [2, 80], range })
-
-// Linear, so most numbers stay small and only the highly divisible ones grow into hubs.
-const SIZE = byDivisors('linear', [2, 14])
-
-const SMALLEST_PRIME_COLORS: Record<typeof SMALLEST_PRIME_VALUES[number], string> = { '2': '#58a6ff', '3': '#3fb950', '5': '#f0883e', '7': '#ff7b72', '11+': '#8b949e' }
-
 const SMALLEST_PRIME_LABELS: Record<typeof SMALLEST_PRIME_VALUES[number], string> = {
   '2': 'Even', '3': 'Smallest prime factor 3', '5': 'Smallest prime factor 5', '7': 'Smallest prime factor 7', '11+': 'Smallest prime factor 11 or more',
-}
-
-const EMPHASIS = byDivisors('log', [0.05, 3])
-
-export const encoding: EncodingProfile = {
-  nodes: [
-    { match: { kind: 'Prime' }, color: '#ffd33d', size: 2.5, emphasis: EMPHASIS },
-    { match: { kind: 'PrimePower' }, color: '#bc8cff', size: SIZE, emphasis: EMPHASIS },
-    {
-      match: { kind: 'Composite' },
-      color: { from: 'attrs.smallestPrime', map: SMALLEST_PRIME_COLORS, labels: SMALLEST_PRIME_LABELS },
-      size: SIZE, emphasis: EMPHASIS,
-    },
-  ],
-  links: [
-    { match: { kind: 'divisor' }, color: { from: 'attrs.prime', map: { '2': '#24415f', '3': '#264a30', '5': '#5a3d24', '7': '#5a2a2a' }, default: '#2b3036', labels: { '2': '÷ 2', '3': '÷ 3', '5': '÷ 5', '7': '÷ 7' } } },
-  ],
-  activities: [
-    { match: { kind: 'FactorStep' }, particle: { color: '#f0f6fc', width: 1.5, speed: 0.04 } },
-    { match: { kind: 'PrimeReached' }, pulse: { color: '#ffd33d', scale: 3, decayMs: 1500 } },
-    { match: { kind: 'SievePrime' }, pulse: { color: '#ffd33d', scale: 8, decayMs: 4000 }, sound: { url: './assets/audio/ping_pong.mp3', volume: 0.2 } },
-    { match: { kind: 'SieveCross' }, pulse: { color: '#ff7b72', scale: 1.5, decayMs: 600 } },
-  ],
 }
 
 const subLayers = SMALLEST_PRIME_VALUES.map((value) => ({
@@ -115,7 +88,7 @@ export const views: ViewSpec[] = [
     id: 'levels', label: 'Levels',
     space: { system: 'cartesian', y: { property: 'omega', scale: 'ordinal', order: LEVELS, range: [-150, 150], constraint: 'pin', label: 'Prime factors, counted with repeats' } },
     scale: { metres: 1.2, height: 1.1 }, home: { desktop: { position: [0, 260, 640], target: [0, 0, 0] } }, unplaced: 'free',
-    foundation: [{ id: 'levels', label: 'Levels', primitive: 'bands', generate: { axis: 'y', values: LEVELS, labels: LEVELS.map((level) => level === '1' ? '1 (primes)' : level) }, style: { color: '#6e7681', opacity: 0.45 } }],
+    foundation: [{ id: 'levels', label: 'Levels', primitive: 'bands', generate: { axis: 'y', values: LEVELS, labels: LEVELS.map((level) => level === '1' ? '1 (primes)' : level) }, style: { color: 'ground.band', opacity: 0.45 } }],
     layers, navigation,
   },
   {
@@ -126,7 +99,7 @@ export const views: ViewSpec[] = [
   },
 ]
 
-export const FACTOR: ActionDescriptor = {
-  id: 'factor', label: 'Factor', target: 'node', effect: 'read', result: 'details',
+export const FACTOR: Intent = {
+  intent: 'factor', label: 'Factor', target: 'node', effect: 'read', result: 'details',
   description: 'The number\'s factorisation, divisors, divisor sum, totient, and where it sits in this graph',
 }

@@ -1,0 +1,1 @@
+{ "contractVersion": "7", "feed": "f1", "seq": 3, "type": "delta", "delta": { "upsertLinks": [{ "source": "a", "target": "b", "kind": "ships-via", "kinds": ["ships-via", "supplies"] }] } }

@@ -1,5 +1,5 @@
 import {
-  ActionCaller, ActionResult, CONTRACT_VERSION, FeedHealth, Link, Message, Node, OpenFeedAnswer, OpenFeedRequest, Payload, RunActionAnswer, RunActionRequest,
+  ActionCaller, ActionResult, CONTRACT_VERSION, FeedHealth, Link, Message, Node, OpenFeedAnswer, OpenFeedRequest, Payload, RunIntentAnswer, RunIntentRequest,
 } from '../../contract'
 import { logger } from '../platform/logger'
 import FeedSubscription, { ContextRef } from './FeedSubscription'
@@ -19,10 +19,10 @@ export interface FeedOpener {
 
 export type { ActionCaller }
 
-// The port actions run through, satisfied structurally by source integration: preparing checks the action against
+// The port intents run through, satisfied structurally by source integration: preparing checks the intent against
 // the operator's policy and the source's declaration, and refuses by throwing; nothing runs until `run`.
 export interface ActionRunner {
-  prepareAction(context: ContextRef, request: RunActionRequest, target: Node | Link | undefined, caller: { session: string, by: ActionCaller }):
+  prepareAction(context: ContextRef, request: RunIntentRequest, target: Node | Link | undefined, caller: { session: string, by: ActionCaller }):
     Promise<{ effect: 'read' | 'write', run(): Promise<ActionResult> }>
 }
 
@@ -61,7 +61,7 @@ export type SessionEvent =
   | { type: 'PayloadRejected', feed: string, messageType: Message['type'], reason: string }
   | { type: 'FeedEnded', feed: string, status: 'completed' | 'failed' | 'closed', reason?: string }
   | { type: 'FeedHealthChanged', feed: string, health: FeedHealth }
-  | { type: 'ActionRun', feed: string, action: string, effect: 'read' | 'write', outcome: 'ok' | 'refused' | 'failed', ms: number }
+  | { type: 'IntentRun', feed: string, intent: string, effect: 'read' | 'write', outcome: 'ok' | 'refused' | 'failed', ms: number }
 
 export type SessionListener = (event: SessionEvent) => void
 
@@ -186,14 +186,14 @@ export default class Session {
   }
 
   /**
-   * runAction
+   * runIntent
    *
-   * @description Runs one action for this session's viewer (or its agent) on an entity of an open feed. The target
+   * @description Runs one intent for this session's viewer (or its agent) on an entity of an open feed. The target
    *              must be one the feed has sent, so nobody can probe ids a source never showed. A delta result goes
    *              through the same path as a feed payload, so the scene and this session's copy stay the same.
    */
 
-  async runAction(request: RunActionRequest, runner: ActionRunner, answer: (result: RunActionAnswer) => void = () => {}, by: ActionCaller = 'viewer'): Promise<void> {
+  async runIntent(request: RunIntentRequest, runner: ActionRunner, answer: (result: RunIntentAnswer) => void = () => {}, by: ActionCaller = 'viewer'): Promise<void> {
 
     const started = Date.now()
     const sub = this._feeds.get(request.feed)
@@ -214,7 +214,7 @@ export default class Session {
     try {
       prepared = await runner.prepareAction(sub.context, request, target, { session: this.id, by })
     } catch (err) {
-      this._emit({ type: 'ActionRun', feed: sub.feed, action: request.action, effect: 'read', outcome: 'refused', ms: Date.now() - started })
+      this._emit({ type: 'IntentRun', feed: sub.feed, intent: request.intent, effect: 'read', outcome: 'refused', ms: Date.now() - started })
       refuse((err as Error).message)
       return
     }
@@ -241,7 +241,7 @@ export default class Session {
     } finally {
       spent.inFlight--
       if (prepared.effect === 'write') { this._writesInFlight-- }
-      this._emit({ type: 'ActionRun', feed: sub.feed, action: request.action, effect: prepared.effect, outcome, ms: Date.now() - started })
+      this._emit({ type: 'IntentRun', feed: sub.feed, intent: request.intent, effect: prepared.effect, outcome, ms: Date.now() - started })
     }
   }
 

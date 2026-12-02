@@ -110,13 +110,13 @@ every source, in `src/server/ontology.json` (template: `src/server/ontology.exam
 labels, merge rules and retention per type, which win over each source's own.
 
 To build a source, read [`docs/instructions/ai/EVENTSGRAPH_API_CONNECTOR_SPEC.md`](docs/instructions/ai/EVENTSGRAPH_API_CONNECTOR_SPEC.md):
-the graph contract, the source protocols, encoding profiles, the viewer protocol, agent control and rooms.
+the graph contract (version 8), the source protocols, how data becomes the scene, the viewer protocol, agent control and rooms.
 
 ## Code
 
 | Path | Holds |
 | :-- | :-- |
-| `src/contract/` | The graph contract: Zod schemas for nodes, links, activities, payloads, messages, manifests, params and encoding profiles; the tool contract every agent and assistant tool is described in (`tools.ts`); model calls and the model proxy's events (`assistant.ts`). Server and client both import it |
+| `src/contract/` | The graph contract: Zod schemas for nodes, links, activities, payloads, messages, manifests and params, with the retired encoding profile and actions kept only to read older manifests; the tool contract every agent and assistant tool is described in (`tools.ts`); model calls and the model proxy's events (`assistant.ts`); meaning resolution (`meaning/`), the node's provenance (`provenance.ts`) and the facet catalogue (`facets.ts`). Server and client both import it |
 | `src/models/` | Model provider protocols (Ollama's chat API, OpenAI-compatible chat completions) over the contract's request and event shapes. Pure; the browser's assistant and the server's model proxy both import it |
 | `src/compose/` | What several sources say about one world, merged by identity under stable ids, and the event-matching rule EMSC's EventID service documents. Pure; server and client may both import it |
 | `src/server/sources/` | The oracle registry, the feed boundary every payload passes, and the source adapters (in-process, HTTP + SSE, MCP) |
@@ -125,12 +125,15 @@ the graph contract, the source protocols, encoding profiles, the viewer protocol
 | `src/server/agent/`, `src/server/room/` | Agent control over MCP, its tools registered from the tool contract; rooms and presence |
 | `src/server/assistant/` | The model proxy: carries viewers' model calls to the model the operator configured |
 | `src/client/app/` | The composition root: builds the scene, feed, view models and bridges, and opens feeds |
-| `src/client/viewmodel/` | Plain TypeScript view models every renderer reads: selection, feed status, the event log, the view filter, resolved meaning, entity details and the legend; the scene command seam agents and the assistant act through. No React, three.js or A-Frame |
+| `src/client/theme/` | Themes in the W3C Design Tokens format: a value for each colour role the viewer names, identity and ground included, checked against the colour partition; and the synthesised voice set the sound lexicon is played with. Read by encoding, the HUD and the composition root only |
+| `src/client/viewmodel/expression/` | The grammar: each meaning's cues by channel, dimension and colour role, as data; the sound lexicon; what a node's facet band holds; the colour roles and identity slots |
+| `src/client/encoding/` | Expression for the engine: `meaningEncoding` draws every context from meaning, and `sound.ts` turns a cue's meaning into numbers |
+| `src/client/viewmodel/` | Plain TypeScript view models every renderer reads: selection, feed status, the event log, the viewer's own occurrences for changes of health, the view filter, resolved meaning, entity details and the legend; the scene command seam agents and the assistant act through. No React, three.js or A-Frame |
 | `src/client/viewmodel/assistant/` | The assistant's conversation: the turn loop, handles, the scene brief, the prompt, tool checks, approvals, budgets, undo and citations, behind ports |
 | `src/client/assistant/` | The assistant's model providers in the browser: finding local models, the server's proxy, credentials |
 | `src/client/feed/` | The viewer's feed and any extra feeds, and how their messages reach the scene and its observers |
 | `src/client/world/` | Browser composition: the server's feed, extra feeds and the browser's own sources, merged in a worker by `src/compose/` |
-| `src/client/engine/` | The scene engine: store, worker layout, instanced rendering, activity and audio |
+| `src/client/engine/` | The scene engine: store, worker layout, instanced rendering, activity, and audio: a cue scheduler (priority voices, flood, background) and a Web Audio synthesiser that play cues as plain numbers |
 | `src/client/components/hud/` | The desktop HUD: status bar, context panel, details, legend, hover card, event dock, Find. It reads view models only |
 | `src/client/lib/headset/` | The headset renderer: details panel, hover tag and the controller that drives them from the selection |
 | `src/client/lib/`, `src/client/components/` | Interaction, the legacy observer layer, and the request and room forms |
@@ -159,13 +162,35 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - a file is unreachable or a dependency unused;
 - an import's case differs from the file on disk;
 - the name of a removed concept comes back;
-- the spaces, foundations, derived geometry, engine or view models name a data domain (quakes, routing and the
-  like).
+- the spaces, foundations, derived geometry, engine, view models, theme or encoding name a data domain (quakes,
+  routing and the like);
+- a view model or the engine reads the theme, the theme imports anything outside itself, or anything but encoding,
+  the HUD and the composition root reads it;
+- a built-in source names a colour or a sound (their views name ground roles, and the theme must have each), or
+  generic client code gains a colour value (that count may only fall).
+
+`src/__tests__/laws.test.ts` checks the pattern's laws: the merge and expression do not depend on arrival order; every
+type in a built-in context has its own identity slot, and each named source its own, apart from the types it reports;
+the same meaning from two sources is drawn the same; different meanings are drawn apart; the normal draws no cue;
+departures from normal have two cues (with the ones still short of that listed); no meaning is read from the spelling
+of a kind; the facet catalogue keeps its prerequisites first and its nominal slots unsuperposed; a facet appears if
+and only if its ingredients are present, and the band is empty at normal; and every pulse of a lower salience is
+smaller and shorter than every pulse of a higher one. `src/client/engine/audio/__tests__/CueScheduler.test.ts` checks
+that a major cue always gets a voice and a notable one never takes a major's, merging, floods, thinning, the bed and
+ducking. `src/__tests__/scenario.test.ts` holds the acceptance scenario,
+clause by clause, all five passing. `src/server/sources/__tests__/legacy.test.ts` checks that the translator for older
+manifests knows every channel a profile could set, so none is dropped unreported, and the fixtures in
+`src/contract/__tests__/fixtures/` hold one manifest or message for each version the server accepts.
 
 ## Known gaps
 
 - One scene per page: `ObserverController` is static, so two scenes side by side need two windows.
-- The audio files in `public/assets/audio/` have no recorded licence.
+- The audio files in `public/assets/audio/` have no recorded licence. The first-load sound uses one of them; cues
+  are synthesised and need none.
+- Sound has been checked headless in Chromium with audio allowed to start, not by ear: the voice set, intervals,
+  loudness, background, flood and repeat values are provisional until listening tests, and positional cues have not
+  been tried in a headset. Selection and isolation do not yet raise or duck cues, an off-screen major cue has no
+  direction marker, and the legend does not say which types share a voice.
 - Frame rates are recorded for one desktop only (*Results* in `src/client/bench/README.md`): there, the map table,
   the globe, routing and synthetic graphs up to 20,000 nodes held 60 fps, and up to 5,000 nodes held 120 Hz. No
   frame-rate target has been decided, nothing has been measured on a headset, and no node count or activity rate
@@ -174,9 +199,9 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - The headset details panel and hover tag have not been tried on a headset: their sizes assume a three-mesh-ui
   `fontSize` in metres that is not yet measured, and their text is limited to the characters in the bundled MSDF
   font (others show as `?`).
-- Feed opens and actions are limited per connection, not per client: a client that reconnects starts with fresh
+- Feed opens and intent runs are limited per connection, not per client: a client that reconnects starts with fresh
   budgets (spec, §7).
-- Write actions are declared in the contract but never run.
+- Write intents are declared in the contract but never run.
 - The operator's status-bar menu runs controls with no parameters or one enumerated parameter; others need the HTTP
   API.
 - A viewer's *Quakes nearby* answers last until their feed closes; nothing clears them sooner.
@@ -203,6 +228,16 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
   and `medium`; at `xl` the supplier failure barely reaches stores.
 - An implicit ontology gives every type all of its context's node fields, since contract fields are per context,
   not per kind; a quake's panel can list a region's empty fields.
+- A node's `provenance` is believed from any source, as its other fields are: a plain remote source could claim
+  sources it does not have (spec, §4.1).
+- Operator configurations (MCP and translated contexts, composite bindings) still spell intents as `actions`, which
+  are translated when the manifest is built; an `encoding` in them is ignored with a log line and is not listed as a
+  gap.
+- The facet band's marks, its four positions, and the pulse sizes and durations by salience were checked headless in
+  Chromium on a desktop, not with people, at a distance, or in a headset; the band's size is provisional.
+- The two-second window in which a source's own occurrence replaces a derived change of health, and the quake
+  salience thresholds (magnitude 4.5 notable, 6 major), are provisional values, not tested with people.
+- Link width has no meaning to carry: no relation type declares a measure, so every link is still one pixel.
 - A viewer's selection following a merge is covered by tests of each part (the World's identity events, the
   session's rules, the selection), but has not been watched end to end in a live merge.
 - The agencies' terms in the credits (USGS public domain, EMSC CC BY 4.0) have not been checked against the

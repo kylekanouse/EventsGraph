@@ -6,7 +6,108 @@ conventions.
 
 ## [Unreleased]
 
+### Changed
+
+- **Contract 8: provenance is a node field.** Who reports a node, whether fewer sources report it than its type,
+  what they dispute, and whether it is known only by reference travel as `provenance` on the node.
+- **Contract 8: intents are the one declaration.** A context declares `intents`: what a viewer or agent may ask of a
+  node, a link or the scene, with its type, condition, link, parameters and result. The viewer sends `runIntent`, and
+  the agent tool `run_intent` runs any read intent on a node, a link or the scene; `run_action` is gone. An older
+  source's `actions` are translated to intents at the port, losing nothing, and the remote protocol's endpoint keeps
+  its path. The example remote source declares intents.
+- **The operator's say over facets.** An entity type may withhold facets, require them, and pair a role several of
+  its fields share with the one that carries it. The operator's gaps list a required facet a type cannot earn (with
+  the contexts that could supply the missing role), a role several fields share with no pairing, and types one
+  context shows in the same identity colour.
+
+- **Contract 7: no encoding profiles.** Sources say what their data means and Events Graph draws and sounds it; a
+  source can no longer choose colours or sounds. A source declaring version 7 with an `encoding` is refused. Older
+  sources (versions 2 to 6) keep working: at the port, a size rule for one kind becomes that kind's magnitude, and
+  every other profile channel is dropped, logged once and listed in the operator's gaps. Every served manifest and
+  message says version 7, and the viewer refuses a server on another version.
+- **Native colours only where marked.** A node's own `color` is drawn only for types the operator marks with
+  `nativeColours`.
+- **Layout on types.** The operator's fixed repulsion and rest length move from a type's `encoding` to `layout`; an
+  older operator ontology is translated when it loads.
+- **The example remote source** speaks contract 7 and says what its data means instead of sending a profile.
+
+### Removed
+
+- The profile path in the viewer: `createProfileEncoding`, the profile legend, the decorator that added meaning over
+  a profile, and the buzz every activity made.
+
 ### Added
+
+- **Sound from meaning.** Every activity's cue is chosen by what it means: two notes for notable and three for major,
+  their interval by outcome (consonant, open, or dissonant and rough), falling for an onset and rising for its
+  recovery, louder with magnitude, in the voice of its node's type. Routine activity is a quiet background of grains,
+  and a soft bed when busy. Six synthesised timbres replace the buzz every activity made; a major cue always gets a
+  voice, a flood of notable cues is summarised, and the background ducks under a major cue.
+- **Acknowledgement.** A major occurrence repeats until you acknowledge it: by selecting its node, from the status
+  bar's "major waiting" chip, from its row in the event log, from the headset's Layers page, or when its recovery
+  arrives. The event log marks onsets ↓ and recoveries ↑, with the onset each recovery answers.
+- **Sound controls.** Mute, volume, major cues only, and the background on or off, in the status bar and on the
+  headset's Layers page, remembered in the browser. The legend lists every cue a context can sound, with a play
+  button. Events Graph has its own cues for a first snapshot, a lost and regained connection, a refused payload and
+  an action's answer.
+- **Ground roles.** A view's colours may name a ground role, which the theme gives a value; the built-in sources'
+  maps, floors and shells now do, and name no colour of their own.
+
+- **Who reports this.** Every node a World sends carries its provenance, and browser composition writes the same
+  shape with each source it reads as one more source, in place of `via`. A node reported by fewer sources than its type shows a mark per reporting source in
+  its facet band; a disputed one, a warning mark in the band's last position; one known only by reference, an
+  unfilled core. Nothing shows at normal. A quake reported by one agency shows that agency's mark, where it had a
+  third hue for "both"; the legend lists the marks under *Reported by*. The ontology may name `sources`, each with a
+  label and an identity slot.
+- **The facet catalogue.** `src/contract/facets.ts` lists what a carrier can show, each facet with its ingredients,
+  prerequisites and slot; a carrier has a facet when every ingredient is present (`facetsOf`), and no source names
+  one.
+- **What an occurrence means.** An activity kind or occurrence type may declare its `salience` (routine, notable,
+  major, or from a field by thresholds), `direction` (onset or recovery), the kind it `pairs` with, and the field it
+  measures itself by. A pulse is larger and lasts longer with each tier, and a magnitude grows it within its tier
+  only. The built-in sources declare theirs: a hub closing or a supplier failing is major, a large quake notable or
+  major by its magnitude.
+- **Changes of health as occurrences.** A delta that worsens a node into warning or critical pulses as an onset and
+  enters the event log; a return to ok, as its recovery. A source's own occurrence for the node within two seconds
+  replaces it. An entity type's `transitions` may raise them to major.
+
+- **Every built-in source but the number cloud is drawn from meaning.** The basic network, the earthquake world, the
+  supply network and routing have no profile: one legend, one look, generated from the grammar. A node kind declares
+  its `magnitude`; a link kind its `closeness`. Node repulsion follows drawn size and a link's rest length its
+  relation type's closeness, with the operator's numbers on a type winning. Particle speed no longer varies; an
+  activity's magnitude sizes its particle, and a warning or error pulse is larger and lasts longer.
+- **Fill by a nominal property.** Curation may name one property per type as its `fill`, each value with an identity
+  slot: a routing network shows its relation to the focus, a composite number its smallest prime factor.
+- **No built-in source has a profile.** The number cloud is drawn from meaning too, its numbers sized by divisor count;
+  divisor links take one colour, with the prime in the panel.
+- **Drawn from meaning.** A context without an encoding profile is drawn from what its data means, the same way for
+  every source: each type in its identity colour, size from the type's magnitude, rings from health, activities in
+  their node's colour unless their outcome is a warning or an error. Its legend is generated from the grammar
+  (`src/client/viewmodel/expression/grammar.ts`), which the laws test row by row.
+- **Earned map and globe.** Once at least half of what is shown carries a latitude and a longitude, the viewer offers
+  a *Map* and a *Globe* (with *Network* to go back), whoever the data came from and whatever its fields are called.
+  A context's own views with the same ids patch them.
+- **Field meaning and prominence apart.** A field's `role` says what it means (`health`, `group`, `position`,
+  `identifier`, and now `magnitude`); `show` says how prominent it is. A position field may name its `coordinate`
+  (latitude, longitude, height, level, time); a magnitude its `scale` and `domain`. A node kind may list its
+  `fields`. Optional keys: contract version 6 is unchanged.
+- **Identity slots.** Entity and relation types may declare an `identity` slot; without one, a stable hash of the
+  name places them. The system ontology declares a slot for every built-in type, so no two types in one context look
+  alike. The theme gains an identity palette of eight colours outside every reserved hue, and ground colours.
+- **Your own types.** Bindings added in the browser may come with an ontology: the types they produce and what each
+  field means, applied for that viewer only, beneath the deployment's.
+- **Selection halo.** A selected node keeps its own colour and health ring and gains a halo outside its edge in the
+  focus colour, which nothing else uses. It replaces the orange fill, which hid the node's colour and sat near
+  identity and ground colours.
+- **Themes.** `src/client/theme/` holds the dark theme in the W3C Design Tokens format (2025.10): a value for each
+  colour role. View models name roles and never values; encoding and the HUD resolve them. A test checks every theme
+  against the colour partition: each reserved role inside its hue range in OKLCH, the neutral role without hue.
+- **Gaps for the operator.** `GET /api/operator/gaps` lists fields said by key alone and activity kinds without an
+  outcome: what the served manifests leave viewers to guess. The *Operator* menu lists them.
+- **Pattern checks.** The architecture test keeps the theme out of view models and the engine, and holds the colours
+  and sounds in built-in sources, and colour values in generic client code, to counts that may only fall. Law tests
+  check that merging does not depend on arrival order; a parity test lists what each built-in profile still needs
+  before it can go.
 
 - **Number cloud demo** (`numbercloud`, *Demo: Number cloud*). The integers 2..N linked by division by a prime, at
   four sizes up to 20,000 (19,999 nodes, 47,864 links); colour by smallest prime factor, size and label priority by
@@ -230,6 +331,11 @@ conventions.
 - **Contract 5.** `runAction` takes `by: 'assistant'`, and the assistant's actions have their own budget (2 running,
   2 a second) so they never use up the viewer's; audit lines name `assistant`. The model proxy's events are part of
   the viewer protocol. Sources may declare 2 to 5; viewers on contract 4 are refused with the version message.
+- **Contract 6: several relations on one link.** A link may carry `kinds`, every relation type joining its pair,
+  starting with its `kind`. A World merges a pair's relations into one link, kinds in name order. The viewer draws up
+  to four as strands side by side across the line of sight, each in its kind's look and hidden with its kind's layer;
+  the panel names every relation. Sources may declare 2 to 6; viewers on contract 5 are refused with the version
+  message.
 - **The viewer protocol.** Requests and answers are acknowledged
   Socket.IO events; requests are objects, not JSON strings.
 
@@ -311,6 +417,16 @@ conventions.
 
 ### Changed
 
+- **No meaning from a kind's name.** An activity kind that declares no outcome is ok, whatever it is called; the event
+  log and the selection panel follow its declared outcome. Sources that mean error declare it.
+- **Colours by identity, not by arrival.** Group, link and hull colours come from identity slots by a stable hash of
+  the value, so they no longer change with what arrived first.
+- **The floor-plan sample** names each device type as a type (Rack, Switch, Access point and so on) and has no
+  profile: it is drawn from meaning.
+- **The earthquake world's map view** is `map`, so it patches the earned map; operator overlays that named `table`
+  name `map`.
+- **The explosion sound plays only when a graph first loads.** No built-in activity plays it: quakes' new quakes,
+  the supply network's stock-outs and hub closures, and the basic network's errors keep their pulses without it.
 - **Repeatable initial placement.** A new node's jitter is drawn from a generator seeded by the context and the node's
   id instead of `Math.random`, so the same feed loaded twice starts the layout from the same positions.
 - **Coastlines and plate boundaries no longer look alike.** In the quakes views coastlines are near-white over a land
@@ -379,6 +495,20 @@ conventions.
 
 ### Fixed
 
+- **Swatches were drawn darker than the nodes.** The HUD read the scene's linear-light colours as sRGB; it now converts
+  them, so a kind's swatch is its nodes' colour.
+- **Health rings were drawn lighter than the HUD showed them.** The scene blends colour in linear light, but ring
+  colours reached it as sRGB values, so a critical ring looked salmon in the scene and red in the legend. The theme
+  now gives the scene linear-light values, and a test checks the ring against the colour the HUD shows.
+- **One source's colours replaced another's for a kind both named.** A context's colour rules became the shared look
+  of every type it named, and the first source listed won in every other context that used the same name: in a
+  World with `supplies` links, the supply network's colours replaced its own. A source's rules now apply in its own
+  contexts only; a look every context shares comes from the operator's ontology.
+- **The legend listed colours that were never drawn.** A rule whose colour a later rule with the same match replaces
+  no longer has a row, so a kind is listed once, in the colour on screen.
+- **Two relation types between the same two entities broke a World's graph.** The World kept both, but each became a
+  link on the same pair: the session refused the snapshot, and a delta kept only the later relation. They are now one
+  link with both kinds.
 - **A focus started by an agent or the assistant did not select the node.** The selection focused the same node
   again, and the scene blurred the node it was focusing, which cleared the selection; the camera still moved.
 - **Views that fly on the desktop looked level from their home pose.** Routing and the floor plan now open, and go

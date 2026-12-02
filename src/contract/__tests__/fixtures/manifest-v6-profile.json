@@ -1,0 +1,13 @@
+{
+  "contractVersion": "6",
+  "oracle": { "id": "older", "label": "An older source" },
+  "contexts": [{
+    "id": "topology", "label": "Topology", "streamable": true,
+    "fields": { "node": ["status", "weight"] },
+    "kinds": { "node": [{ "kind": "service", "label": "Service" }] },
+    "encoding": {
+      "nodes": [{ "match": { "kind": "service" }, "color": { "from": "attrs.status", "map": { "ok": "#3fb950", "down": "#f85149" } }, "size": { "from": "attrs.weight", "domain": [1, 10], "range": [3, 9] } }],
+      "activities": [{ "match": { "kind": "error" }, "pulse": { "color": "#f85149" }, "sound": { "url": "./assets/audio/alert.ogg" } }]
+    }
+  }]
+}

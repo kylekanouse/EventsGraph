@@ -16,7 +16,7 @@ describe('EventLog', () => {
     const { scheduler } = clock()
     const log = new EventLog({ scheduler })
     for (let i = 0; i < LOG_SIZE + 20; i++) { log.activity(request(i, 0.5)) }
-    log.activity({ id: 'e', at: '2026-11-28T00:00:00Z', kind: 'Error', node: 'svc' })
+    log.activity({ id: 'e', at: '2026-11-28T00:00:00Z', kind: 'Error', outcome: 'error', node: 'svc' })
     log.tick()
     const state = (log as unknown as { _snapshot(): ReturnType<typeof log.store.get> })._snapshot()
     expect(state.entries).toHaveLength(LOG_SIZE)
@@ -35,7 +35,7 @@ describe('EventLog', () => {
     log.added('svc', 'Service')
     log.activity(request(1, 2))
     advance(60_000)
-    log.activity({ id: 'e', at: '2026-11-28T00:00:00Z', kind: 'Error', node: 'svc' })
+    log.activity({ id: 'e', at: '2026-11-28T00:00:00Z', kind: 'Error', outcome: 'error', node: 'svc' })
     log.changed('gw', [{ key: 'status', from: 'ok', to: 'down' }])
     log.activity(request(2))
 
@@ -55,7 +55,7 @@ describe('EventLog', () => {
     const log = new EventLog({ scheduler })
     log.setRetention({ version: '1.0.0', occurrences: [{ type: 'request', retain: { count: 5, ageSec: 30 } }] })
     for (let i = 0; i < 12; i++) { log.activity(request(i)) }
-    log.activity({ id: 'e', at: '2026-11-28T00:00:00Z', kind: 'Error', node: 'svc' })
+    log.activity({ id: 'e', at: '2026-11-28T00:00:00Z', kind: 'Error', outcome: 'error', node: 'svc' })
     const entries = () => (log as unknown as { _snapshot(): ReturnType<typeof log.store.get> })._snapshot().entries
     expect(entries().map((e) => e.type === 'activity' ? e.activity.id : '')).toEqual(['r7', 'r8', 'r9', 'r10', 'r11', 'e'])
     advance(31_000)

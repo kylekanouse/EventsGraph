@@ -1,6 +1,6 @@
 /// <reference path='../types/index.d.ts' />
 import { Scene, Camera, Group, Quaternion, Vector3 } from 'three'
-import { EncodingProfile, Message } from '../../contract'
+import { Message } from '../../contract'
 import Node from './Node'
 import ThreeMeshUI from 'three-mesh-ui'
 import TWEEN, { Tween } from '../lib/tween/tween'
@@ -17,7 +17,7 @@ import KeysController from './KeysController'
 import Entity from './Entity'
 import { rigPositionFacing } from './math'
 import Stats from 'stats.js'
-import { Id, NodeState, SceneEncoding, SceneRenderer, WorldTransform } from '../engine/scene/SceneRenderer'
+import { AudioSettings, Id, NodeState, SceneEncoding, SceneRenderer, WorldTransform } from '../engine/scene/SceneRenderer'
 import Navigation, { DesktopMode, HeadsetMode, HomePose } from '../engine/host/Navigation'
 import Semantics from '../viewmodel/Semantics'
 import SceneFeed, { FeedObserver } from '../feed/SceneFeed'
@@ -53,6 +53,7 @@ const initLoadSoundUrl              : string                        = __INIT_SOU
 export interface EventsGraphOptions {
   loadingText?: string
   placementSeed?: () => string
+  focus?: [number, number, number]
 }
 
 /**
@@ -106,7 +107,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
    * @param options
    */
 
-  constructor(id: string, ele: HTMLElement, { loadingText = 'Loading', placementSeed }: EventsGraphOptions = {}) {
+  constructor(id: string, ele: HTMLElement, { loadingText = 'Loading', placementSeed, focus }: EventsGraphOptions = {}) {
 
     this._id                  = id
 
@@ -116,7 +117,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     this._sceneManager        = new SceneManager(this._host)
     this._progressManager     = new StreamProgressManager(loadingText, () => this.scene)
 
-    this._renderer            = this._createEngine(ele, placementSeed)
+    this._renderer            = this._createEngine(ele, placementSeed, focus)
     this._feed                = new SceneFeed(this._renderer, {
                                   hideLoader: (): void => { this.hideLoader() },
                                   updateProgress: (progress: number): void => { this.updateProgressText(progress) },
@@ -201,7 +202,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
                ._initCommands()
   }
 
-  private _createEngine(ele: HTMLElement, placementSeed?: () => string): SceneRenderer {
+  private _createEngine(ele: HTMLElement, placementSeed?: () => string, focus?: [number, number, number]): SceneRenderer {
 
     const engine = new EngineRenderer({
       element: ele,
@@ -211,6 +212,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
       getAudioListener: () => this._audioManager.listener,
       createLayoutPort: createLayoutWorker,
       placementSeed,
+      focus,
     })
 
     this._host.attach(engine.root, (time: number, timeDelta: number): void => { engine.tick(time, timeDelta) })
@@ -310,7 +312,7 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     this._linksHidden = any
     for (const node of this._renderer.nodes()) {
       for (const { link, direction } of this._renderer.links(node.id)) {
-        if (direction === 'out') { this._renderer.setLinkHidden(link.source, link.target, !this._layers.visibleLink(link)) }
+        if (direction === 'out') { this._renderer.setLinkHidden(link.source, link.target, this._layers.hiddenStrands(link)) }
       }
     }
   }
@@ -534,7 +536,16 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   applyMessage(message: Message): EventsGraph { this._feed.apply(message); return this }
 
   // Returns the encoding the scene now draws with, so swatches elsewhere match it.
-  setEncoding(profile?: EncodingProfile, semantics?: Semantics): SceneEncoding { return this._feed.setEncoding(profile, semantics) }
+  setEncoding(semantics?: Semantics): SceneEncoding { return this._feed.setEncoding(semantics) }
+
+  // The viewer's sound controls, for cues and for the operator's first-load sound alike.
+  setAudio(settings: AudioSettings): void {
+    this._renderer.setAudio(settings)
+    this._audioManager.setGain(settings.gain)
+  }
+
+  // Whether the operator set a first-load sound; without one the viewer plays its own system cue.
+  get hasFirstLoadSound(): boolean { return !!initLoadSoundUrl }
 
   observeFeed(observer: FeedObserver): () => void { return this._feed.observe(observer) }
 

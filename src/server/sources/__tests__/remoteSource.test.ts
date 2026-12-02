@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { spawn, ChildProcess } from 'child_process'
 import path from 'path'
-import { ActionResultSchema, OpenFeedRequest, ManifestSchema, SourceMessageSchema, Payload, PayloadSchema, checkParams } from '../../../contract'
+import { ActionResultSchema, OpenFeedRequest, SourceMessageSchema, Payload, PayloadSchema, checkParams, SourceManifestSchema } from '../../../contract'
 import RemoteHttpSseOracle, { RemoteDeps } from '../RemoteHttpSseOracle'
 import { RemoteSourceConfigSchema } from '../config'
 import { SseParser } from '../sse'
@@ -56,8 +56,8 @@ describe('remote source protocol: the example source', () => {
   afterAll(() => { child?.kill() })
 
   it('answers its declared actions within the contract', async () => {
-    const manifest = ManifestSchema.parse(await (await fetch(`${base}/eventsgraph/v2/manifest`)).json())
-    expect(manifest.contexts.find((c) => c.id === 'topology')?.actions?.map((a) => a.id)).toEqual(['describe', 'expand', 'dashboard'])
+    const manifest = SourceManifestSchema.parse(await (await fetch(`${base}/eventsgraph/v2/manifest`)).json())
+    expect(manifest.contexts.find((c) => c.id === 'topology')?.intents?.map((i) => i.intent)).toEqual(['describe', 'expand', 'dashboard'])
     const post = async (action: string) => ActionResultSchema.parse(await (await fetch(`${base}/eventsgraph/v2/contexts/topology/actions/${action}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: { node: 'svc-1' }, params: {} }),
     })).json())
@@ -69,7 +69,8 @@ describe('remote source protocol: the example source', () => {
 
   it('serves a manifest within the contract, and reports health', async () => {
     const manifest = await (await fetch(`${base}/eventsgraph/v2/manifest`)).json()
-    expect(ManifestSchema.safeParse(manifest).success).toBe(true)
+    expect(SourceManifestSchema.safeParse(manifest).success).toBe(true)
+    expect(manifest.contexts.some((context: object) => 'encoding' in context)).toBe(false)
     expect(await (await fetch(`${base}/eventsgraph/v2/health`)).json()).toEqual({ ok: true })
   })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import OperatorConsole, { Answer, ControlListing, OperatorPort, TokenStore, choicesOf } from '../operator'
+import OperatorConsole, { Answer, ControlListing, OperatorPort, TokenStore, choicesOf, describeGap } from '../operator'
 
 const LISTING: ControlListing[] = [{
   oracle: 'quakes', context: 'live', controls: [
@@ -15,6 +15,7 @@ const memoryTokens = (initial?: string): TokenStore & { token?: string } => {
 }
 
 const port = (good: string, calls: string[] = []): OperatorPort => ({
+  gaps: async () => ({ ok: true, value: [{ kind: 'inferred', of: 'outcome', oracle: 'demo', context: 'main', occurrence: 'Ping' }] }),
   list: async (token): Promise<Answer<ControlListing[]>> => token === good ? { ok: true, value: LISTING } : { ok: false, status: 401, reason: 'operator token required' },
   run: async (token, oracle, context, control, params): Promise<Answer<string>> => {
     calls.push(`${oracle}/${context}/${control} ${JSON.stringify(params)}`)
@@ -60,6 +61,14 @@ describe('OperatorConsole', () => {
     tokens.token = 'rotated'
     await operator.run(operator.state.choices[0])
     expect([operator.state.signedIn, tokens.token]).toEqual([false, undefined])
+  })
+
+  it('lists the gaps for the operator once signed in, and drops them at sign-out', async () => {
+    const operator = new OperatorConsole(port('secret'), memoryTokens(), true)
+    await operator.signIn('secret')
+    expect(operator.state.gaps.map(describeGap)).toEqual(['demo/main: Ping declares no outcome, so viewers take it as ok'])
+    operator.signOut()
+    expect(operator.state.gaps).toEqual([])
   })
 
   it('signs in again from a token kept earlier in the session', async () => {

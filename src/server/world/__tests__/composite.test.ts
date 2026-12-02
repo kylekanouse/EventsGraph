@@ -69,11 +69,11 @@ describe('viewers of a composite context', () => {
       id: 'live', label: 'Live', streamable: true,
       fields: { node: ['owner'] },
       kinds: { node: [{ kind: 'service', label: 'Service' }] },
-      actions: [{
-        action: { id: 'describe', label: 'Details', target: 'node', effect: 'read', result: 'details' },
+      intents: [{
+        intent: { intent: 'describe', label: 'Details', effect: 'read', result: 'details' },
         run: async (target) => ({ type: 'details', details: { sections: [{ title: 'Runbook', fields: [{ label: 'Service', value: (target as Node).id }] }] } }),
       }, {
-        action: { id: 'expand', label: 'Show dependencies', target: 'node', match: { kind: 'service' }, effect: 'read', result: 'delta' },
+        intent: { intent: 'expand', label: 'Show dependencies', on: 'service', effect: 'read', result: 'delta' },
         run: async (target) => ({ type: 'delta', delta: { upsertNodes: [{ id: 'c', kind: 'service', label: 'C', attrs: { owner: 'team-c' } }], upsertLinks: [{ source: (target as Node).id, target: 'c', kind: 'calls' }] } }),
       }],
       open: (_params, sink) => {
@@ -94,7 +94,7 @@ describe('viewers of a composite context', () => {
     registry.register(new CompositeOracle(config.composites, {
       context: (oracle, context) => registry.servedContext(oracle, context),
       open: async (request, sink, subscriber) => (await registry.prepare(request)).start(sink, undefined, subscriber),
-      action: async (source, request, target, caller) => (await registry.prepareAction({ oracleId: source.oracle, contextId: source.context }, request, target, caller)).run(),
+      run: async (source, request, target, caller) => (await registry.prepareAction({ oracleId: source.oracle, contextId: source.context }, request, target, caller)).run(),
     }, { now: () => Date.now() }))
     return registry
   }
@@ -115,7 +115,7 @@ describe('viewers of a composite context', () => {
     await vi.advanceTimersByTimeAsync(500)
     expect([...nodesOf(first.payloads).keys()].sort()).toEqual(['Source:net', 'service:a', 'service:b'])
     const target = nodesOf(first.payloads).get('service:a') as Node
-    const result = await (await registry.prepareAction({ oracleId: 'composite', contextId: 'services' }, { feed: 'f1', action: 'net.expand', target: { node: 'service:a' }, params: {} }, target, { session: 's1', by: 'viewer' })).run()
+    const result = await (await registry.prepareAction({ oracleId: 'composite', contextId: 'services' }, { feed: 'f1', intent: 'net.expand', target: { node: 'service:a' }, params: {} }, target, { session: 's1', by: 'viewer' })).run()
     expect(result).toEqual({ type: 'message', text: '1 entity from Network added to your view only' })
     expect(nodesOf(first.payloads).get('service:c')).toMatchObject({ label: 'C', attrs: { owner: 'team-c' } })
     expect(nodesOf(second.payloads).has('service:c')).toBe(false)
@@ -129,7 +129,7 @@ describe('viewers of a composite context', () => {
     await vi.advanceTimersByTimeAsync(500)
     const target = nodesOf(first.payloads).get('service:a') as Node
     const info = vi.spyOn(logger, 'info')
-    await (await registry.prepareAction({ oracleId: 'composite', contextId: 'services' }, { feed: 'f1', action: 'expand', target: { node: 'service:a' }, params: {} }, target, { session: 's1', by: 'agent' })).run()
+    await (await registry.prepareAction({ oracleId: 'composite', contextId: 'services' }, { feed: 'f1', intent: 'expand', target: { node: 'service:a' }, params: {} }, target, { session: 's1', by: 'agent' })).run()
     const intents = info.mock.calls.map(([fields]) => fields as unknown as Record<string, unknown>).filter((fields) => fields?.audit === 'intent')
     info.mockRestore()
     expect(intents.length).toBeGreaterThan(0)
@@ -143,7 +143,7 @@ describe('viewers of a composite context', () => {
     const second = await open(registry, 'services', 's2', 'f2')
     await vi.advanceTimersByTimeAsync(500)
     const target = nodesOf(first.payloads).get('service:a') as Node
-    const answer = await (await registry.prepareAction({ oracleId: 'composite', contextId: 'services' }, { feed: 'f1', action: 'expand', target: { node: 'service:a' }, params: {} }, target, { session: 's1', by: 'viewer' })).run()
+    const answer = await (await registry.prepareAction({ oracleId: 'composite', contextId: 'services' }, { feed: 'f1', intent: 'expand', target: { node: 'service:a' }, params: {} }, target, { session: 's1', by: 'viewer' })).run()
     expect(answer).toEqual({ type: 'message', text: 'Network 1; 1 new' })
     expect(nodesOf(first.payloads).has('service:c')).toBe(true)
     expect(nodesOf(second.payloads).has('service:c')).toBe(false)
@@ -157,7 +157,7 @@ describe('viewers of a composite context', () => {
     const viewer = await open(registry, 'services')
     await vi.advanceTimersByTimeAsync(500)
     const target = nodesOf(viewer.payloads).get('service:a') as Node
-    const result = await (await registry.prepareAction({ oracleId: 'composite', contextId: 'services' }, { feed: 'f1', action: 'describe', target: { node: 'service:a' }, params: {} }, target, { session: 's1', by: 'viewer' })).run()
+    const result = await (await registry.prepareAction({ oracleId: 'composite', contextId: 'services' }, { feed: 'f1', intent: 'describe', target: { node: 'service:a' }, params: {} }, target, { session: 's1', by: 'viewer' })).run()
     expect(result.type === 'details' && result.details.sections.map((s) => s.title)).toEqual(['service', 'What Network said', 'Network: Runbook'])
     expect(result.type === 'details' && 'fields' in result.details.sections[0] && result.details.sections[0].fields[0]).toEqual({ label: 'Reported by', value: 'Network' })
     viewer.close()

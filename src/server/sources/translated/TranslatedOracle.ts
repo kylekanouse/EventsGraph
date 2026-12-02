@@ -1,10 +1,10 @@
-import { ActionDescriptor, ActionResult, CONTRACT_VERSION, EMPTY_PARAMS_SCHEMA, Link, Manifest, ManifestContext, ManifestSchema, Node, fieldKey } from '../../../contract'
+import { ActionResult, CONTRACT_VERSION, EMPTY_PARAMS_SCHEMA, Link, ManifestContext, Node, fieldKey, SourceManifestSchema, SourceManifest, Intent, intentOf } from '../../../contract'
 import { EntityFact, RelationFact } from '../../../compose/World'
 import { Windower } from '../../../compose/translate/project'
 import { rekeyer } from '../../../compose/translate/resolve'
 import { CompiledTranslation, Rekey, compileTranslation } from '../../../compose/translate/translate'
 import { logger } from '../../platform/logger'
-import WorldHub, { Graph, HEALTH_FIELDS, HEALTH_KIND, Sink, intentAction } from '../../world/WorldHub'
+import WorldHub, { Graph, HEALTH_FIELDS, HEALTH_KIND, Sink } from '../../world/WorldHub'
 import { TranslatedSourceConfig } from '../config'
 import { Close, ControlDescriptor, OracleAdapter, PayloadSink, Subscriber, subscriberKey } from '../OracleAdapter'
 import { Fetch, FileSystem, OpenSocket, Stop, Transport, fetchJson, httpJson, jsonLines, nodeFileSystem, renderUrl, wsJson } from './transports'
@@ -56,7 +56,7 @@ export default class TranslatedOracle implements OracleAdapter {
 
   private _config: TranslatedSourceConfig
 
-  private _manifest: Manifest
+  private _manifest: SourceManifest
 
   private _inputs: Input[]
 
@@ -76,15 +76,15 @@ export default class TranslatedOracle implements OracleAdapter {
     this._deps = { fetch: deps.fetch ?? (globalThis.fetch as unknown as Fetch), openSocket: deps.openSocket ?? defaultOpenSocket, files: deps.files ?? nodeFileSystem, now: deps.now ?? Date.now }
     const { context } = config
     const declared = context.fields?.node ?? [], keys = new Set(declared.map(fieldKey))
-    this._manifest = ManifestSchema.parse({
+    this._manifest = SourceManifestSchema.parse({
       contractVersion: CONTRACT_VERSION,
       oracle: { id: config.id, label: config.label ?? config.id, ...(config.description ? { description: config.description } : {}) },
       contexts: [{
         id: context.id, label: context.label, streamable: true, params: EMPTY_PARAMS_SCHEMA,
         ...(context.fields || config.health ? { fields: { ...context.fields, node: [...declared, ...(config.health ? HEALTH_FIELDS.filter((f) => !keys.has(fieldKey(f))) : [])] } } : {}),
         ...(context.kinds || config.health ? { kinds: { ...context.kinds, node: [...(context.kinds?.node ?? []).filter((k) => !config.health || k.kind !== HEALTH_KIND), ...(config.health ? [{ kind: HEALTH_KIND, label: 'Source', plural: 'Sources', hidden: true }] : [])] } } : {}),
-        ...(context.encoding ? { encoding: context.encoding } : {}), ...(context.views ? { views: context.views } : {}),
-        actions: [{ id: 'describe', label: 'Details', target: 'node', effect: 'read', result: 'details' }, ...config.intents.map(intentAction), ...context.actions] satisfies ActionDescriptor[],
+        ...(context.views ? { views: context.views } : {}),
+        intents: [{ intent: 'describe', label: 'Details', effect: 'read', result: 'details' }, ...config.intents, ...context.actions.map(intentOf)] satisfies Intent[],
       }],
     })
     this._rekey = rekeyer(config.resolvers)
@@ -113,7 +113,7 @@ export default class TranslatedOracle implements OracleAdapter {
     return jsonLines(transport.file, transport.from, transport.intervalMs, files)
   }
 
-  manifest(): Manifest { return this._manifest }
+  manifest(): SourceManifest { return this._manifest }
 
   open(_context: unknown, _params: Record<string, unknown>, sink: PayloadSink, subscriber?: Subscriber): Close {
     if (!this._hub.viewers) { this._start() }
@@ -179,14 +179,14 @@ export default class TranslatedOracle implements OracleAdapter {
     return `${input.label} reconnected; reading it now`
   }
 
-  async run(_context: ManifestContext, action: ActionDescriptor, target: Node | Link | undefined, params: Record<string, unknown>, subscriber?: Subscriber): Promise<ActionResult> {
+  async run(_context: ManifestContext, asked: Intent, target: Node | Link | undefined, params: Record<string, unknown>, subscriber?: Subscriber): Promise<ActionResult> {
     const node = target && 'id' in target ? target : undefined
-    if (!node) { throw new Error('these actions act on a node') }
+    if (!node) { throw new Error('these intents act on a node') }
     const viewer = subscriber ? subscriberKey(subscriber) : undefined
     const label = (id: string): string => this._inputs.find((input) => input.id === id)?.label ?? id
-    if (action.id === 'describe') { return { type: 'details', details: this._hub.describe(node.id, label, viewer) } }
-    const intent = this._config.intents.find((candidate) => candidate.intent === action.id)
-    if (!intent) { throw new Error(`no action ${action.id}`) }
+    if (asked.intent === 'describe') { return { type: 'details', details: this._hub.describe(node.id, label, viewer) } }
+    const intent = this._config.intents.find((candidate) => candidate.intent === asked.intent)
+    if (!intent) { throw new Error(`no intent ${asked.intent}`) }
     const bound = this._inputs.filter((input) => input.operations.has(intent.intent) && !input.disconnected)
     const answer = await this._hub.runIntent({
       intent, target: node.id, params, viewer, label,

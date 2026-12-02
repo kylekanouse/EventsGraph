@@ -87,6 +87,10 @@ export interface NodeInstruction {
   outline?: Outline
   // Above zero, the node keeps its label at distances where others lose theirs; higher wins.
   emphasis?: number
+  // Marks side by side across the lower core, one per position; undefined leaves a position empty. At most four.
+  band?: Array<Rgb | undefined>
+  // Unfilled: the core is drawn as a rim, its centre open.
+  coreOutline?: 'unfilled'
 }
 
 export interface LinkInstruction {
@@ -101,6 +105,8 @@ export interface ActivityContext {
   color: Rgb
   size: number
   onNode: boolean
+  // That node's attrs, as last applied.
+  attrs?: Readonly<Record<string, unknown>>
 }
 
 export interface ActivityInstruction {
@@ -108,8 +114,33 @@ export interface ActivityInstruction {
   radius: number
   durationMs: number
   shape?: 'dot' | 'diamond'
-  sound?: { url: string, volume?: number }
+  cue?: Cue
 }
+
+// A synthesised sound, in plain numbers: the engine schedules and plays it and knows nothing of what it means.
+export interface Cue {
+  notes: Array<{ hz: number, atMs: number, ms: number }>
+  timbre: { wave: 'sine' | 'triangle' | 'square' | 'sawtooth', partials: Array<[number, number]>, attackMs: number, decayMs: number, filterHz: number }
+  gain: number
+  // Amplitude modulation at this rate.
+  roughnessHz?: number
+  // 0 for background grains; a higher cue takes a voice from a lower one, never the reverse.
+  priority: number
+  // Cues with one key close together merge into one.
+  key: string
+  // Kept so it can be played again until something says stop.
+  repeatMs?: number
+}
+
+export interface AudioSettings {
+  // 0 is silent.
+  gain: number
+  // Cues below this priority are not played; background grains are 0.
+  minPriority: number
+  background: boolean
+}
+
+export type AudioState = 'running' | 'suspended' | 'unavailable'
 
 export interface SceneEncoding {
   node(node: SceneNode): NodeInstruction
@@ -183,8 +214,9 @@ export interface SceneRenderer {
   pick(ray: Ray): PickResult
 
   setNodeState(id: Id, state: NodeState): void
-  // A hidden link is neither drawn nor picked; a link to a hidden node is hidden regardless.
-  setLinkHidden(source: Id, target: Id, hidden: boolean): void
+  // A hidden link is neither drawn nor picked; a link to a hidden node is hidden regardless. One flag per relation
+  // type, in the link's order, hides its strands one by one; the link is hidden when all are.
+  setLinkHidden(source: Id, target: Id, hidden: boolean | ReadonlyArray<boolean>): void
   setHover(target: PickTarget | null): void
   // A pinned node keeps its current position while the layout runs.
   pin(id: Id): void
@@ -199,6 +231,15 @@ export interface SceneRenderer {
   setWorldTransform(transform: WorldTransform): void
   readonly worldTransform: WorldTransform
   setEncoding(encoding: SceneEncoding): void
+
+  setAudio(settings: AudioSettings): void
+  // Plays the cue an activity carried again, where its node now is; false when it is no longer held.
+  replayCue(activityId: Id): boolean
+  // Plays a cue without a position, as a system cue or a legend's example.
+  previewCue(cue: Cue): void
+  // Browsers start audio only after a gesture; call from one.
+  resumeAudio(): void
+  readonly audioState: AudioState
 
   on<K extends keyof SceneEvents>(event: K, cb: (e: SceneEvents[K]) => void): Unsubscribe
 

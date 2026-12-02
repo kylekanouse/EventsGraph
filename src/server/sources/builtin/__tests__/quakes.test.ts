@@ -33,7 +33,7 @@ const activitiesOf = (payloads: Payload[]): Activity[] => payloads.flatMap((p) =
 const worldOf = (registry: OracleRegistry): World => (registry as unknown as { _entries: Map<string, { adapter: { _hub: { _world: World } } }> })._entries.get('quakes')?.adapter._hub._world as World
 
 const run = async (registry: OracleRegistry, held: Held, session: string, feed: string, action: string, node: string, params: Record<string, unknown> = {}) =>
-  (await registry.prepareAction({ oracleId: 'quakes', contextId: 'live' }, { feed, action, target: { node }, params }, nodesOf(held.payloads).get(node), { session, by: 'viewer' })).run()
+  (await registry.prepareAction({ oracleId: 'quakes', contextId: 'live' }, { feed, intent: action, target: { node }, params }, nodesOf(held.payloads).get(node), { session, by: 'viewer' })).run()
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(NOW) })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
@@ -98,7 +98,7 @@ describe('the built-in earthquake world, from configuration', () => {
     const viewer = await open(registry, 's1', 'f1')
     await vi.advanceTimersByTimeAsync(2000)
     const context = registry.listManifests().find((m) => m.oracle.id === 'quakes')?.contexts[0]
-    expect(context?.actions?.map((a) => a.id)).toEqual(['describe', 'nearby', 'openUsgs', 'openEmsc'])
+    expect(context?.intents?.map((i) => i.intent)).toEqual(['describe', 'nearby', 'openUsgs', 'openEmsc'])
     expect(nodesOf(viewer.payloads).get('Quake:usgs:us6000ue7w')?.attrs).toMatchObject({ usgsId: 'us6000ue7w', emscId: '20261128_0000382', inUsgs: true, inEmsc: true, sources: 'USGS + EMSC' })
     expect(await registry.runControl('quakes', 'live', 'disconnect', { input: 'emsc' }, { by: 'operator' })).toBe('EMSC disconnected; its reports are retracted')
     expect(worldOf(registry).entities().filter((e) => e.sources.includes('emsc'))).toEqual([])

@@ -1,4 +1,5 @@
-import { CONTRACT_VERSION, FeedEnded, Manifest, Message, OpenFeedAnswer, OpenFeedRequest, Translation, TranslationSchema } from '../../contract'
+import { CONTRACT_VERSION, FeedEnded, Manifest, Message, Ontology, OpenFeedAnswer, OpenFeedRequest } from '../../contract'
+import { parseBindings } from './bindings'
 import HeldGraph from '../../compose/heldGraph'
 import { AddFile, AddUrl, ComposedSource, CompositionControls, CompositionState, OfferedContext } from '../viewmodel/composition'
 import { Store, createStore } from '../viewmodel/store'
@@ -10,14 +11,6 @@ export interface ExtraFeeds {
   openExtra(request: OpenFeedRequest, handlers: { message(message: Message): void, ended(ended: FeedEnded): void }): Promise<OpenFeedAnswer>
   closeExtra(feed: string): void
   fetchManifests(): Promise<Manifest[]>
-}
-
-const parseTranslation = (text: string | undefined): Translation => {
-  let json: unknown
-  try { json = JSON.parse(text ?? '') } catch { throw new Error('the bindings are not JSON') }
-  const checked = TranslationSchema.safeParse(json)
-  if (!checked.success) { throw new Error(`the bindings are not a translation: ${checked.error.issues.slice(0, 2).map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`) }
-  return checked.data
 }
 
 /**
@@ -50,6 +43,8 @@ export default class Composition implements CompositionControls {
   private _stops: Map<string, Stop> = new Map()
 
   private _count: number = 0
+
+  private _proposals: Map<string, Ontology> = new Map()
 
   constructor(emit: (message: Message) => void, feeds: ExtraFeeds, createPort: () => ComposerPort = createComposerWorker) {
     this._emit = emit
@@ -84,10 +79,12 @@ export default class Composition implements CompositionControls {
   }
 
   private _local(label: string, kind: 'url' | 'file', detail: string, format: 'graph' | 'translation', translationText: string | undefined, transport: LocalTransport): void {
-    const translation = format === 'translation' ? parseTranslation(translationText) : undefined
+    const bindings = format === 'translation' ? parseBindings(translationText) : undefined
+    const translation = bindings?.translation
     const port = this._activate()
     const id = `local-${++this._count}`
-    this.store.update((state) => ({ sources: [...state.sources, { id, label, kind, detail, status: 'loading' }] }))
+    if (bindings?.ontology) { this._proposals.set(id, bindings.ontology) }
+    this.store.update((state) => ({ ...state, sources: [...state.sources, { id, label, kind, detail, status: 'loading' }], proposals: [...this._proposals.values()] }))
     port.postMessage({ op: 'addLocal', spec: { id, label, format, ...(translation ? { translation } : {}) } })
     this._stops.set(id, startLocal(transport, (json) => port.postMessage({ op: 'local', id, json }), (error) => this._patch(id, { status: 'failed', error })))
   }
@@ -124,7 +121,8 @@ export default class Composition implements CompositionControls {
     this._stops.delete(id)
     if (source.kind === 'context') { this._feeds.closeExtra(id) }
     this._port?.postMessage({ op: 'remove', id })
-    this.store.update((state) => ({ sources: state.sources.filter((s) => s.id !== id) }))
+    this._proposals.delete(id)
+    this.store.update((state) => ({ ...state, sources: state.sources.filter((s) => s.id !== id), proposals: [...this._proposals.values()] }))
   }
 
   dispose(): void {

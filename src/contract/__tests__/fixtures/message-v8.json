@@ -1,0 +1,1 @@
+{ "contractVersion": "8", "feed": "f1", "seq": 4, "type": "delta", "delta": { "upsertNodes": [{ "id": "Quake:us1", "kind": "Quake", "attrs": { "magnitude": 5.1 }, "provenance": { "sources": ["usgs"], "partial": true, "disputed": ["magnitude"] } }] } }

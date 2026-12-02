@@ -8,7 +8,7 @@ const first = manifest('first', {
   id: 'live', label: 'Live', streamable: true, params: { type: 'object', properties: {} },
   fields: { node: [{ key: 'magnitude', label: 'Magnitude', type: 'number' }], activity: [{ key: 'latencyMs', unit: 'ms' }] },
   kinds: { node: [{ kind: 'Quake', label: 'Earthquake', plural: 'Earthquakes' }], link: [{ kind: 'inRegion', label: 'in', inverseLabel: 'contains' }], activity: [{ kind: 'error', outcome: 'error' }] },
-  encoding: { nodes: [{ match: { kind: 'Region' }, color: '#888888' }], activities: [{ match: { kind: 'request' }, pulse: { color: '#58a6ff' } }] },
+  intents: [{ intent: 'describe', label: 'Details', on: 'Region', effect: 'read', result: 'details' }],
 })
 
 const second = manifest('second', {
@@ -19,14 +19,15 @@ const second = manifest('second', {
 
 describe('implicitOntology', () => {
 
-  it('makes each kind a context names a type: declared kinds first, then those its encoding and actions match', () => {
+  it('makes each kind a context names a type: declared kinds first, then those its intents name', () => {
     const ontology = implicitOntology(first.contexts[0])
     expect(ontology.entities?.map((e) => [e.type, e.label, e.key, e.properties?.map((p) => p.key)])).toEqual([
       ['Quake', 'Earthquake', ['id'], ['magnitude']],
       ['Region', undefined, ['id'], ['magnitude']],
     ])
     expect(ontology.relations).toEqual([{ type: 'inRegion', label: 'in', inverseLabel: 'contains' }])
-    expect(ontology.occurrences?.map((o) => [o.type, o.outcome, o.properties?.length])).toEqual([['error', 'error', 1], ['request', undefined, 1]])
+    expect(ontology.occurrences?.map((o) => [o.type, o.outcome, o.properties?.length])).toEqual([['error', 'error', 1]])
+    expect(ontology.intents).toEqual([{ intent: 'describe', label: 'Details', on: 'Region', effect: 'read', result: 'details' }])
   })
 
   it('carries an activity kind\'s retention onto its occurrence type', () => {
@@ -61,26 +62,13 @@ describe('effectiveOntology', () => {
   })
 })
 
-describe('type looks and defaults', () => {
+describe('layout and defaults', () => {
 
-  const styled = manifest('styled', {
-    id: 'live', label: 'Live', streamable: true, params: { type: 'object', properties: {} },
-    kinds: { node: [{ kind: 'Quake' }] },
-    encoding: { nodes: [{ match: { kind: 'Quake' }, color: '#e3b341' }, { match: { kind: 'Quake' }, size: 6 }, { match: { kind: 'Quake', 'attrs.big': true }, size: 12 }], links: [{ match: { kind: 'inRegion' }, color: '#30363d' }] },
-  })
-
-  it('takes a type\'s look from the rules that match its kind alone, later rules winning', () => {
-    const ontology = implicitOntology(styled.contexts[0])
-    expect(ontology.entities?.[0].encoding).toEqual({ color: '#e3b341', size: 6 })
-    expect(ontology.relations?.[0].encoding).toEqual({ color: '#30363d' })
-  })
-
-  it('gives every context the first context\'s look, and lets the operator patch it channel by channel and add intents', () => {
-    const plain = manifest('plain', { id: 'feed', label: 'Feed', streamable: true, params: { type: 'object', properties: {} }, kinds: { node: [{ kind: 'Quake' }] }, encoding: { nodes: [{ match: { kind: 'Quake' }, color: '#ffffff' }] } })
-    expect(effectiveOntology([styled, plain]).entities?.find((e) => e.type === 'Quake')?.encoding).toEqual({ color: '#e3b341', size: 6 })
-    const patched = effectiveOntology([styled, plain], { version: '1.0.0', entities: [{ type: 'Quake', key: ['id'], encoding: { size: 9 }, layer: { hidden: true } }], intents: [{ intent: 'nearby', on: 'Quake', label: 'Nearby', effect: 'read' }] })
+  it('takes the operator\'s layout, layer defaults and intents for a type every context shares', () => {
+    const plain = manifest('plain', { id: 'feed', label: 'Feed', streamable: true, params: { type: 'object', properties: {} }, kinds: { node: [{ kind: 'Quake' }], link: [{ kind: 'inRegion' }] } })
+    const patched = effectiveOntology([plain], { version: '1.0.0', entities: [{ type: 'Quake', key: ['id'], layout: { charge: -90 }, layer: { hidden: true } }], relations: [{ type: 'inRegion', layout: { distance: 20 } }], intents: [{ intent: 'nearby', on: 'Quake', label: 'Nearby', effect: 'read' }] })
     const quake = patched.entities?.find((e) => e.type === 'Quake')
-    expect([quake?.encoding, quake?.layer, patched.intents?.map((i) => i.intent)]).toEqual([{ color: '#e3b341', size: 9 }, { hidden: true }, ['nearby']])
+    expect([quake?.layout, quake?.layer, patched.relations?.[0].layout, patched.intents?.map((i) => i.intent)]).toEqual([{ charge: -90 }, { hidden: true }, { distance: 20 }, ['nearby']])
   })
 
   it('turns properties\' merge rules and tolerances into the World\'s rules', () => {

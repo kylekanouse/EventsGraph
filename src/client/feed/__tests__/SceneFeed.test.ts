@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { CONTRACT_VERSION, Message } from '../../../contract'
 import SceneFeed from '../SceneFeed'
 import { SceneRenderer } from '../../engine/scene/SceneRenderer'
+import Semantics from '../../viewmodel/Semantics'
 
 const envelope = (seq: number) => ({ contractVersion: CONTRACT_VERSION, feed: 'f', seq })
 
@@ -100,11 +101,11 @@ describe('SceneFeed', () => {
     expect(onMessage.mock.calls[0][1]).toEqual({ rejected: 'stale' })
   })
 
-  it("switches between a profile's encoding and the default", () => {
+  it('draws from meaning, with a new encoding for each new reading of it', () => {
     const { renderer, calls } = createRenderer()
     const feed = new SceneFeed(renderer, progress)
-    feed.setEncoding({ nodes: [{ color: '#ff0000' }] })
-    feed.setEncoding(undefined)
+    feed.setEncoding(new Semantics())
+    feed.setEncoding()
     expect(calls.map(([kind]) => kind)).toEqual(['encoding', 'encoding'])
     expect(calls[0][1]).not.toBe(calls[1][1])
   })

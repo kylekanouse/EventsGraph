@@ -100,13 +100,18 @@ describe('agent control over MCP', () => {
 
   it('offers the scene commands as tools', async () => {
     const tools = (await client.listTools()).tools.map((tool) => tool.name).sort()
-    expect(tools).toEqual(['choose_view', 'close_feed', 'describe_entity', 'describe_scene', 'filter_kinds', 'find', 'focus_node', 'home', 'list_oracles', 'list_sessions', 'open_feed', 'query_world', 'recent_events', 'run_action', 'run_intent'])
+    expect(tools).toEqual(['choose_view', 'close_feed', 'describe_entity', 'describe_scene', 'filter_kinds', 'find', 'focus_node', 'home', 'list_oracles', 'list_sessions', 'open_feed', 'query_world', 'recent_events', 'run_intent'])
   })
 
-  it('keeps the names, titles and inputs of the tools contract 4 offered', async () => {
-    const before = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/mcp-tools-contract4.json'), 'utf8')) as Array<{ name: string }>
+  it('keeps the tools contract 4 offered, but run_action, which contract 8 merged into run_intent with every input it had', async () => {
+    const before = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/mcp-tools-contract4.json'), 'utf8')) as Array<{ name: string, inputSchema: { properties: Record<string, unknown> } }>
     const now = new Map((await client.listTools()).tools.map((tool) => [tool.name, tool]))
-    for (const tool of before) { expect(normalized(now.get(tool.name)), tool.name).toEqual(normalized(tool)) }
+    const inputs = (name: string): string[] => Object.keys((now.get(name)?.inputSchema as { properties?: Record<string, unknown> } | undefined)?.properties ?? {})
+    for (const tool of before) {
+      if (tool.name === 'run_action') { expect(now.has('run_action')).toBe(false); expect(inputs('run_intent')).toEqual(expect.arrayContaining(['node', 'link', 'params', 'feed', 'session'])); continue }
+      if (tool.name === 'run_intent') { expect(inputs('run_intent')).toEqual(expect.arrayContaining(Object.keys(tool.inputSchema.properties))); continue }
+      expect(normalized(now.get(tool.name)), tool.name).toEqual(normalized(tool))
+    }
   })
 
   it('describes an entity, finds, chooses a view and goes home through the page', async () => {
@@ -214,7 +219,7 @@ describe('agent control with a token', () => {
 
       const withToken = new Client({ name: 'token', version: '1.0.0' })
       await withToken.connect(new StreamableHTTPClientTransport(new URL(control.url), { requestInit: { headers: { Authorization: 'Bearer s3cret' } } }))
-      expect((await withToken.listTools()).tools.length).toBe(15)
+      expect((await withToken.listTools()).tools.length).toBe(14)
       await withToken.close()
     } finally {
       await control.close()
@@ -238,7 +243,7 @@ describe('agent control sessions', () => {
       await wait(1100)
       const late = new Client({ name: 'late', version: '1.0.0' })
       await late.connect(new StreamableHTTPClientTransport(new URL(control.url)))
-      expect((await late.listTools()).tools.length).toBe(15)
+      expect((await late.listTools()).tools.length).toBe(14)
       await late.close()
     } finally {
       await control.close()

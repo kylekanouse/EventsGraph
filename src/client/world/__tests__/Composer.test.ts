@@ -3,7 +3,7 @@ import { Message, Node } from '../../../contract'
 import { PAYLOAD_FIXTURES } from '../../../compose/__tests__/payloadFixtures'
 import Composer, { LocalStatus } from '../Composer'
 
-const message = (seq: number, payload: Record<string, unknown>): Message => ({ contractVersion: '5', feed: 'f1', seq, ...payload } as Message)
+const message = (seq: number, payload: Record<string, unknown>): Message => ({ contractVersion: '8', feed: 'f1', seq, ...payload } as Message)
 
 const SERVER_SNAPSHOT = message(1, { type: 'snapshot', graph: {
   nodes: [{ id: 'Quake:usgs:us1', kind: 'Quake', label: 'M4.8 Vanuatu', desc: 'from the server', attrs: { magnitude: 4.8 } }, { id: 'svc-1', kind: 'service', label: 'Billing' }],
@@ -39,9 +39,10 @@ describe('Composer', () => {
     composer.addLocal({ id: 'mine', label: 'Mine', format: 'translation', translation: { entities: [{ type: 'Quake', from: 'features', key: "@concat('usgs:', id)", properties: { felt: 'felt' } }] } })
     composer.local('mine', { features: [{ id: 'us1', felt: 12 }, { id: 'us9', felt: 3 }] })
     const nodes = held(out)
-    expect(nodes.get('Quake:usgs:us1')).toMatchObject({ kind: 'Quake', label: 'M4.8 Vanuatu', desc: 'from the server', attrs: { magnitude: 4.8, felt: 12, via: 'server + this browser' } })
-    expect(nodes.get('browser:Quake:usgs:us9')).toMatchObject({ kind: 'Quake', attrs: { felt: 3, via: 'fetched by this browser' } })
-    expect(nodes.get('svc-1')?.attrs?.via).toBe('server')
+    expect(nodes.get('Quake:usgs:us1')).toMatchObject({ kind: 'Quake', label: 'M4.8 Vanuatu', desc: 'from the server', attrs: { magnitude: 4.8, felt: 12 }, provenance: { sources: ['_feed', 'Mine'] } })
+    expect(nodes.get('browser:Quake:usgs:us9')).toMatchObject({ kind: 'Quake', attrs: { felt: 3 }, provenance: { sources: ['Mine'], partial: true } })
+    expect(nodes.get('svc-1')).toMatchObject({ provenance: { sources: ['_feed'] } })
+    expect(nodes.get('svc-1')?.attrs).toBeUndefined()
     const seqs = out.map((m) => m.seq)
     expect(seqs).toEqual([...seqs].sort((a, b) => a - b))
     expect(new Set(seqs).size).toBe(seqs.length)
@@ -64,8 +65,22 @@ describe('Composer', () => {
     const { composer, out } = setup()
     composer.extra('second', 'Second', message(1, { type: 'snapshot', graph: { nodes: [{ id: 'svc-1', kind: 'service', attrs: { owner: 'team-a' } }, { id: 'svc-9', kind: 'service' }], links: [] } }))
     const nodes = held(out)
-    expect(nodes.get('svc-1')?.attrs).toMatchObject({ owner: 'team-a', via: 'server' })
+    expect(nodes.get('svc-1')).toMatchObject({ attrs: { owner: 'team-a' }, provenance: { sources: ['_feed', 'Second'] } })
     expect(nodes.has('browser:service:svc-9')).toBe(true)
+  })
+
+  it('carries a server source\'s own provenance through, with this browser as one more source', () => {
+    const out: Message[] = []
+    const composer = new Composer((m) => out.push(m))
+    composer.server(message(1, { type: 'snapshot', graph: { nodes: [
+      { id: 'Quake:a', kind: 'Quake', provenance: { sources: ['usgs', 'emsc'] } },
+      { id: 'Quake:b', kind: 'Quake', provenance: { sources: ['usgs'], partial: true, disputed: ['magnitude'] } },
+    ], links: [] } }))
+    composer.addLocal({ id: 'mine', label: 'Sites, mine', format: 'translation', translation: { entities: [{ type: 'Quake', from: 'features', key: 'id' }] } })
+    composer.local('mine', { features: [{ id: 'a' }] })
+    const nodes = held(out)
+    expect(nodes.get('Quake:a')?.provenance).toEqual({ sources: ['usgs', 'emsc', 'Sites, mine'] })
+    expect(nodes.get('Quake:b')?.provenance).toEqual({ sources: ['usgs'], partial: true, disputed: ['magnitude'] })
   })
 
   it('judges a local graph by the same payload fixtures the server\'s boundary does', () => {

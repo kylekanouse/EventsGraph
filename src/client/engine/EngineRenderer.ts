@@ -2,6 +2,7 @@ import { AudioListener, Camera, Group, Object3D, Ray, Scene, Vector3, WebGLRende
 import {
   AxisConstraint, ChangeSet, DeltaResult, IDENTITY_TRANSFORM, LayoutForces, PullTarget, ReferenceItem, WorldTransform, Id, LinkEnd, NodeHandle, NodeState, PickResult, PickTarget, Rgb, SceneActivity, SceneDelta,
   SceneEncoding, SceneEvent, SceneEvents, SceneLink, SceneNode, SceneRenderer, SceneSnapshot, SceneStats, Unsubscribe, linkKey,
+  AudioSettings, AudioState, Cue,
 } from './scene/SceneRenderer'
 import SceneStore, { Applied, NODE_LIVE, Slot, SlotChanges, StoredLink, StoredNode, stateCode } from './scene/SceneStore'
 import LayoutClient, { createInlineLayoutPort } from './layout/LayoutClient'
@@ -13,7 +14,8 @@ import LinkLayer from './render/LinkLayer'
 import LabelLayer from './render/LabelLayer'
 import ReferenceLayer from './render/ReferenceLayer'
 import ActivityLayer from './render/ActivityLayer'
-import VoicePool from './audio/VoicePool'
+import CueScheduler, { Position } from './audio/CueScheduler'
+import Synth from './audio/Synth'
 import { createDefaultEncoding } from './render/defaultEncoding'
 import HoverPresenter from './host/HoverPresenter'
 
@@ -22,6 +24,7 @@ const NUDGE_ALPHA: number = 0.3,
       DELTA_ALPHA: number = 0.1,
       LINK_PICK_RADIUS: number = 1.5,
       INITIAL_CAPACITY: number = 256,
+      MAX_REPEATABLE: number = 32,
       STATE_HIDDEN: number = stateCode('hidden'),
       STATE_ACTIVE: number = stateCode('active')
 
@@ -36,6 +39,8 @@ export interface EngineRendererOptions {
   // Same seed, node id and arrival order give the same initial positions.
   placementSeed?: () => string
   now?: () => number
+  // The selection halo's colour: the theme's focus role.
+  focus?: Rgb
 }
 
 class EngineNodeHandle implements NodeHandle {
@@ -83,7 +88,7 @@ export default class EngineRenderer implements SceneRenderer {
 
   private _layout               : LayoutClient
 
-  private _nodeLayer            : NodeLayer                           = new NodeLayer()
+  private _nodeLayer            : NodeLayer
 
   private _linkLayer            : LinkLayer
 
@@ -93,9 +98,20 @@ export default class EngineRenderer implements SceneRenderer {
 
   private _cameraPosition       : Vector3                             = new Vector3()
 
+  // Where the camera was when strands were last spread; they follow it while any link has several.
+  private _strandCamera         : Vector3 | undefined
+
   private _activities           : ActivityLayer                       = new ActivityLayer()
 
-  private _voices               : VoicePool
+  // Built once a listener exists, which needs the page's audio context.
+  private _cues                 : CueScheduler | undefined
+
+  private _synth                : Synth | undefined
+
+  private _audio                : AudioSettings                       = { gain: 1, minPriority: 1, background: true }
+
+  // Cues that repeat, by the activity that carried it, so they can be played again where the node is.
+  private _repeatable           : Map<Id, { cue: Cue, slot: Slot }>   = new Map()
 
   private _now                  : () => number
 
@@ -131,6 +147,7 @@ export default class EngineRenderer implements SceneRenderer {
     this._placementSeed   = options.placementSeed || ((): string => '')
     this._now             = options.now || ((): number => performance.now())
     this._encoding        = createDefaultEncoding()
+    this._nodeLayer       = new NodeLayer({ focus: options.focus })
     this.store            = new SceneStore(this._encoding, INITIAL_CAPACITY)
     this._linkLayer       = new LinkLayer(this.root)
     this._hoverPresenter  = new HoverPresenter((): Object3D => this.root)
@@ -146,7 +163,6 @@ export default class EngineRenderer implements SceneRenderer {
     this.root.add(this._nodeLayer.group)
     this.root.add(this._labelLayer.group)
     this._activities.attachTo(this.root)
-    this._voices = new VoicePool(this.root, (): AudioListener | undefined => options.getAudioListener?.())
   }
 
   get size(): number { return this.store.size }
@@ -272,7 +288,6 @@ export default class EngineRenderer implements SceneRenderer {
 
     const store = this.store,
           now = this._now(),
-          p = this._layout.positions,
           rgb = (array: Float32Array, slot: Slot): Rgb => [array[slot * 3], array[slot * 3 + 1], array[slot * 3 + 2]]
 
     let source: Slot, target: Slot | undefined, context
@@ -282,13 +297,13 @@ export default class EngineRenderer implements SceneRenderer {
       const slot = store.slotOf(activity.node)
       if (slot === undefined) { this._rejectActivity(activity, `unknown node ${activity.node}`); return }
       source = slot
-      context = { kind: store.nodeAt(slot)?.kind, color: rgb(store.nodeColor, slot), size: store.nodeSize[slot], onNode: true }
+      context = { kind: store.nodeAt(slot)?.kind, color: rgb(store.nodeColor, slot), size: store.nodeSize[slot], onNode: true, attrs: store.nodeAt(slot)?.attrs }
     } else {
       const link = store.link(linkKey(activity.source, activity.target))
       if (!link) { this._rejectActivity(activity, `unknown link ${activity.source}→${activity.target}`); return }
       source = link.sourceSlot
       target = link.targetSlot
-      context = { kind: store.nodeAt(source)?.kind, color: rgb(store.linkColor, link.slot), size: store.nodeSize[source], onNode: false }
+      context = { kind: store.nodeAt(source)?.kind, color: rgb(store.linkColor, link.slot), size: store.nodeSize[source], onNode: false, attrs: store.nodeAt(source)?.attrs }
     }
 
     // A hidden node is filtered out by the viewer, not invalid, so its activity is skipped rather than rejected.
@@ -298,9 +313,56 @@ export default class EngineRenderer implements SceneRenderer {
 
     this._activities.emit({ source, target, color: instruction.color, radius: instruction.radius, durationMs: instruction.durationMs, shape: instruction.shape }, now)
 
-    if (instruction.sound) {
-      this._voices.play(instruction.sound.url, p[source * 3], p[source * 3 + 1], p[source * 3 + 2], now, instruction.sound.volume)
+    if (instruction.cue) {
+      this._scheduler()?.offer(instruction.cue, this._worldAt(source), now)
+      if (instruction.cue.repeatMs !== undefined) {
+        this._repeatable.set(activity.id, { cue: instruction.cue, slot: source })
+        if (this._repeatable.size > MAX_REPEATABLE) { this._repeatable.delete(this._repeatable.keys().next().value as Id) }
+      }
     }
+  }
+
+  private _worldAt(slot: Slot): Position {
+    const p = this._layout.positions
+    const at = this.root.localToWorld(this._scratch.set(p[slot * 3] || 0, p[slot * 3 + 1] || 0, p[slot * 3 + 2] || 0))
+    return [at.x, at.y, at.z]
+  }
+
+  private _scheduler(): CueScheduler | undefined {
+    if (this._cues) { return this._cues }
+    const listener = this._options.getAudioListener?.()
+    if (!listener) { return undefined }
+    this._synth = new Synth(listener.context, listener.getInput())
+    this._cues = new CueScheduler(this._synth)
+    this._cues.set(this._audio, this._now())
+    return this._cues
+  }
+
+  setAudio(settings: AudioSettings): void {
+    this._audio = { ...settings }
+    this._scheduler()?.set(settings, this._now())
+  }
+
+  replayCue(activityId: Id): boolean {
+    const held = this._repeatable.get(activityId)
+    if (!held || !this.store.nodeAt(held.slot)) { return false }
+    const scheduler = this._scheduler()
+    if (!scheduler || this._audio.gain <= 0 || held.cue.priority < this._audio.minPriority) { return false }
+    scheduler.preview(held.cue, this._worldAt(held.slot))
+    return true
+  }
+
+  previewCue(cue: Cue): void { this._scheduler()?.preview(cue) }
+
+  resumeAudio(): void {
+    const context = this._options.getAudioListener?.()?.context
+    if (context && context.state === 'suspended') { void (context as AudioContext).resume() }
+    this._scheduler()
+  }
+
+  get audioState(): AudioState {
+    const context = this._options.getAudioListener?.()?.context
+    return !context ? 'unavailable' : context.state === 'running' ? 'running' : 'suspended'
   }
 
   clear(): void {
@@ -449,7 +511,7 @@ export default class EngineRenderer implements SceneRenderer {
     }
   }
 
-  setLinkHidden(source: Id, target: Id, hidden: boolean): void {
+  setLinkHidden(source: Id, target: Id, hidden: boolean | ReadonlyArray<boolean>): void {
     if (this.store.setLinkHidden(linkKey(source, target), hidden)) {
       this._positionsDirty = true
       this._colorsDirty = true
@@ -556,20 +618,31 @@ export default class EngineRenderer implements SceneRenderer {
     this._labelLayer.sync(this.store, positions, this._hoverSlot(), cameraHere, timeMs)
     this._reference.sync(cameraHere)
     this._activities.sync(positions, this._now())
+    this._cues?.tick(this._now())
 
     // Positional audio is heard from the listener's position, so the listener has to ride on the camera.
     const listener = this._options.getAudioListener?.()
     if (listener && camera && !listener.parent) { camera.add(listener) }
 
-    if (!moved && !this._colorsDirty && !this._positionsDirty) { return }
+    const strandsFollow = this.store.strandStride > 1 && !!cameraHere && !this._strandCamera?.equals(cameraHere)
+
+    if (!moved && !this._colorsDirty && !this._positionsDirty) {
+      if (strandsFollow) { this._syncLinks(positions, cameraHere) }
+      return
+    }
 
     this._nodeLayer.sync(this.store, positions, this._hoverSlot(), this._colorsDirty)
-    this._linkLayer.sync(this.store, positions, this._colorsDirty)
+    this._syncLinks(positions, cameraHere)
 
     if (moved) { this._placeLinkLabel() }
 
     this._colorsDirty = false
     this._positionsDirty = false
+  }
+
+  private _syncLinks(positions: Float32Array, camera: Vector3 | undefined): void {
+    this._linkLayer.sync(this.store, positions, this._colorsDirty, camera)
+    this._strandCamera = camera ? (this._strandCamera ?? new Vector3()).copy(camera) : undefined
   }
 
   stats(): SceneStats {
@@ -593,7 +666,9 @@ export default class EngineRenderer implements SceneRenderer {
     this._labelLayer.dispose()
     this._reference.dispose()
     this._activities.dispose()
-    this._voices.dispose()
+    this._cues?.dispose()
+    this._synth?.dispose()
+    this._repeatable.clear()
     this._hoverPresenter.dispose()
     this.root.removeFromParent()
   }

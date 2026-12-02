@@ -1,6 +1,7 @@
 import { Group, Vector3 } from 'three'
 import SpriteText from 'three-spritetext'
 import SceneStore, { NODE_LIVE, Slot, stateCode } from '../scene/SceneStore'
+import { ACTIVE_SCALE, HALO_EXTENT } from './NodeLayer'
 
 export const LABEL_BUDGET: number = 64
 
@@ -122,7 +123,7 @@ export default class LabelLayer {
       const sprite = this._sprite(i),
             text = store.nodeAt(slot)?.label || '',
             height = LABEL_HEIGHT * labelScale(Math.hypot(positions[slot * 3] - this._camera.x, positions[slot * 3 + 1] - this._camera.y, positions[slot * 3 + 2] - this._camera.z)),
-            lift = store.nodeSize[slot] * (store.nodeState[slot] === STATE_ACTIVE ? 1.3 : 1) + LABEL_GAP + height / 2
+            lift = store.nodeSize[slot] * (store.nodeState[slot] === STATE_ACTIVE ? ACTIVE_SCALE * HALO_EXTENT : 1) + LABEL_GAP + height / 2
       if (sprite.text !== text) { sprite.text = text }
       if (sprite.textHeight !== height) { sprite.textHeight = height }
       sprite.position.set(positions[slot * 3], positions[slot * 3 + 1] + lift, positions[slot * 3 + 2])

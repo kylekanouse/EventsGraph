@@ -1,4 +1,4 @@
-import { Activity, Delta, Link, Node, linkKey, validateDelta } from '../contract'
+import { Activity, Delta, Link, Node, kindsOf, linkKey, validateDelta } from '../contract'
 import { Contribution, Props, Ref } from './World'
 import { Occurrence } from './translate/translate'
 
@@ -77,7 +77,9 @@ export const factsOf = (nodes: ReadonlyArray<Node>, links: ReadonlyArray<Link>, 
     entities: nodes.map((node) => ({ ...refOf(node), props: propsOf(node) })),
     relations: links.flatMap((link) => {
       const from = find(link.source), to = find(link.target)
-      return from && to ? [{ type: link.kind ?? DEFAULT_RELATION, from: refOf(from), to: refOf(to) }] : []
+      if (!from || !to) { return [] }
+      const kinds = kindsOf(link)
+      return (kinds.length ? kinds : [DEFAULT_RELATION]).map((type) => ({ type, from: refOf(from), to: refOf(to) }))
     }),
   }
 }

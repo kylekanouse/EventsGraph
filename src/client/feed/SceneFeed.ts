@@ -1,8 +1,6 @@
-import { EncodingProfile, Message, MessageSchema } from '../../contract'
+import { Message, MessageSchema } from '../../contract'
 import { ChangeSet, Id, SceneEncoding, SceneNode, SceneRenderer } from '../engine/scene/SceneRenderer'
-import { createProfileEncoding } from '../encoding/encode'
-import { createDefaultEncoding } from '../engine/render/defaultEncoding'
-import { semanticEncoding } from '../encoding/semanticEncoding'
+import { meaningEncoding } from '../encoding/meaningEncoding'
 import Semantics from '../viewmodel/Semantics'
 
 export interface FeedProgress {
@@ -47,9 +45,9 @@ export default class SceneFeed {
     this._progress  = progress
   }
 
-  // Without a profile the scene uses the default look; resolved meaning adds health rings and error glyphs.
-  setEncoding(profile?: EncodingProfile, semantics: Semantics = Semantics.empty): SceneEncoding {
-    const encoding = semanticEncoding(profile ? createProfileEncoding(profile) : createDefaultEncoding(), semantics)
+  // The scene is drawn from meaning alone, the same way for every source.
+  setEncoding(semantics: Semantics = Semantics.empty): SceneEncoding {
+    const encoding = meaningEncoding(semantics)
     this._renderer.setEncoding(encoding)
     return encoding
   }

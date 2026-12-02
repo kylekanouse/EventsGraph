@@ -13,6 +13,7 @@ import SelectionView from './SelectionView'
 import DetailsView from './DetailsView'
 import { SwatchDot } from './parts'
 import { HEALTH_LOOK } from '../../viewmodel/Semantics'
+import { healthSwatch } from '../../viewmodel/legend'
 
 const WIDTH = 340, WIDE = 600
 
@@ -61,7 +62,7 @@ const ContextPanel = ({ viewer }: { viewer: Viewer }) => {
                 <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   {details.header.health && HEALTH_LOOK[details.header.health].ring && (
                     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, mr: 1, color: 'text.primary' }}>
-                      <SwatchDot swatch={HEALTH_LOOK[details.header.health].color} shape="ring" ring={HEALTH_LOOK[details.header.health].ring} size={9} />
+                      <SwatchDot swatch={healthSwatch(details.header.health)} shape="ring" ring={HEALTH_LOOK[details.header.health].ring} size={9} />
                       {HEALTH_LOOK[details.header.health].label}
                     </Box>
                   )}

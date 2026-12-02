@@ -155,7 +155,7 @@ export default class EventLog {
 
   constructor(options: { scheduler?: Scheduler, isError?: (activity: Activity) => boolean } = {}) {
     this._scheduler = options.scheduler || realScheduler
-    this._isError = options.isError || ((activity) => activity.kind.toLowerCase() === 'error')
+    this._isError = options.isError || ((activity) => activity.outcome === 'error')
     this.store = createStore<EventLogState>(this._snapshot())
     this._throttle = createThrottle(() => this.store.set(this._snapshot()), PUBLISH_MS, this._scheduler)
   }

@@ -1,4 +1,4 @@
-// A remote Events Graph source in one file with no dependencies. It speaks contract v3 over HTTP:
+// A remote Events Graph source in one file with no dependencies. It speaks contract v8 over HTTP:
 //   GET  /eventsgraph/v2/manifest
 //   POST /eventsgraph/v2/contexts/{contextId}/query          (body: params JSON)   -> a snapshot message
 //   GET  /eventsgraph/v2/contexts/{contextId}/feed?params=..   -> text/event-stream of messages
@@ -16,7 +16,7 @@ const TOKEN = process.env.EXAMPLE_REMOTE_TOKEN
 const HEARTBEAT_MS = 15000
 const STATUSES = ['ok', 'ok', 'ok', 'degraded', 'down']
 
-const VERSION = '3'
+const VERSION = '8'
 
 const manifest = {
   contractVersion: VERSION,
@@ -36,39 +36,22 @@ const manifest = {
       fields: {
         node: [
           { key: 'status', label: 'Status', role: 'health', health: { ok: 'ok', degraded: 'warning', down: 'critical' } },
-          { key: 'weight', label: 'Weight', type: 'number', role: 'primary' },
+          { key: 'weight', label: 'Weight', type: 'number', role: 'magnitude', show: 'primary', scale: 'sqrt', domain: [1, 10] },
           { key: 'owner', label: 'Owner', role: 'identifier' },
         ],
         activity: [{ key: 'latencyMs', label: 'Latency', type: 'number', unit: 'ms', role: 'primary' }],
       },
       kinds: {
         node: [{ kind: 'gateway', label: 'Gateway' }, { kind: 'database', label: 'Database' }, { kind: 'service', label: 'Service', plural: 'Services' }],
-        link: [{ kind: 'calls', label: 'calls', inverseLabel: 'called by' }, { kind: 'reads', label: 'reads from', inverseLabel: 'read by' }],
-        activity: [{ kind: 'request', label: 'Request' }, { kind: 'error', label: 'Error', outcome: 'error' }],
+        link: [{ kind: 'calls', label: 'calls', inverseLabel: 'called by', closeness: 'close' }, { kind: 'reads', label: 'reads from', inverseLabel: 'read by', closeness: 'tight' }],
+        activity: [{ kind: 'request', label: 'Request', outcome: 'ok' }, { kind: 'error', label: 'Error', outcome: 'error' }],
       },
-      actions: [
-        { id: 'describe', label: 'Describe', target: 'node', match: { kind: 'service' }, effect: 'read', result: 'details' },
-        { id: 'expand', label: 'Show dependencies', description: 'Adds the service\'s downstream dependencies to the scene', target: 'node', match: { kind: 'service' }, effect: 'read', result: 'delta' },
+      intents: [
+        { intent: 'describe', label: 'Describe', on: 'service', effect: 'read', result: 'details' },
+        { intent: 'expand', label: 'Show dependencies', description: 'Adds the service\'s downstream dependencies to the scene', on: 'service', effect: 'read', result: 'delta' },
         // A placeholder: example.com is reserved for documentation, so the link goes nowhere real.
-        { id: 'dashboard', label: 'Open dashboard', target: 'node', match: { kind: 'service' }, effect: 'navigate', url: 'https://dashboards.example.com/services/{id}?owner={attrs.owner}' },
+        { intent: 'dashboard', label: 'Open dashboard', on: 'service', effect: 'navigate', url: 'https://dashboards.example.com/services/{id}?owner={attrs.owner}' },
       ],
-      encoding: {
-        nodes: [
-          { match: { kind: 'gateway' }, color: '#58a6ff', size: 9 },
-          { match: { kind: 'database' }, color: '#bc8cff', size: 7 },
-          {
-            match: { kind: 'service' },
-            color: { from: 'attrs.status', map: { ok: '#3fb950', degraded: '#d29922', down: '#f85149' }, default: '#8b949e' },
-            size: { from: 'attrs.weight', scale: 'sqrt', domain: [1, 10], range: [3, 9] },
-            charge: { from: 'attrs.weight', domain: [1, 10], range: [-30, -240] },
-          },
-        ],
-        links: [{ match: { kind: 'calls' }, distance: 40 }, { match: { kind: 'reads' }, distance: 25, color: '#6e7681' }],
-        activities: [
-          { match: { kind: 'request' }, particle: { color: '#58a6ff', width: 3, speed: { from: 'magnitude', domain: [0, 1], range: [0.006, 0.03] } } },
-          { match: { kind: 'error' }, pulse: { color: '#f85149', scale: 1.8, decayMs: 900 } },
-        ],
-      },
     },
     {
       id: 'inventory',

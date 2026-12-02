@@ -1,4 +1,4 @@
-import { ActionCaller, ActionDescriptor, Link, Manifest, ManifestContext, Node, ParamsSchema } from '../../contract'
+import { ActionCaller, Intent, Link, ManifestContext, Node, ParamsSchema, SourceManifest } from '../../contract'
 
 // Payloads arrive unchecked: deciding what is valid is the feed boundary's job, not the adapter's.
 export type PayloadSink = (payload: unknown) => void
@@ -35,11 +35,12 @@ export interface ControlDescriptor {
 export interface OracleAdapter {
   readonly id: string
   // Undefined while the source cannot be reached.
-  manifest(): Manifest | undefined
+  // In any version the server accepts; the registry translates it up.
+  manifest(): SourceManifest | undefined
   refresh?(): Promise<boolean>
   open(context: ManifestContext, params: Record<string, unknown>, sink: PayloadSink, subscriber?: Subscriber): Close | Promise<Close>
-  // Runs a declared action and answers unchecked, as a sink receives payloads; the action broker checks the answer.
-  run?(context: ManifestContext, action: ActionDescriptor, target: Node | Link | undefined, params: Record<string, unknown>, subscriber?: Subscriber): Promise<unknown>
+  // Runs a declared intent and answers unchecked, as a sink receives payloads; the intent broker checks the answer.
+  run?(context: ManifestContext, intent: Intent, target: Node | Link | undefined, params: Record<string, unknown>, subscriber?: Subscriber): Promise<unknown>
   controls?(context: ManifestContext): ControlDescriptor[]
   // Runs a control the operator chose, with params already checked, and says what it did.
   control?(context: ManifestContext, control: ControlDescriptor, params: Record<string, unknown>): Promise<string>

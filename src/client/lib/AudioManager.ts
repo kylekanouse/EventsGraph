@@ -12,6 +12,7 @@ export default class AudioManager {
   private _loadingSound: Audio
   private _initLoadSoundUrl: string
   private _initLoadSoundVol: number
+  private _gain: number = 1
 
   constructor(initLoadSoundUrl: string, initLoadSoundVol: number = 0.2) {
     this._initLoadSoundUrl = initLoadSoundUrl
@@ -23,6 +24,12 @@ export default class AudioManager {
 
   get listener(): AudioListener { return this._listener }
 
+  // The viewer's volume over the sound's own; 0 plays nothing.
+  setGain(gain: number): void {
+    this._gain = Math.max(0, gain)
+    this._loadingSound.setVolume(this._initLoadSoundVol * this._gain)
+  }
+
   /**
    * playInitLoadingSound
    *
@@ -30,6 +37,8 @@ export default class AudioManager {
    */
 
   playInitLoadingSound(): AudioManager {
+
+    if (!this._initLoadSoundUrl || this._gain <= 0) { return this }
 
     if (this._loadingSound.buffer) {
       this._loadingSound.play()

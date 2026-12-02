@@ -84,8 +84,8 @@ export const checkView = (view: ViewSpec, context: ViewContext): string[] => {
   const property = (key: string, where: string): void => { if (!context.properties.has(key)) { problems.push(`${where} names property ${key}, which the context does not declare`) } }
   if (!isComplete(view)) { problems.push('it has no label or no space') }
   const space = view.space
-  if (space?.system === 'spherical') { [space.lat, space.lon, space.radius].forEach((axis) => axis && property(axis.property, 'an axis')) }
-  if (space?.system === 'cartesian') { [space.x, space.y, space.z].forEach((axis) => axis && property(axis.property, 'an axis')) }
+  if (space?.system === 'spherical') { [space.lat, space.lon, space.radius].forEach((axis) => axis?.property !== undefined && property(axis.property, 'an axis')) }
+  if (space?.system === 'cartesian') { [space.x, space.y, space.z].forEach((axis) => axis?.property !== undefined && property(axis.property, 'an axis')) }
   ;(view.foundation ?? []).forEach((entry) => {
     if ((entry.primitive === 'lines' || entry.primitive === 'areas' || entry.primitive === 'labels') && !entry.asset) { problems.push(`foundation ${entry.id} names no asset`) }
     if (!entry.asset) { return }

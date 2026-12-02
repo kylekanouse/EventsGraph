@@ -36,7 +36,7 @@ describe('the oracles listing', () => {
   it('says the contract version, and serves the effective ontology with the manifests', async () => {
     const { base } = await serve(undefined, { version: '1.2.0', entities: [{ type: 'service', key: ['id'], label: 'Microservice' }] })
     const body = await (await fetch(`${base}/oracles`)).json()
-    expect(body.contractVersion).toBe('5')
+    expect(body.contractVersion).toBe('8')
     expect(body.oracles.map((m: { oracle: { id: string } }) => m.oracle.id)).toEqual(['demo'])
     expect(body.ontology).toMatchObject({ version: '1.2.0', entities: [{ type: 'service', label: 'Microservice', key: ['id'] }] })
   })
@@ -49,6 +49,13 @@ describe('operator controls over HTTP', () => {
     const res = await fetch(`${base}/operator/controls/demo/main/disconnect`, { method: 'POST', headers: { authorization: 'Bearer anything' } })
     expect(res.status).toBe(404)
     expect(connected()).toBe(true)
+  })
+
+  it('list the gaps the served manifests leave viewers to guess, for the operator only', async () => {
+    const { base } = await serve('secret')
+    expect((await fetch(`${base}/operator/gaps`)).status).toBe(401)
+    const body = await (await fetch(`${base}/operator/gaps`, { headers: { authorization: 'Bearer secret' } })).json()
+    expect(body).toEqual({ gaps: [] })
   })
 
   it('refuse a request without the operator\'s token', async () => {

@@ -113,6 +113,30 @@ describe('EngineRenderer', () => {
     expect(segment().some((v) => v !== 0)).toBe(true)
   })
 
+  it('draws a link of several relation types as strands side by side, and hides them one by one', async () => {
+    renderer.applySnapshot({ nodes: [{ id: 'a' }, { id: 'b' }], links: [{ source: 'a', target: 'b', kind: 'in', kinds: ['in', 'near'] }] })
+    await settle(renderer)
+
+    const lines = scene.getObjectByName('eg-link-layer') as any,
+          slot = renderer.store.link(linkKey('a', 'b'))!.slot,
+          strand = (i: number): number[] => Array.from((lines.geometry.getAttribute('position').array as Float32Array).slice((slot * 2 + i) * 6, (slot * 2 + i) * 6 + 6)),
+          point = (v: number[], at: 0 | 3): Vector3 => new Vector3(v[at], v[at + 1], v[at + 2])
+
+    renderer.tick(0, 16)
+    const [first, second] = [strand(0), strand(1)]
+    const a = renderer.node('a')!.position()!, b = renderer.node('b')!.position()!
+    const across = point(first, 0).sub(point(second, 0))
+    expect(across.length()).toBeGreaterThan(0)
+    expect(across.dot(b.clone().sub(a))).toBeCloseTo(0, 3)
+    expect(point(first, 0).add(point(second, 0)).multiplyScalar(0.5).distanceTo(a)).toBeCloseTo(0, 3)
+    expect(point(first, 3).sub(point(second, 3)).distanceTo(across)).toBeCloseTo(0, 3)
+
+    renderer.setLinkHidden('a', 'b', [false, true])
+    renderer.tick(0, 16)
+    expect(strand(0).some((v) => v !== 0)).toBe(true)
+    expect(strand(1)).toEqual([0, 0, 0, 0, 0, 0])
+  })
+
   it('draws every node and link in a fixed number of draws', async () => {
     load()
     await settle(renderer)

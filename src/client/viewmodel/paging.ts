@@ -19,6 +19,16 @@ export type LayerCommand =
   | { kind: 'minimum', id: string, value: number }
   | { kind: 'view', id: string }
   | { kind: 'home' }
+  | { kind: 'sound', muted?: boolean, majorOnly?: boolean, background?: boolean }
+  | { kind: 'acknowledge' }
+
+// The sound controls and waiting major occurrences, as the Layers page offers them.
+export interface SoundRows {
+  muted: boolean
+  majorOnly: boolean
+  background: boolean
+  waiting: number
+}
 
 // A row is text, and may do something when chosen: select an entity, run an action, or change the layers.
 export interface PanelRow {
@@ -91,14 +101,22 @@ const nextMinimum = (filter: NonNullable<LayerRow['filter']>): number => {
 /**
  * layerRows
  *
- * @description The Layers page for the headset: the view and home, then each layer with its show or hide, the
- *              filters a step at a time, solo for source sub-layers, and the credits owed.
+ * @description The Layers page for the headset: major occurrences waiting to be acknowledged and the sound controls,
+ *              the view and home, then each layer with its show or hide, the filters a step at a time, solo for source
+ *              sub-layers, and the credits owed.
  */
 
-export const layerRows = (rows: LayerRow[], views: ViewsState, credits: string[]): PanelRow[] => {
+export const layerRows = (rows: LayerRow[], views: ViewsState, credits: string[], sound?: SoundRows): PanelRow[] => {
   const current = views.options.find((option) => option.id === views.current)
-  const out: PanelRow[] = views.options.filter((option) => option.id !== views.current)
-    .map((option): PanelRow => ({ label: `View: ${current?.label ?? 'none'}`, value: `switch to ${option.label}`, command: { kind: 'view', id: option.id } }))
+  const out: PanelRow[] = []
+  if (sound) {
+    if (sound.waiting) { out.push({ label: `Waiting: ${sound.waiting} major`, value: 'acknowledge all', command: { kind: 'acknowledge' } }) }
+    out.push({ label: `Sound: ${sound.muted ? 'muted' : 'on'}`, value: sound.muted ? 'turn on' : 'mute', command: { kind: 'sound', muted: !sound.muted } })
+    out.push({ label: `Cues: ${sound.majorOnly ? 'major only' : 'notable and major'}`, value: sound.majorOnly ? 'hear notable too' : 'major only', command: { kind: 'sound', majorOnly: !sound.majorOnly } })
+    out.push({ label: `Background: ${sound.background ? 'on' : 'off'}`, value: sound.background ? 'turn off' : 'turn on', command: { kind: 'sound', background: !sound.background } })
+  }
+  out.push(...views.options.filter((option) => option.id !== views.current)
+    .map((option): PanelRow => ({ label: `View: ${current?.label ?? 'none'}`, value: `switch to ${option.label}`, command: { kind: 'view', id: option.id } })))
   if (views.options.length) { out.push({ label: 'Home', value: 'back to where the view starts', command: { kind: 'home' } }) }
   const soloed = rows.find((row) => row.soloed)
   if (soloed) { out.push({ label: `Solo: ${soloed.label}`, value: 'end the solo', command: { kind: 'solo', id: undefined } }) }

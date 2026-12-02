@@ -1,8 +1,8 @@
 import { ShapeUtils, Vector2 } from 'three'
 import type { ReferenceItem, Rgb } from '../../engine/scene/SceneRenderer'
 import { axisValue } from '../space/scales'
-import { Extent, SPHERE_RADIUS, extentOf, place } from '../space/systems'
-import { FoundationSpec, SpaceSpec } from '../../../contract'
+import { Coordinates, Extent, SPHERE_RADIUS, extentOf, place } from '../space/systems'
+import { AxisSpec, FoundationSpec, SpaceSpec } from '../../../contract'
 import { AreaAsset, LabelAsset, LineAsset } from './catalogue'
 
 type Xyz = [number, number, number]
@@ -33,9 +33,14 @@ const extentFor = (space: SpaceSpec): Extent => {
 // A point of a spherical space, at the surface or at a value of its radius axis.
 const project = (space: SpaceSpec, lon: number, lat: number, radiusValue?: number): Xyz | undefined => {
   if (space.system !== 'spherical') { return undefined }
-  const attrs: Record<string, unknown> = { [space.lat.property]: lat, [space.lon.property]: lon }
-  if (radiusValue !== undefined && space.radius) { attrs[space.radius.property] = radiusValue }
-  const c = place(space, attrs)?.constrain
+  const attrs: Record<string, unknown> = {}, coordinates: Coordinates = {}
+  const set = (axis: AxisSpec, value: number): void => {
+    if (axis.coordinate) { coordinates[axis.coordinate] = value } else if (axis.property !== undefined) { attrs[axis.property] = value }
+  }
+  set(space.lat, lat)
+  set(space.lon, lon)
+  if (radiusValue !== undefined && space.radius) { set(space.radius, radiusValue) }
+  const c = place(space, attrs, coordinates)?.constrain
   return c && c.x !== undefined && c.y !== undefined && c.z !== undefined ? [c.x, c.y, c.z] : undefined
 }
 

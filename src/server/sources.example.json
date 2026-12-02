@@ -119,7 +119,7 @@
     "quakes/live": {
       "views": [
         {
-          "id": "table",
+          "id": "map",
           "layers": [
             {
               "id": "drops",

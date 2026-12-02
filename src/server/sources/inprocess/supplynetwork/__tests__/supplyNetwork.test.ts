@@ -53,7 +53,7 @@ describe('the supply network oracle', () => {
     const feed = await open(registry, { scale: 'small', scenario: 'port-closure', seed: 3 }, 'f2')
     vi.advanceTimersByTime(60_000)
     const ask = async (action: string, node: string) => (await registry.prepareAction(
-      { oracleId: 'supplynetwork', contextId: CONTEXT_ID }, { feed: 'f2', action, target: { node }, params: {} }, { id: node }, { session: 'viewer', by: 'viewer' },
+      { oracleId: 'supplynetwork', contextId: CONTEXT_ID }, { feed: 'f2', intent: action, target: { node }, params: {} }, { id: node }, { session: 'viewer', by: 'viewer' },
     )).run()
     const described = await ask('describe', 'Hub:rotterdam')
     expect(described.type === 'details' && described.details.sections.map((s) => s.title)).toEqual(['Synthetic data', 'Port or airport', 'Status', 'Network', 'Scenario'])
@@ -62,7 +62,7 @@ describe('the supply network oracle', () => {
     const impact = await ask('impact', hub)
     expect(impact.type === 'details' && impact.details.sections[1].title).toMatch(/^Impact of /)
     await expect((await registry.prepareAction(
-      { oracleId: 'supplynetwork', contextId: CONTEXT_ID }, { feed: 'other', action: 'impact', target: { node: hub }, params: {} }, { id: hub }, { session: 'viewer', by: 'viewer' },
+      { oracleId: 'supplynetwork', contextId: CONTEXT_ID }, { feed: 'other', intent: 'impact', target: { node: hub }, params: {} }, { id: hub }, { session: 'viewer', by: 'viewer' },
     )).run()).rejects.toThrow('Open the supply network demo in this feed first.')
     feed.close()
   })

@@ -69,15 +69,15 @@ describe('the basic network oracle', () => {
 
   const registry = buildRegistry()
 
-  it('has a valid manifest with the live context\'s encoding and declared fields', () => {
+  it('has a valid manifest with the live context\'s declared fields and no profile', () => {
     const manifests = registry.listManifests()
     manifests.forEach((m) => expect(ManifestSchema.safeParse(m).success).toBe(true))
     const live = manifests.find((m) => m.oracle.id === 'basicnetwork')?.contexts.find((c) => c.id === 'basicnetwork-live')
     expect(live?.streamable).toBe(true)
-    expect(live?.encoding?.activities?.length).toBeGreaterThan(0)
+    expect(live && 'encoding' in live).toBe(false)
     expect(fieldKeys(live?.fields?.node)).toEqual(['status', 'weight'])
     expect(healthField(live?.fields?.node)?.health).toEqual({ ok: 'ok', degraded: 'warning', down: 'critical' })
-    expect(live?.kinds?.link).toEqual([{ kind: 'calls', label: 'calls', inverseLabel: 'called by' }])
+    expect(live?.kinds?.link).toEqual([{ kind: 'calls', label: 'calls', inverseLabel: 'called by', closeness: 'close' }])
   })
 
   it('opens the live context with its attrs intact, and refuses a context it does not have', async () => {

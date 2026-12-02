@@ -1,5 +1,5 @@
 import { Socket } from 'socket.io-client'
-import { Asset, Manifest, ManifestContext, Message, Ontology, OpenFeedAnswer, OpenFeedRequest, entityType, relationType } from '../../contract'
+import { Activity, Asset, Manifest, ManifestContext, Message, Ontology, OpenFeedAnswer, OpenFeedRequest, entityType, relationType } from '../../contract'
 import EventsGraphRenderer from '../lib/EventsGraph'
 import FeedClient from '../feed/FeedClient'
 import { ContractMismatch, Withheld } from '../lib/manifests'
@@ -10,6 +10,11 @@ import HeadsetController from '../lib/headset/HeadsetController'
 import Selection, { mergedInto } from '../viewmodel/Selection'
 import FeedStatus from '../viewmodel/FeedStatus'
 import EventLog from '../viewmodel/EventLog'
+import Transitions from '../viewmodel/Transitions'
+import AudioControls from '../viewmodel/AudioControls'
+import Acknowledgement from '../viewmodel/Acknowledgement'
+import { Occurrence, SYSTEM_CUES, SystemCue, cueForm } from '../viewmodel/expression/lexicon'
+import { cueOf } from '../encoding/sound'
 import { find } from '../viewmodel/find'
 import { createStore, createThrottle } from '../viewmodel/store'
 import ViewFilter from '../viewmodel/ViewFilter'
@@ -20,11 +25,13 @@ import Semantics from '../viewmodel/Semantics'
 import { fieldChanges } from '../viewmodel/EventLog'
 import { layerRows } from '../viewmodel/paging'
 import { DetailsInputs, buildDetails, buildHoverSummary, buildOverview, nodeOrder } from '../viewmodel/EntityDetails'
-import { legendFromEncoding } from '../viewmodel/legend'
+import { legendFromGrammar, soundSection } from '../viewmodel/legend'
 import ActionClient, { availableActions, canDescribe } from '../viewmodel/actions'
 import { EntityRef, isNodeRef, refKey, sameRef } from '../viewmodel/refs'
 import { Rgb, SceneEncoding } from '../engine/scene/SceneRenderer'
 import { createDefaultEncoding } from '../engine/render/defaultEncoding'
+import { DEFAULT_THEME } from '../theme'
+import { identityColour } from '../encoding/identity'
 import InteractionModeManager from '../lib/InteractionModeManager'
 import FocusManager from '../lib/FocusManager'
 import { parseBenchParams } from '../bench/fixtures'
@@ -37,6 +44,10 @@ import { spaceControl } from './space/spaceControl'
 import { desktopHome, headsetTransform } from './space/systems'
 import { CompleteView as ViewSpec } from '../../contract'
 import { chooseView, viewsOf } from './space/chooseView'
+import { earnedViews } from './space/earned'
+import { groundColours } from './space/groundColours'
+import { mergeById, patchView } from '../../compose/views'
+import { withProposals } from '../../compose/ontology'
 import { startBenchmark } from '../bench/BenchmarkRunner'
 import { parsePerfSeconds, startSessionSampler } from '../bench/SessionSampler'
 import Composition from '../world/Composition'
@@ -81,18 +92,33 @@ const BEARING_MS: number = 100
 
 const LAYOUT_FOLLOW_MS: number = 400
 
+const TRANSITION_TICK_MS: number = 250
+
 export const compose = ({ element, socket, search = window.location.search, onAgentRequest }: ComposeOptions): ComposedViewer => {
 
   let placementSeed = ''
-  const scene = new EventsGraphRenderer('events-graph', element, { placementSeed: () => placementSeed })
+  const scene = new EventsGraphRenderer('events-graph', element, { placementSeed: () => placementSeed, focus: DEFAULT_THEME.linear('focus') })
   const renderer = scene.renderer
-  const space = spaceControl(renderer)
+  // Placement reads each node's coordinates by role, as its type declares them.
+  const space = spaceControl(renderer, (id) => {
+    const record = renderer.record(id)
+    return record ? semantics.get().coordinatesOf(record) : {}
+  })
   const credits = createStore<string[]>([])
   const layers = new Layers()
   const views = createStore<ViewsState>(NO_VIEWS)
   const bearing = createStore<number | undefined>(undefined)
   const memory = browserMemory()
   const operator = new OperatorConsole(operatorHttp, sessionTokens(), new URLSearchParams(search).has('operator'))
+  const audio = new AudioControls(memory.loadAudio(), (settings) => scene.setAudio(settings), (preferences) => memory.saveAudio(preferences))
+  const acknowledgement = new Acknowledgement()
+  // A cue's meaning, played without a position: Events Graph's own cues in the system voice, examples in the first.
+  const playMeaning = (cue: Occurrence, voice: number | 'system', key: string): void => {
+    const form = cueForm(cue)
+    if (form) { renderer.previewCue(cueOf(form, DEFAULT_THEME.sound, voice, 0.5, key)) }
+  }
+  const playSystem = (name: SystemCue): void => playMeaning(SYSTEM_CUES[name], 'system', `system:${name}`)
+  let firstSnapshotPending = false
   let drawnFoundation = new Set<string>()
   const foundation = foundationControl(renderer, () => catalogue, (ids) => {
     drawnFoundation = new Set(ids)
@@ -103,6 +129,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const room = new RoomClient(socket)
   const status = new FeedStatus()
   const log = new EventLog()
+  const transitions = new Transitions()
   const filter = new ViewFilter()
   const semantics = createStore<Semantics>(Semantics.empty)
   const counts = createStore<SceneCounts>({ nodes: 0, links: 0, version: 0 })
@@ -116,7 +143,10 @@ export const compose = ({ element, socket, search = window.location.search, onAg
 
   const feeds = new FeedClient(socket)
     .onMessage((message: Message): void => { composition.server(message) })
-    .onRejected((rejected): void => { status.rejected(rejected) })
+    .onRejected((rejected): void => {
+      status.rejected(rejected)
+      playSystem('rejected')
+    })
     .onHealth((health): void => { status.health(health) })
     .onEnded((ended): void => {
       status.ended(ended)
@@ -125,11 +155,32 @@ export const compose = ({ element, socket, search = window.location.search, onAg
 
   const composition = new Composition((message) => scene.applyMessage(message), feeds)
 
+  // What an occurrence means for this viewer's attention: a recovery acknowledges the onset it answers; a major one
+  // waits to be acknowledged.
+  const heard = (activity: Activity): ReturnType<Semantics['occurrenceOf']> => {
+    const at = activity.node ?? activity.source
+    const reading = semantics.get().occurrenceOf(activity, at ? renderer.record(at) : undefined)
+    acknowledgement.arrived(activity.kind, activity.node)
+    if (reading.salience === 'major') {
+      acknowledgement.raise({ id: activity.id, kind: activity.kind, ...(activity.node ? { node: activity.node } : {}), ...(reading.direction === 'onset' && reading.pairs ? { answeredBy: reading.pairs } : {}), ...(activity.label ? { label: activity.label } : {}) })
+    }
+    return reading
+  }
+
   const unobserve = scene.observeFeed({
     wantsPrevious: true,
     onMessage: (message, outcome): void => {
       status.message(message, outcome)
-      if (message.type === 'activity') { log.activity(message.activity) }
+      if (message.type === 'activity') {
+        log.activity(message.activity)
+        const at = message.activity.node
+        if (at && heard(message.activity).direction) { transitions.declared(at) }
+      }
+      if (message.type === 'snapshot' && firstSnapshotPending) {
+        firstSnapshotPending = false
+        if (!scene.hasFirstLoadSound) { playSystem('firstSnapshot') }
+      }
+      if (message.type === 'error') { playSystem('rejected') }
       if (message.type === 'snapshot') {
         log.touch(message.graph.nodes.map((node) => node.id), message.at)
         message.activities?.forEach((activity) => log.activity(activity, Date.parse(activity.at)))
@@ -146,7 +197,10 @@ export const compose = ({ element, socket, search = window.location.search, onAg
         changes.addedNodes.forEach((id) => log.added(id, renderer.record(id)?.label))
         changes.updatedNodes.forEach((id) => {
           const before = previous?.get(id), after = renderer.record(id)
-          if (before && after) { log.changed(id, fieldChanges(before, after), after.label) }
+          if (before && after) {
+            log.changed(id, fieldChanges(before, after), after.label)
+            transitions.changed(id, semantics.get().healthOf(before), semantics.get().healthOf(after))
+          }
         })
         log.touch([...changes.addedNodes, ...changes.updatedNodes], message.at)
       }
@@ -163,7 +217,9 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     const isolated = filter.state.isolate
     if (isolated && !exists(isolated)) { filter.isolate(undefined) }
   }
-  const offScene = [renderer.on('loaded', onScene), renderer.on('changed', onScene)]
+  const offScene = [renderer.on('loaded', onScene), renderer.on('changed', onScene), renderer.on('loaded', () => earnThrottle.mark()), renderer.on('changed', () => earnThrottle.mark())]
+
+  const offAcknowledge = selection.subscribe((state) => { if (state.selected && isNodeRef(state.selected)) { acknowledgement.acknowledgeNode(state.selected.node) } })
 
   let lastSelected: EntityRef | undefined
   scene.attachViewModels(filter, layers, () => selection.state.selected, [(cb) => selection.subscribe((state) => {
@@ -179,25 +235,26 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const links = () => [...renderer.nodes()].flatMap((handle) => [...renderer.links(handle.id)].flatMap(({ link, direction }) => direction === 'out' ? [link] : []))
 
   // The same encoding the scene draws with, so swatches match what is on screen.
-  let encoding: SceneEncoding = createDefaultEncoding()
+  let encoding: SceneEncoding = createDefaultEncoding(identityColour())
   const swatch = (node: Parameters<SceneEncoding['node']>[0]): Rgb => encoding.node(node).color
-  const actionClient = new ActionClient((request) => feeds.runAction(request))
+  const actionClient = new ActionClient((request) => feeds.runIntent(request))
   const recordOf = (ref: EntityRef) => isNodeRef(ref) ? renderer.record(ref.node) : renderer.linkRecord(ref.link.source, ref.link.target)
   const actions: ViewerActions = {
     store: actionClient.store,
     canDescribe: (ref) => {
       const record = recordOf(ref)
-      return !!record && askable(ref) && canDescribe(semantics.get().context?.actions, ref, record)
+      return !!record && askable(ref) && canDescribe(semantics.get().context?.intents, ref, record)
     },
     describe: (ref) => {
       const record = recordOf(ref), feed = feeds.current
-      if (record && feed && askable(ref) && canDescribe(semantics.get().context?.actions, ref, record)) { actionClient.describe(feed, ref, record) }
+      if (record && feed && askable(ref) && canDescribe(semantics.get().context?.intents, ref, record)) { actionClient.describe(feed, ref, record) }
     },
     run: async (action, ref) => {
       const feed = feeds.current
       if (!feed) { status.notify('warning', 'No feed is open'); return undefined }
       if (!askable(ref)) { status.notify('warning', `${action}: only the server's own entities can be asked of it`); return undefined }
       const outcome = await actionClient.run(feed, action, ref)
+      playSystem(outcome.ok ? 'actionDone' : 'actionFailed')
       if (!outcome.ok) { status.notify('error', `${action}: ${outcome.reason}`); return undefined }
       if (outcome.text) { status.notify('info', outcome.text) }
       return outcome.details
@@ -210,7 +267,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     semantics: semantics.get(),
     source: status.state.title,
     swatch,
-    actions: (ref, record) => availableActions(semantics.get().context?.actions, ref, record).filter((action) => action.effect === 'navigate' || askable(ref)),
+    actions: (ref, record) => availableActions(semantics.get().context?.intents, ref, record).filter((action) => action.effect === 'navigate' || askable(ref)),
     withheld: (entity) => {
       const request = status.state.request
       return request ? withheld[request.oracle]?.[request.context]?.[entity] : undefined
@@ -240,10 +297,9 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       const meaning = semantics.get()
       const health = meaning.declaresHealth ? buildOverview(inputs()).health : undefined
       const errorsDeclared = (meaning.context?.kinds?.activity || []).some((kind) => kind.outcome === 'error')
-      return legendFromEncoding(meaning.profile, records(), swatch, health, errorsDeclared, (key, value, kind) => meaning.valueLabel(key, value, kind)).map((section) => section.title !== 'Kinds' ? section : {
-        ...section,
-        rows: section.rows.map((row) => ({ ...row, label: meaning.kindLabel(row.kind || undefined, row.count !== 1) })),
-      })
+      const warnings = (meaning.context?.kinds?.activity || []).some((kind) => kind.outcome === 'warning')
+      const sound = soundSection(meaning, (meaning.context?.kinds?.activity || []).map((kind) => kind.kind))
+      return [...legendFromGrammar(meaning, records(), health, { warning: warnings, error: errorsDeclared }), ...(sound ? [sound] : [])]
     }, false),
     layers: () => remember('layers', () => layers.rows({
       nodes: records(),
@@ -288,6 +344,25 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const immersive = createStore<boolean>(false)
   const offImmersive = scene.onImmersiveChange((value) => immersive.set(value))
   const logTimer = setInterval(() => log.tick(), LOG_TICK_MS)
+  const transitionTimer = setInterval(() => {
+    transitions.due().forEach((activity) => {
+      renderer.emitActivity(activity)
+      log.activity(activity)
+      heard(activity)
+    })
+    audio.running(renderer.audioState)
+    const due = audio.canRepeat ? acknowledgement.due() : undefined
+    if (due && !renderer.replayCue(due.id)) { acknowledgement.gone(due.id) }
+  }, TRANSITION_TICK_MS)
+  // Browsers start audio only after a gesture, so the first one anywhere on the page starts it.
+  const startAudio = (): void => { if (renderer.audioState === 'suspended') { renderer.resumeAudio() } }
+  window.addEventListener('pointerdown', startAudio)
+  window.addEventListener('keydown', startAudio)
+  let disconnected = false
+  const onDisconnect = (): void => { disconnected = true; playSystem('disconnected') }
+  const onConnect = (): void => { if (disconnected) { disconnected = false; playSystem('reconnected') } }
+  socket.on('disconnect', onDisconnect)
+  socket.on('connect', onConnect)
   const layoutTimer = setInterval(() => { if (followsLayout(layers.derived())) { refreshDerived() } }, LAYOUT_FOLLOW_MS)
   const offSettled = renderer.on('settled', () => { if (followsLayout(layers.derived())) { refreshDerived() } })
 
@@ -309,6 +384,17 @@ export const compose = ({ element, socket, search = window.location.search, onAg
 
   let currentView: ViewSpec | undefined
   let viewList: ViewSpec[] = []
+  let declaredViews: ViewSpec[] = []
+
+  // Spaces the data has earned, with the context's own views patched over them by id. The current view stays.
+  const earn = (): void => {
+    const shown = [...renderer.nodes()].flatMap((handle) => { const record = renderer.record(handle.id); return record ? [semantics.get().coordinatesOf(record)] : [] })
+    const next = mergeById(earnedViews(shown), declaredViews, patchView) as ViewSpec[]
+    if (next.map((v) => v.id).join() === viewList.map((v) => v.id).join()) { return }
+    viewList = next
+    views.set({ ...views.get(), options: viewList.map(({ id, label }) => ({ id, label })) })
+  }
+  const earnThrottle = createThrottle(earn, 500)
   let contextKey: string | undefined
 
   const setupFor = (context: ManifestContext | undefined, meaning: Semantics, view: ViewSpec | undefined): LayerSetup => ({
@@ -353,11 +439,35 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     saveThrottle.mark()
   }
 
+  // The deployment's ontology, with what this viewer's own sources propose beneath it.
+  let proposals: Ontology[] = []
+  const viewerOntology = (): Ontology | undefined => withProposals(ontology, proposals)
+  let currentContext: ManifestContext | undefined
+  let currentSource: string | undefined
+
+  const refreshMeaning = (): void => {
+    const meaning = new Semantics(currentContext, viewerOntology(), currentSource)
+    encoding = scene.setEncoding(meaning)
+    semantics.set(meaning)
+    meaningVersion++
+    earnThrottle.mark()
+  }
+
+  const offProposals = composition.store.subscribe((state) => {
+    const next = state.proposals ?? []
+    if (next.length === proposals.length && next.every((p, i) => p === proposals[i])) { return }
+    proposals = next
+    refreshMeaning()
+  })
+
   const useContext = (context: ManifestContext | undefined, request?: OpenFeedRequest): void => {
-    const meaning = new Semantics(context, context?.encoding, ontology)
-    encoding = scene.setEncoding(context?.encoding, meaning)
+    currentContext = context
+    currentSource = request?.oracle
+    const meaning = new Semantics(context, viewerOntology(), currentSource)
+    encoding = scene.setEncoding(meaning)
     contextKey = request ? keyOf(request) : undefined
-    viewList = viewsOf(context)
+    declaredViews = viewsOf(context).map((view) => groundColours(view, (role) => DEFAULT_THEME.has(role) ? DEFAULT_THEME.hex(role) : undefined))
+    viewList = declaredViews
     locks.clear()
     const saved = contextKey ? memory.load(contextKey) : {}
     semantics.set(meaning)
@@ -396,6 +506,9 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     selection.reset()
     filter.reset()
     log.reset()
+    transitions.reset()
+    acknowledgement.reset()
+    firstSnapshotPending = true
     actionClient.reset()
     placementSeed = keyOf(request)
     scene.clear().showLoader()
@@ -469,16 +582,23 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     rig: () => scene.cameraGroup,
     world: () => scene.scene,
     layers: {
-      rows: () => layerRows(inspector.layers(), views.get(), credits.get()),
+      rows: () => layerRows(inspector.layers(), views.get(), credits.get(), { ...audio.state, waiting: acknowledgement.waiting.length }),
       run: (command) => {
         if (command.kind === 'show') { layers.setVisible(command.id, command.visible) }
         if (command.kind === 'solo') { layers.solo(command.id ?? layers.state.state.solo) }
         if (command.kind === 'minimum') { layers.setMinimum(command.id, command.value) }
         if (command.kind === 'view') { switchView(command.id) }
         if (command.kind === 'home') { scene.home() }
+        if (command.kind === 'acknowledge') { acknowledgement.acknowledgeAll() }
+        if (command.kind === 'sound') {
+          renderer.resumeAudio()
+          if (command.muted !== undefined) { audio.setMuted(command.muted) }
+          if (command.majorOnly !== undefined) { audio.setMajorOnly(command.majorOnly) }
+          if (command.background !== undefined) { audio.setBackground(command.background) }
+        }
       },
       subscribe: (listener) => {
-        const offs = [layers.subscribe(listener), views.subscribe(listener), credits.subscribe(listener)]
+        const offs = [layers.subscribe(listener), views.subscribe(listener), credits.subscribe(listener), audio.store.subscribe(listener), acknowledgement.store.subscribe(listener)]
         return () => offs.forEach((off) => off())
       },
     },
@@ -497,7 +617,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     commands,
     directory: new ProviderDirectory(credentialStore()).add(proxyProvider(socket)),
     open: openFor,
-    runAction: (request) => feeds.runAction(request),
+    runIntent: (request) => feeds.runIntent(request),
     feed: () => feeds.current,
     manifests: () => manifests,
     contextKey: () => contextKey,
@@ -534,6 +654,12 @@ export const compose = ({ element, socket, search = window.location.search, onAg
 
   return {
     scene, feeds, composition, room, selection, filter, layers, views, bearing, operator, semantics, inspector, actions, status, log, counts, presence, credits, immersive, agentAllowed, open, assistant,
+    audio, acknowledgement,
+    playCue: (cue): void => {
+      renderer.resumeAudio()
+      playMeaning(cue, 1, 'legend')
+    },
+    resumeAudio: (): void => { renderer.resumeAudio() },
     navigate,
     retry: (): void => { if (lastRequest) { void open(lastRequest) } },
     chooseView: switchView,
@@ -548,6 +674,12 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     },
     dispose: (): void => {
       clearInterval(logTimer)
+      clearInterval(transitionTimer)
+      window.removeEventListener('pointerdown', startAudio)
+      window.removeEventListener('keydown', startAudio)
+      socket.off('disconnect', onDisconnect)
+      socket.off('connect', onConnect)
+      offAcknowledge()
       clearInterval(layoutTimer)
       offSettled()
       clearInterval(bearingTimer)
@@ -558,6 +690,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       headset.dispose()
       countThrottle.dispose()
       offScene.forEach((off) => off())
+      offProposals()
       space.dispose()
       offRoom()
       offImmersive()

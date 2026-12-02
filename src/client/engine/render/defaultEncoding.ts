@@ -5,13 +5,7 @@ import {
   SceneNode,
 } from '../scene/SceneRenderer'
 
-// d3's schemePaired.
-const PAIRED: string[] = 'a6cee31f78b4b2df8a33a02cfb9a99e31a1cfdbf6fff7f00cab2d66a3d9affff99b15928'
-  .match(/.{6}/g)!.map((hex: string) => '#' + hex)
-
 export const ICON_SIZE: number = 12
-
-export const ACTIVITY_SOUND_URL: string = './assets/audio/bee_buzz.ogg'
 
 // A particle crosses its link in about 100 frames at 60 frames per second.
 export const ACTIVITY_DURATION_MS: number = 1600
@@ -24,50 +18,33 @@ const toRgb = (style: string, color: Color = new Color()): Rgb => {
   return [color.r, color.g, color.b]
 }
 
-// One ordinal scale per scene, shared by node groups and link values, in order of first use.
-export class OrdinalPalette {
+// What an identity looks like: a function of the value alone, which the viewer builds from its theme.
+export type IdentityColour = (value: unknown) => Rgb
 
-  private _assigned: Map<unknown, string> = new Map()
-
-  colorOf(value: unknown): string {
-    let color = this._assigned.get(value)
-    if (!color) {
-      color = PAIRED[this._assigned.size % PAIRED.length]
-      this._assigned.set(value, color)
-    }
-    return color
-  }
-}
+// Without a theme every identity is one neutral, until the viewer sets an encoding.
+const NEUTRAL: Rgb = [0.5, 0.5, 0.5]
 
 export const nodeRadius = (val?: number): number =>
   (val !== undefined) ? normalize(Math.max(val, 0.8), 20, 0) * 5 : DEFAULT_RADIUS
 
-const activityColors: Map<string, string> = new Map([['user', 'green'], ['service', 'red']])
-
-export const activityColor = (kind: string | undefined, fallback: Rgb): Rgb => {
-  const style = kind ? activityColors.get(kind) : undefined
-  return style ? toRgb(style) : fallback
-}
-
 // No per-node charge or per-link distance, so the layout's defaults apply.
-export const createDefaultEncoding = (palette: OrdinalPalette = new OrdinalPalette()): SceneEncoding => {
+export const createDefaultEncoding = (identity: IdentityColour = () => NEUTRAL): SceneEncoding => {
 
   const scratch = new Color()
 
   return {
     node: (node: SceneNode): NodeInstruction => ({
       size: node.icon ? ICON_SIZE / 2 : nodeRadius(node.val),
-      color: toRgb(node.color || palette.colorOf(node.group), scratch),
+      color: node.color ? toRgb(node.color, scratch) : identity(node.group),
       icon: node.icon,
     }),
     link: (link: SceneLink): LinkInstruction => ({
-      color: toRgb(palette.colorOf(link.val), scratch),
+      color: identity(link.val),
     }),
     activity: (_activity: SceneActivity, context: ActivityContext): ActivityInstruction => ({
-      color: activityColor(context.kind, context.color),
+      color: context.color,
       radius: context.onNode ? context.size : PARTICLE_RADIUS,
       durationMs: ACTIVITY_DURATION_MS,
-      sound: { url: ACTIVITY_SOUND_URL },
     }),
   }
 }

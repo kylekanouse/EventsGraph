@@ -162,11 +162,11 @@ describe('the routing context', () => {
     const { registry, open } = setup()
     const context = registry.listManifests().find((m) => m.oracle.id === 'routing')?.contexts[0]
     expect(context?.views?.map((v) => [v.id, v.space?.system])).toEqual([['tiers', 'cartesian'], ['rings', 'polar']])
-    expect(context?.actions?.map((a) => a.id)).toEqual(['describe', 'openRipestat', 'openAsRank'])
+    expect(context?.intents?.map((i) => i.intent)).toEqual(['describe', 'openRipestat', 'openAsRank'])
     const viewer = await open('s1', 'f1')
     await vi.advanceTimersByTimeAsync(10)
     const target = nodesOf(viewer.payloads).get('Network:11537') as Node
-    const result = await (await registry.prepareAction({ oracleId: 'routing', contextId: 'routing-live' }, { feed: 'f1', action: 'describe', target: { node: target.id }, params: {} }, target, { session: 's1', by: 'viewer' })).run()
+    const result = await (await registry.prepareAction({ oracleId: 'routing', contextId: 'routing-live' }, { feed: 'f1', intent: 'describe', target: { node: target.id }, params: {} }, target, { session: 's1', by: 'viewer' })).run()
     expect(result.type === 'details' && result.details.sections.map((s) => s.title)).toEqual(['Network', 'What CAIDA AS Rank said', 'What RIPEstat said', 'Routing updates (RIS Live)', 'How it was placed'])
     viewer.close()
   })

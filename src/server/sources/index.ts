@@ -5,7 +5,7 @@ import TranslatedOracle, { TranslatedDeps } from './translated/TranslatedOracle'
 import CompositeOracle, { CompositeDeps, SourcePort } from '../world/CompositeOracle'
 import { inProcessOracles } from './inprocess'
 import { catalogueOf } from './catalogue'
-import { builtinSources } from './builtin'
+import { builtinOntology, builtinSources } from './builtin'
 import McpOracle, { McpDeps } from './McpOracle'
 import OracleRegistry from './OracleRegistry'
 import RemoteHttpSseOracle, { RemoteDeps } from './RemoteHttpSseOracle'
@@ -29,12 +29,12 @@ export interface RegistryDeps {
 const portOf = (registry: OracleRegistry): SourcePort => ({
   context: (oracle, context) => registry.servedContext(oracle, context),
   open: async (request, sink, subscriber) => (await registry.prepare(request)).start(sink, undefined, subscriber),
-  action: async (source, request, target, caller) => (await registry.prepareAction({ oracleId: source.oracle, contextId: source.context }, request, target, caller)).run(),
+  run: async (source, request, target, caller) => (await registry.prepareAction({ oracleId: source.oracle, contextId: source.context }, request, target, caller)).run(),
 })
 
 // The in-process oracles, then the configured sources in file order; a configured id already taken is ignored.
 export const buildRegistry = (config: SourcesConfig = { oracles: [], assets: [], views: {}, composites: [] }, deps: RegistryDeps = {}, ontology?: Ontology): OracleRegistry => {
-  const registry = new OracleRegistry({ overlays: config.views, assets: catalogueOf(config.assets) }, ontology)
+  const registry = new OracleRegistry({ overlays: config.views, assets: catalogueOf(config.assets) }, ontology, builtinOntology())
   inProcessOracles().forEach((oracle) => registry.register(oracle))
   // Shipped with Events Graph like the in-process oracles, so their reads may run as theirs do.
   builtinSources().filter((source) => !config.oracles.some((configured) => configured.id === source.id))

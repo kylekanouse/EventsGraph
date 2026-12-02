@@ -20,7 +20,7 @@ const fakeSocket = () => {
 
 const details = (id: string): EntityDetails => ({
   ref: { node: id }, header: { title: `Title ${id}`, id }, summary: [], fields: [], connections: [], record: {}, actions: [],
-  activity: { counts: {}, errors60s: 0, means: {}, fields: [], recent: [] },
+  activity: { counts: {}, errorKinds: [], errors60s: 0, means: {}, fields: [], recent: [] },
 })
 
 const fakeScene = (): SceneCommands => ({

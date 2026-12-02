@@ -1,4 +1,4 @@
-import { DetailsDocument, Manifest, OpenFeedAnswer, OpenFeedRequest, RunActionAnswer, RunActionRequest, checkParams } from '../../contract'
+import { DetailsDocument, Manifest, OpenFeedAnswer, OpenFeedRequest, RunIntentAnswer, RunIntentRequest, checkParams } from '../../contract'
 import { askable } from '../viewmodel/composition'
 import { EntityRef, isNodeRef, refKey } from '../viewmodel/refs'
 import type { LogEntry } from '../viewmodel/EventLog'
@@ -8,7 +8,7 @@ import type { ResolvedToolCall, ToolExecutor, ToolOutcome, UndoRecord } from '..
 export interface AssistantToolDeps {
   commands: SceneCommands
   open(request: OpenFeedRequest): Promise<OpenFeedAnswer>
-  runAction(request: RunActionRequest): Promise<RunActionAnswer>
+  runIntent(request: RunIntentRequest): Promise<RunIntentAnswer>
   feed(): string | undefined
   manifests(): Manifest[]
   contextKey(): string | undefined
@@ -81,7 +81,7 @@ export const assistantTools = (deps: AssistantToolDeps): ToolExecutor => {
       if (wait > 0) { await sleep(wait) }
       lastRead = now()
       const target = call.ref ? (isNodeRef(call.ref) ? { node: call.ref.node } : { link: { ...call.ref.link } }) : { scene: true as const }
-      const answer = await deps.runAction({ feed, action: call.args.action as string, target, params: (call.args.params as Record<string, unknown>) ?? {}, by: 'assistant' })
+      const answer = await deps.runIntent({ feed, intent: call.args.action as string, target, params: (call.args.params as Record<string, unknown>) ?? {}, by: 'assistant' })
       if (!answer.ok) { return refuse(answer.reason) }
       if (answer.result.type === 'details') { return ok({ sections: compactDocument(answer.result.details) }, `${call.args.action}: details`) }
       if (answer.result.type === 'delta') {
@@ -146,7 +146,7 @@ export const assistantTools = (deps: AssistantToolDeps): ToolExecutor => {
           oracle: manifest.oracle.id, label: clean(manifest.oracle.label, 200),
           contexts: manifest.contexts.map((context) => ({
             context: context.id, label: clean(context.label, 200), params: context.params,
-            reads: (context.actions ?? []).filter((action) => action.effect === 'read' && action.id !== 'describe').map((action) => ({ id: action.id, label: clean(action.label, 100), target: action.target })),
+            reads: (context.intents ?? []).filter((intent) => intent.effect === 'read' && intent.intent !== 'describe').map((intent) => ({ id: intent.intent, label: clean(intent.label, 100), target: intent.target ?? 'node' })),
           })),
         })), 'listed the sources')
       case 'focus': {

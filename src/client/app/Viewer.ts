@@ -17,6 +17,9 @@ import { DetailsDocument } from '../../contract'
 import { Store } from '../viewmodel/store'
 import { CompositionControls } from '../viewmodel/composition'
 import type { AssistantControls } from '../viewmodel/assistant/controls'
+import type AudioControls from '../viewmodel/AudioControls'
+import type Acknowledgement from '../viewmodel/Acknowledgement'
+import type { Occurrence } from '../viewmodel/expression/lexicon'
 
 export interface SceneCounts {
   nodes: number
@@ -73,6 +76,9 @@ export interface Viewer {
   // True while the scene covers the page: an immersive session or A-Frame's fullscreen fallback.
   immersive: Store<boolean>
   room: RoomClient
+  audio: AudioControls
+  // Major occurrences waiting for this viewer.
+  acknowledgement: Acknowledgement
   composition: CompositionControls
   // Absent when the build leaves the assistant out.
   assistant?: AssistantControls
@@ -90,4 +96,7 @@ export interface Viewer {
   useHud(): void
   useScene(): void
   hudActive(): boolean
+  // Plays a cue's meaning in a neutral voice, as the legend's example; starts audio, since it comes from a gesture.
+  playCue(cue: Occurrence): void
+  resumeAudio(): void
 }

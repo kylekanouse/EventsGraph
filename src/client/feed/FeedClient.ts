@@ -1,5 +1,5 @@
 import { Socket } from 'socket.io-client'
-import { FeedEnded, FeedHealth, FeedRejected, Manifest, Message, OpenFeedAnswer, OpenFeedRequest, RunActionAnswer, RunActionRequest } from '../../contract'
+import { FeedEnded, FeedHealth, FeedRejected, Manifest, Message, OpenFeedAnswer, OpenFeedRequest, RunIntentAnswer, RunIntentRequest } from '../../contract'
 import { Oracles, fetchManifests, fetchOracles } from '../lib/manifests'
 
 const OPEN_TIMEOUT_MS: number = 10000
@@ -98,9 +98,9 @@ export default class FeedClient {
     })
   }
 
-  runAction(request: RunActionRequest): Promise<RunActionAnswer> {
+  runIntent(request: RunIntentRequest): Promise<RunIntentAnswer> {
     return new Promise((resolve) => {
-      this._socket.timeout(ACTION_TIMEOUT_MS).emit('runAction', request, (err: Error | null, answer: RunActionAnswer): void => {
+      this._socket.timeout(ACTION_TIMEOUT_MS).emit('runIntent', request, (err: Error | null, answer: RunIntentAnswer): void => {
         resolve(err ? { ok: false, reason: 'the server did not answer' } : answer)
       })
     })

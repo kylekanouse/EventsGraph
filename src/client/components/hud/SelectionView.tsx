@@ -11,13 +11,14 @@ const CONNECTIONS: number = 8
 
 export const ActivitySummary = ({ details }: { details: EntityDetails }) => {
   const kinds = Object.entries(details.activity.counts)
-  // Activities of a kind named error are already counted above; the total only adds news when other kinds failed.
-  const errorKinds = kinds.filter(([kind]) => kind.toLowerCase() === 'error').reduce((sum, [, count]) => sum + count, 0)
+  // Activities of a kind whose outcome is an error are already counted above; the total adds news only when others failed.
+  const failing = new Set(details.activity.errorKinds)
+  const errorKinds = kinds.filter(([kind]) => failing.has(kind)).reduce((sum, [, count]) => sum + count, 0)
   if (!kinds.length) { return <Typography variant="body2" sx={{ color: 'text.secondary' }}>No activity in the last 60 s</Typography> }
   return (
     <Box>
       {kinds.map(([kind, count]) => (
-        <Typography key={kind} variant="body2" sx={{ color: kind.toLowerCase() === 'error' ? 'error.main' : undefined }}>
+        <Typography key={kind} variant="body2" sx={{ color: failing.has(kind) ? 'error.main' : undefined }}>
           {plural(count, kind, kind)}{details.activity.means[kind] !== undefined ? ` · mean magnitude ${formatValue(details.activity.means[kind])}` : ''}
         </Typography>
       ))}

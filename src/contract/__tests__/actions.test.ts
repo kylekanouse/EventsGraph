@@ -1,32 +1,44 @@
 import { describe, it, expect } from 'vitest'
-import { ActionDescriptorSchema, DetailsDocumentSchema, ManifestSchema, RunActionRequestSchema, UriTemplateSchema, expandTemplate, expandsSafely, templateVars } from '..'
+import { DetailsDocumentSchema, IntentSchema, ManifestSchema, RunIntentRequestSchema, SourceManifestSchema, UriTemplateSchema, appliesTo, expandTemplate, expandsSafely, intentOf, templateVars } from '..'
 
-describe('action descriptors', () => {
+describe('intents', () => {
 
-  const ok = (action: Record<string, unknown>) => ActionDescriptorSchema.safeParse({ id: 'a', label: 'A', target: 'node', ...action }).success
+  const ok = (intent: Record<string, unknown>) => IntentSchema.safeParse({ intent: 'a', label: 'A', ...intent }).success
 
-  it('requires a url for navigate and nothing else, a result for read, and a confirmation for write', () => {
+  it('requires a url for navigate and nothing else, and a confirmation for write; a scene intent names no type', () => {
     expect(ok({ effect: 'navigate', url: 'https://dash.example.com/s/{id}' })).toBe(true)
     expect(ok({ effect: 'navigate' })).toBe(false)
     expect(ok({ effect: 'navigate', url: 'https://dash.example.com/', result: 'details' })).toBe(false)
     expect(ok({ effect: 'read', result: 'delta' })).toBe(true)
-    expect(ok({ effect: 'read' })).toBe(false)
     expect(ok({ effect: 'read', result: 'details', url: 'https://x.example.com/' })).toBe(false)
+    expect(ok({ effect: 'read', result: 'message', target: 'scene', on: 'service' })).toBe(false)
     expect(ok({ effect: 'write', result: 'message' })).toBe(false)
     expect(ok({ effect: 'write', result: 'message', confirm: 'Restarts the service' })).toBe(true)
   })
 
   it('reserves describe for a read of details on a node or link', () => {
-    expect(ok({ id: 'describe', effect: 'read', result: 'details' })).toBe(true)
-    expect(ok({ id: 'describe', effect: 'read', result: 'delta' })).toBe(false)
-    expect(ok({ id: 'describe', effect: 'read', result: 'details', target: 'scene' })).toBe(false)
+    expect(ok({ intent: 'describe', effect: 'read', result: 'details' })).toBe(true)
+    expect(ok({ intent: 'describe', effect: 'read', result: 'delta' })).toBe(false)
+    expect(ok({ intent: 'describe', effect: 'read', result: 'details', target: 'scene' })).toBe(false)
   })
 
-  it('keeps action ids unique per context', () => {
+  it('keeps intent ids unique per context, and takes actions only from a source before contract 8', () => {
+    const intent = { intent: 'a', label: 'A', effect: 'read', result: 'message' }
+    const manifest = (intents: unknown[]) => ManifestSchema.safeParse({ contractVersion: '8', oracle: { id: 'o', label: 'O' }, contexts: [{ id: 'c', label: 'C', streamable: true, intents }] }).success
+    expect(manifest([intent])).toBe(true)
+    expect(manifest([intent, intent])).toBe(false)
     const action = { id: 'a', label: 'A', target: 'node', effect: 'read', result: 'message' }
-    const manifest = (actions: unknown[]) => ManifestSchema.safeParse({ contractVersion: '3', oracle: { id: 'o', label: 'O' }, contexts: [{ id: 'c', label: 'C', streamable: true, actions }] }).success
-    expect(manifest([action])).toBe(true)
-    expect(manifest([action, action])).toBe(false)
+    const source = (version: string, context: Record<string, unknown>) => SourceManifestSchema.safeParse({ contractVersion: version, oracle: { id: 'o', label: 'O' }, contexts: [{ id: 'c', label: 'C', streamable: true, ...context }] }).success
+    expect([source('7', { actions: [action] }), source('8', { actions: [action] }), source('8', { intents: [intent] }), source('7', { intents: [intent] })]).toEqual([true, false, true, false])
+  })
+
+  it('applies to its kind of target, its type and the values its match names', () => {
+    const intent = { on: 'Quake', match: { 'attrs.inUsgs': true } }
+    expect(appliesTo(intent, 'node', { kind: 'Quake', attrs: { inUsgs: true } })).toBe(true)
+    expect(appliesTo(intent, 'node', { kind: 'Quake', attrs: { inUsgs: false } })).toBe(false)
+    expect(appliesTo(intent, 'node', { kind: 'Region' })).toBe(false)
+    expect(appliesTo(intent, 'link', { kind: 'Quake', attrs: { inUsgs: true } })).toBe(false)
+    expect(appliesTo({ target: 'scene' }, 'scene')).toBe(true)
   })
 })
 
@@ -65,9 +77,19 @@ describe('details documents and requests', () => {
   })
 
   it('names one target: a node, a link, or the scene', () => {
-    expect(RunActionRequestSchema.safeParse({ feed: 'f', action: 'describe', target: { node: 'a' } }).success).toBe(true)
-    expect(RunActionRequestSchema.safeParse({ feed: 'f', action: 'x', target: { link: { source: 'a', target: 'b' } } }).success).toBe(true)
-    expect(RunActionRequestSchema.safeParse({ feed: 'f', action: 'x', target: { node: 'a', scene: true } }).success).toBe(false)
-    expect(RunActionRequestSchema.safeParse({ feed: 'f', action: 'x', target: { url: 'http://x' } }).success).toBe(false)
+    expect(RunIntentRequestSchema.safeParse({ feed: 'f', intent: 'describe', target: { node: 'a' } }).success).toBe(true)
+    expect(RunIntentRequestSchema.safeParse({ feed: 'f', intent: 'x', target: { link: { source: 'a', target: 'b' } } }).success).toBe(true)
+    expect(RunIntentRequestSchema.safeParse({ feed: 'f', intent: 'x', target: { node: 'a', scene: true } }).success).toBe(false)
+    expect(RunIntentRequestSchema.safeParse({ feed: 'f', intent: 'x', target: { url: 'http://x' } }).success).toBe(false)
+  })
+})
+
+describe('intentOf', () => {
+  it('gives an older action the intent it is, losing nothing', () => {
+    expect(intentOf({ id: 'trace', label: 'Trace', target: 'node', match: { kind: 'Plant' }, effect: 'read', result: 'delta' })).toEqual({ intent: 'trace', label: 'Trace', target: 'node', on: 'Plant', effect: 'read', result: 'delta' })
+    expect(intentOf({ id: 'open', label: 'Open', target: 'node', match: { kind: 'Quake', 'attrs.inUsgs': true }, effect: 'navigate', url: 'https://example.org/{id}' }))
+      .toEqual({ intent: 'open', label: 'Open', target: 'node', on: 'Quake', match: { 'attrs.inUsgs': true }, effect: 'navigate', url: 'https://example.org/{id}' })
+    expect(intentOf({ id: 'all', label: 'All', target: 'scene', effect: 'read', result: 'message' })).toEqual({ intent: 'all', label: 'All', target: 'scene', effect: 'read', result: 'message' })
+    ;[intentOf({ id: 'w', label: 'W', target: 'link', match: { 'attrs.x': 1 }, effect: 'write', result: 'message', confirm: 'Yes', description: 'd'.repeat(1500) })].forEach((intent) => expect(IntentSchema.safeParse(intent).success).toBe(true))
   })
 })

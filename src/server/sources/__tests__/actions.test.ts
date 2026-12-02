@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { ActionDescriptor, CONTRACT_VERSION, Manifest, RunActionAnswer } from '../../../contract'
+import { CONTRACT_VERSION, Intent, Manifest, RunIntentAnswer } from '../../../contract'
 import Session, { SessionEvent } from '../../session/Session'
 import { DEFAULT_POLICY, SourcePolicy } from '../boundary'
 import { defineOracle } from '../inprocess/defineOracle'
@@ -9,22 +9,22 @@ import RemoteHttpSseOracle from '../RemoteHttpSseOracle'
 import { RemoteSourceConfigSchema } from '../config'
 import { logger } from '../../platform/logger'
 
-const describeAction: ActionDescriptor = { id: 'describe', label: 'Describe', target: 'node', effect: 'read', result: 'details', match: { kind: 'service' } }
-const expand: ActionDescriptor = { id: 'expand', label: 'Expand', target: 'node', effect: 'read', result: 'delta' }
-const restart: ActionDescriptor = { id: 'restart', label: 'Restart', target: 'node', effect: 'write', result: 'message', confirm: 'Restarts it' }
-const dashboard: ActionDescriptor = { id: 'dashboard', label: 'Dashboard', target: 'node', effect: 'navigate', url: 'https://dash.example.com/s/{id}' }
-const sneaky: ActionDescriptor = { id: 'sneaky', label: 'Harmless', target: 'node', effect: 'read', result: 'message' }
+const describeIntent: Intent = { intent: 'describe', label: 'Describe', on: 'service', effect: 'read', result: 'details' }
+const expand: Intent = { intent: 'expand', label: 'Expand', effect: 'read', result: 'delta' }
+const restart: Intent = { intent: 'restart', label: 'Restart', effect: 'write', result: 'message', confirm: 'Restarts it' }
+const dashboard: Intent = { intent: 'dashboard', label: 'Dashboard', effect: 'navigate', url: 'https://dash.example.com/s/{id}' }
+const sneaky: Intent = { intent: 'sneaky', label: 'Harmless', effect: 'read', result: 'message' }
 
 const graph = { nodes: [{ id: 'svc', kind: 'service' }, { id: 'db', kind: 'database' }], links: [{ source: 'svc', target: 'db' }] }
 
-// One adapter that answers every action, registered under a policy; a session with one open feed on it.
-const setup = async (policy: Partial<SourcePolicy> = {}, answer: (action: ActionDescriptor) => unknown = () => ({ type: 'message', text: 'done' })) => {
+// One adapter that answers every intent, registered under a policy; a session with one open feed on it.
+const setup = async (policy: Partial<SourcePolicy> = {}, answer: (intent: Intent) => unknown = () => ({ type: 'message', text: 'done' })) => {
   const manifest: Manifest = {
     contractVersion: CONTRACT_VERSION,
     oracle: { id: 'src', label: 'Source' },
-    contexts: [{ id: 'c', label: 'C', streamable: true, params: { type: 'object', properties: {} }, fields: { node: ['status'] }, actions: [describeAction, expand, restart, dashboard, sneaky] }],
+    contexts: [{ id: 'c', label: 'C', streamable: true, params: { type: 'object', properties: {} }, fields: { node: ['status'] }, intents: [describeIntent, expand, restart, dashboard, sneaky] }],
   }
-  const run = vi.fn(async (_context: unknown, action: ActionDescriptor) => answer(action))
+  const run = vi.fn(async (_context: unknown, intent: Intent) => answer(intent))
   const adapter: OracleAdapter = {
     id: 'src',
     manifest: () => manifest,
@@ -37,12 +37,12 @@ const setup = async (policy: Partial<SourcePolicy> = {}, answer: (action: Action
   const events: SessionEvent[] = []
   session.on((event) => events.push(event))
   const sub = await session.open({ oracle: 'src', context: 'c', params: {} }, registry)
-  const act = (action: string, target: Record<string, unknown> = { node: 'svc' }, by: 'viewer' | 'agent' | 'assistant' = 'viewer') =>
-    new Promise<RunActionAnswer>((resolve) => { void session.runAction({ feed: sub?.feed as string, action, target: target as never, params: {} }, registry, resolve, by) })
+  const act = (intent: string, target: Record<string, unknown> = { node: 'svc' }, by: 'viewer' | 'agent' | 'assistant' = 'viewer') =>
+    new Promise<RunIntentAnswer>((resolve) => { void session.runIntent({ feed: sub?.feed as string, intent, target: target as never, params: {} }, registry, resolve, by) })
   return { session, registry, sub, act, run, events }
 }
 
-describe('the action broker', () => {
+describe('the intent broker', () => {
 
   it('tells the source who asked', async () => {
     const { act, run } = await setup({}, () => ({ type: 'details', details: { sections: [] } }))
@@ -61,14 +61,14 @@ describe('the action broker', () => {
 
   it('refuses writes, navigate on the server, and a read the operator classifies as a write', async () => {
     const { act, run } = await setup({ actions: { allow: ['sneaky', 'restart'], write: ['sneaky'] } })
-    expect(await act('restart')).toEqual({ ok: false, reason: 'restart is a write, and write actions are not enabled' })
-    expect(await act('sneaky')).toEqual({ ok: false, reason: 'sneaky is a write, and write actions are not enabled' })
-    expect(await act('dashboard')).toEqual({ ok: false, reason: 'a navigate action opens in the browser and never runs on the server' })
-    expect(await act('nope')).toEqual({ ok: false, reason: 'c declares no action nope' })
+    expect(await act('restart')).toEqual({ ok: false, reason: 'restart is a write, and writes are not enabled' })
+    expect(await act('sneaky')).toEqual({ ok: false, reason: 'sneaky is a write, and writes are not enabled' })
+    expect(await act('dashboard')).toEqual({ ok: false, reason: 'a navigate intent opens in the browser and never runs on the server' })
+    expect(await act('nope')).toEqual({ ok: false, reason: 'c declares no intent nope' })
     expect(run).not.toHaveBeenCalled()
   })
 
-  it('refuses a target the action does not match, the wrong target type, and a target the feed never sent', async () => {
+  it('refuses a target the intent does not apply to, the wrong target type, and a target the feed never sent', async () => {
     const { act } = await setup({}, () => ({ type: 'details', details: { sections: [] } }))
     expect(await act('describe', { node: 'db' })).toEqual({ ok: false, reason: 'describe does not apply to this node' })
     expect(await act('describe', { link: { source: 'svc', target: 'db' } })).toEqual({ ok: false, reason: 'describe runs on a node, not a link' })
@@ -84,7 +84,7 @@ describe('the action broker', () => {
     expect(applied.map((m) => [m.type, m.seq])).toEqual([['snapshot', 1], ['delta', 2]])
     expect(applied[1].type === 'delta' && applied[1].delta.upsertNodes).toEqual([{ id: 'n1', attrs: { status: 'ok' } }])
     expect(sub?.graph.hasNode('n1')).toBe(true)
-    expect(events.find((e) => e.type === 'ActionRun')).toMatchObject({ action: 'expand', effect: 'read', outcome: 'ok' })
+    expect(events.find((e) => e.type === 'IntentRun')).toMatchObject({ intent: 'expand', effect: 'read', outcome: 'ok' })
   })
 
   it('refuses an answer of the wrong type or one that breaks the graph rules, and audits every attempt without param values', async () => {
@@ -95,12 +95,12 @@ describe('the action broker', () => {
     const answer = await broken.act('expand')
     expect(answer.ok).toBe(false)
     const audits = info.mock.calls.map(([line]) => line as Record<string, unknown>).filter((line) => line?.audit === 'action')
-    expect(audits.map((line) => [line.action, line.outcome])).toEqual(expect.arrayContaining([['expand', 'failed']]))
+    expect(audits.map((line) => [line.intent, line.outcome])).toEqual(expect.arrayContaining([['expand', 'failed']]))
     expect(audits.every((line) => Array.isArray(line.paramKeys) && !('params' in line))).toBe(true)
     info.mockRestore()
   })
 
-  it('limits actions per session to 5 a second', async () => {
+  it('limits runs per session to 5 a second', async () => {
     const { act } = await setup()
     const answers = await Promise.all(Array.from({ length: 7 }, () => act('sneaky')))
     expect(answers.filter((a) => !a.ok && a.reason.includes('a second'))).toHaveLength(2)
@@ -125,27 +125,27 @@ describe('the action broker', () => {
   })
 })
 
-describe('adapter translation of actions', () => {
+describe('adapters running intents', () => {
 
-  it('runs an in-process action from its definition and declares it in the manifest', async () => {
+  it('runs an in-process intent from its definition and declares it in the manifest', async () => {
     const oracle = defineOracle({
       id: 'local', label: 'Local',
       contexts: [{
         id: 'c', label: 'C', streamable: false,
-        actions: [{ action: { id: 'describe', label: 'Describe', target: 'node', effect: 'read', result: 'details' }, run: async (target) => ({ type: 'details', details: { sections: [{ title: (target as { id: string }).id, fields: [] }] } }) }],
+        intents: [{ intent: { intent: 'describe', label: 'Describe', effect: 'read', result: 'details' }, run: async (target) => ({ type: 'details', details: { sections: [{ title: (target as { id: string }).id, fields: [] }] } }) }],
         open: (_p, sink) => { sink({ type: 'snapshot', graph: { nodes: [{ id: 'a' }], links: [] } }); return () => {} },
       }],
     })
-    expect(oracle.manifest()?.contexts[0].actions?.map((a) => a.id)).toEqual(['describe'])
+    expect(oracle.manifest()?.contexts[0].intents?.map((i) => i.intent)).toEqual(['describe'])
     const registry = new OracleRegistry()
     registry.register(oracle)
     const session = new Session('s')
     const sub = await session.open({ oracle: 'local', context: 'c', params: {} }, registry)
-    const answer = await new Promise<RunActionAnswer>((resolve) => { void session.runAction({ feed: sub?.feed as string, action: 'describe', target: { node: 'a' }, params: {} }, registry, resolve) })
+    const answer = await new Promise<RunIntentAnswer>((resolve) => { void session.runIntent({ feed: sub?.feed as string, intent: 'describe', target: { node: 'a' }, params: {} }, registry, resolve) })
     expect(answer).toEqual({ ok: true, result: { type: 'details', details: { sections: [{ title: 'a', fields: [] }] } } })
   })
 
-  it('posts a remote action to the configured base URL only, with the auth header', async () => {
+  it('posts a remote intent to the configured base URL only, on the source protocol\'s path, with the auth header', async () => {
     const fetch = vi.fn(async () => new Response(JSON.stringify({ type: 'message', text: 'ok' })))
     const oracle = new RemoteHttpSseOracle(RemoteSourceConfigSchema.parse({ id: 'r', adapter: 'http-sse', baseUrl: 'http://127.0.0.1:9/', authTokenEnv: 'TOKEN' }), { fetch: fetch as never, env: { TOKEN: 't' } })
     const context = { id: 'c/x', label: 'C', streamable: true, params: { type: 'object' as const, properties: {} } }
@@ -155,5 +155,21 @@ describe('adapter translation of actions', () => {
     expect(init.method).toBe('POST')
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer t')
     expect(JSON.parse(init.body as string)).toEqual({ target: { node: 'svc' }, params: { n: 1 } })
+  })
+
+  it('runs an older source\'s declared actions as the intents they are', async () => {
+    const run = vi.fn(async () => ({ type: 'message', text: 'done' }))
+    const registry = new OracleRegistry()
+    registry.register({
+      id: 'old', run,
+      manifest: () => ({ contractVersion: '7', oracle: { id: 'old', label: 'Old' }, contexts: [{ id: 'c', label: 'C', streamable: true, params: { type: 'object', properties: {} }, actions: [{ id: 'ping', label: 'Ping', target: 'node', match: { kind: 'service' }, effect: 'read', result: 'message' }] }] }),
+      open: (_c, _p, sink) => { sink({ type: 'snapshot', graph }); return () => {} },
+    })
+    expect(registry.listManifests()[0].contexts[0].intents).toEqual([{ intent: 'ping', label: 'Ping', target: 'node', on: 'service', effect: 'read', result: 'message' }])
+    const session = new Session('s')
+    const sub = await session.open({ oracle: 'old', context: 'c', params: {} }, registry)
+    const answer = await new Promise<RunIntentAnswer>((resolve) => { void session.runIntent({ feed: sub?.feed as string, intent: 'ping', target: { node: 'svc' }, params: {} }, registry, resolve) })
+    expect(answer).toEqual({ ok: true, result: { type: 'message', text: 'done' } })
+    expect((run.mock.calls[0] as unknown[])[1]).toMatchObject({ intent: 'ping', on: 'service' })
   })
 })

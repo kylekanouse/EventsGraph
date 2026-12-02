@@ -51,7 +51,7 @@ const details = (overrides: Partial<EntityDetails> = {}): EntityDetails => ({
   summary: [{ key: 'status', label: 'Status', value: 'down', display: 'down', role: 'health', basis: 'declared' }],
   fields: Array.from({ length: 8 }, (_, i) => ({ key: 'f' + i, label: 'F' + i, value: i, display: String(i), role: 'detail' as const, basis: 'inferred' as const })),
   connections: [{ ref: { node: 'gw' }, title: 'Gateway', phrase: 'called by', direction: 'in', requests60s: 3 }],
-  activity: { counts: { request: 3 }, errors60s: 1, means: {}, fields: [{ key: 'latencyMs', label: 'Latency', unit: 'ms', value: 120, display: '120', role: 'primary', basis: 'declared' }], recent: [] },
+  activity: { counts: { request: 3 }, errorKinds: [], errors60s: 1, means: {}, fields: [{ key: 'latencyMs', label: 'Latency', unit: 'ms', value: 120, display: '120', role: 'primary', basis: 'declared' }], recent: [] },
   record: {},
   actions: [{ id: 'expand', label: 'Show dependencies', effect: 'read' }],
   ...overrides,

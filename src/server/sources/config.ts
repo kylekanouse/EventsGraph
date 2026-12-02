@@ -1,7 +1,7 @@
 import fs from 'fs'
 import { search } from 'jmespath'
 import { z } from '../../contract/zod'
-import { ActionDescriptorSchema, AssetSchema, EncodingProfileSchema, EntityTypeSchema, ExpressionSchema, IntentSchema, ManifestContextSchema, OperationSchema, ResolverSchema, TranslationSchema, ViewOverlaySchema } from '../../contract'
+import { LegacyActionSchema, SourceContextSchema, AssetSchema, EntityTypeSchema, ExpressionSchema, IntentSchema, ManifestContextSchema, OperationSchema, ResolverSchema, TranslationSchema, ViewOverlaySchema } from '../../contract'
 import { compile } from '../../compose/translate/expression'
 import { compileProjection } from '../../compose/translate/project'
 import { compileTranslation } from '../../compose/translate/translate'
@@ -49,11 +49,13 @@ const McpContextSchema = z.object({
   // Without a mapping, the tool or resource must answer with a contract snapshot or a { nodes, links } graph.
   mapping: z.object({ nodes: JmesPath, links: JmesPath.optional() }).strict().optional(),
   subscribe: z.boolean().default(false),
-  encoding: EncodingProfileSchema.optional(),
+  // Not read since contract 7: expression comes from meaning.
+  encoding: z.unknown().optional(),
   // What the fields and kinds mean, said by the operator since an MCP server cannot say it.
   fields: ManifestContextSchema.shape.fields,
   kinds: ManifestContextSchema.shape.kinds,
-  actions: z.array(ActionDescriptorSchema).max(50).optional(),
+  // What may be asked of the context's entities, served as intents.
+  actions: z.array(LegacyActionSchema).max(50).optional(),
   // The tool each action that runs on the server calls. `arguments` is evaluated over { target, params }; `result`
   // maps the tool's answer to details or to nodes and links to add. Without `result` the tool answers in the contract.
   actionTools: z.record(z.string().min(1).max(100), z.object({
@@ -64,7 +66,7 @@ const McpContextSchema = z.object({
 }).strict()
   .refine((c) => (c.tool === undefined) !== (c.resource === undefined), 'a context names either a tool or a resource')
   .refine((c) => !c.subscribe || c.resource !== undefined, 'only a resource can be subscribed to')
-  .refine((c) => ManifestContextSchema.safeParse({ id: c.id, label: '', streamable: false, fields: c.fields, kinds: c.kinds, actions: c.actions }).success, 'fields, kinds or actions break the manifest rules')
+  .refine((c) => SourceContextSchema.safeParse({ id: c.id, label: '', streamable: false, fields: c.fields, kinds: c.kinds, actions: c.actions }).success, 'fields, kinds or actions break the manifest rules')
   .refine((c) => (c.actions || []).every((action) => action.effect === 'navigate' || c.actionTools?.[action.id] !== undefined), 'every action that runs on the server needs an actionTools entry')
 
 const McpTransportSchema = z.discriminatedUnion('type', [
@@ -165,13 +167,14 @@ export const TranslatedSourceConfigSchema = z.object({
     label: z.string().max(200),
     fields: ManifestContextSchema.shape.fields,
     kinds: ManifestContextSchema.shape.kinds,
-    encoding: EncodingProfileSchema.optional(),
+    // Not read since contract 7: expression comes from meaning.
+    encoding: z.unknown().optional(),
     views: ManifestContextSchema.shape.views,
     labels: z.record(z.string().min(1).max(100), ExpressionSchema).optional(),
     attrs: z.record(z.string().min(1).max(100), ExpressionSchema).optional(),
     aggregates: z.array(AggregateSchema).max(20).optional(),
     // Links out, per source: navigate actions whose URLs read the projection's attrs.
-    actions: z.array(ActionDescriptorSchema).max(20).default([]).refine((actions) => actions.every((action) => action.effect === 'navigate'), 'only navigate actions; reads are intents'),
+    actions: z.array(LegacyActionSchema).max(20).default([]).refine((actions) => actions.every((action) => action.effect === 'navigate'), 'only navigate actions; reads are intents'),
   }).strict(),
   // Without one, the context's declared fields are the policy.
   fieldPolicy: FieldPolicyObject.optional(),
@@ -227,7 +230,8 @@ export const CompositeConfigSchema = z.object({
   cap: z.number().int().positive().max(100000).default(10000),
   fields: ManifestContextSchema.shape.fields,
   kinds: ManifestContextSchema.shape.kinds,
-  encoding: EncodingProfileSchema.optional(),
+  // Not read since contract 7: expression comes from meaning.
+  encoding: z.unknown().optional(),
   views: ManifestContextSchema.shape.views,
   labels: z.record(z.string().min(1).max(100), ExpressionSchema).optional(),
   attrs: z.record(z.string().min(1).max(100), ExpressionSchema).optional(),

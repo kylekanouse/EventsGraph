@@ -1,8 +1,18 @@
-import { EncodingProfile, Node, NodeRule, ValueMapping } from '../../contract'
+import { Node } from '../../contract'
 import type { Rgb } from '../engine/scene/SceneRenderer'
 import { HEALTH_LOOK, HEALTH_ORDER, Health } from './Semantics'
+import { ColourRole, identityRole, identitySlotOf } from './expression/roles'
+import { bandRoles, grammarRow } from './expression/grammar'
+import { Occurrence, cueForm, describeForm } from './expression/lexicon'
+import type Semantics from './Semantics'
+import { entityType } from '../../contract'
 
-export type Swatch = Rgb | string
+export type Swatch = Rgb | string | { role: ColourRole }
+
+export const healthSwatch = (health: Health): Swatch | undefined => {
+  const role = HEALTH_LOOK[health].role
+  return role ? { role } : undefined
+}
 
 export interface LegendRow {
   label: string
@@ -13,6 +23,8 @@ export interface LegendRow {
   // Set on kind rows, which show and hide their kind's layer.
   kind?: string
   count?: number
+  // Set on sound rows: the cue's meaning, so the row can play it.
+  cue?: Occurrence
 }
 
 export interface LegendSection {
@@ -20,126 +32,140 @@ export interface LegendSection {
   rows: LegendRow[]
 }
 
-type Match = Record<string, unknown> | undefined
-
-const valueAt = (entity: Record<string, unknown>, path: string): unknown =>
-  path.startsWith('attrs.') ? (entity.attrs as Record<string, unknown> | undefined)?.[path.slice(6)] : entity[path]
-
-const matches = (match: Match, entity: Record<string, unknown>): boolean =>
-  !match || Object.entries(match).every(([path, value]) => valueAt(entity, path) === value)
-
-const fieldName = (path: string): string => path.startsWith('attrs.') ? path.slice(6) : path
-
-const describeMatch = (match: Match): string | undefined => {
-  const entries = Object.entries(match || {})
-  return entries.length ? entries.map(([path, value]) => fieldName(path) === 'kind' ? String(value) : `${fieldName(path)} = ${String(value)}`).join(', ') : undefined
-}
-
-const describeMapping = (mapping: ValueMapping): string => {
-  const domain = mapping.domain ? ` ${mapping.domain[0]} → ${mapping.domain[1]}` : ''
-  return `by ${fieldName(mapping.from)}${domain}${mapping.scale && mapping.scale !== 'linear' ? ` (${mapping.scale})` : ''}`
-}
-
-export type ValueLabel = (key: string, value: string, kind?: string) => string | undefined
-
-const colourRows = (rules: Array<{ match?: Match, color?: NodeRule['color'] }>, shape: LegendRow['shape'], all: string, valueLabel?: ValueLabel): LegendRow[] =>
-  rules.flatMap((rule): LegendRow[] => {
-    if (!rule.color) { return [] }
-    const where = describeMatch(rule.match)
-    if (typeof rule.color === 'string') { return [{ label: where ?? all, swatch: rule.color, shape }] }
-    const name = fieldName(rule.color.from)
-    return [
-      ...Object.entries(rule.color.map).map(([value, color]): LegendRow => ({ label: (rule.color as { labels?: Record<string, string> }).labels?.[value] ?? valueLabel?.(name, value, typeof rule.match?.kind === 'string' ? rule.match.kind : undefined) ?? `${name}: ${value}`, swatch: color, shape, detail: where })),
-      ...(rule.color.default ? [{ label: `${name}: other`, swatch: rule.color.default, shape, detail: where }] : []),
-    ]
-  })
+const srgb = (c: number): number => c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055
 
 /**
- * legendFromEncoding
+ * legendFromGrammar
  *
- * @description A legend read back from the encoding in use: every colour a rule sets, what sets size, how activities
- *              look, and the kinds present with their counts. Nodes no colour rule covers are sampled from the scene,
- *              so every colour on screen has a row.
+ * @description The legend for a context drawn from meaning: the same rows for every source, generated from the grammar
+ *              and what is on screen. Kinds in their identity colours; health and outcomes as the grammar draws them;
+ *              what each type's size measures. Nothing a source chose is read.
  */
 
-export const legendFromEncoding = (
-  profile: EncodingProfile | undefined,
+export const legendFromGrammar = (
+  semantics: Pick<Semantics, 'ontology' | 'kindLabel' | 'magnitudeFieldOf' | 'declaresHealth' | 'facetsOf' | 'provenanceOf' | 'sourceSlot' | 'sourceLabel'>,
   nodes: Iterable<Readonly<Node>>,
-  swatch: (node: Readonly<Node>) => Rgb | undefined = () => undefined,
-  // Nodes by health, when the source declares a health field.
   health?: Partial<Record<Health, number>>,
-  // Whether any activity kind can be an error, so the error glyph needs a row.
-  errorsDeclared: boolean = false,
-  // What a mapped value means when the colour map does not say: the ontology's value labels.
-  valueLabel?: ValueLabel,
+  outcomes: { warning: boolean, error: boolean } = { warning: false, error: false },
 ): LegendSection[] => {
-
-  const nodeRules = profile?.nodes || []
-  const colourRules = nodeRules.filter((rule) => rule.color)
-  const kinds = new Map<string, { count: number, swatch?: Rgb }>()
-  const fallback = new Map<string, { label: string, swatch?: Rgb, count: number }>()
-
+  const kinds = new Map<string, number>()
+  // For types whose fill shows a property: each value present, by type.
+  const fills = new Map<string, Map<string, number>>()
+  // Sources marked in some node's band, with how many nodes carry their mark; disputed and provisional nodes.
+  const marked = new Map<string, number>()
+  let disputed = 0, provisional = 0
   for (const node of nodes) {
-    const kind = node.kind ?? ''
-    const entry = kinds.get(kind)
-    if (entry) { entry.count++ } else { kinds.set(kind, { count: 1, swatch: swatch(node) }) }
-    if (colourRules.some((rule) => matches(rule.match, node as Record<string, unknown>))) { continue }
-    const key = node.color ?? (node.group !== undefined ? `group ${String(node.group)}` : kind ? kind : 'no kind')
-    const seen = fallback.get(key)
-    if (seen) { seen.count++ } else { fallback.set(key, { label: node.color ? `colour ${node.color}` : key, swatch: swatch(node), count: 1 }) }
+    kinds.set(node.kind ?? '', (kinds.get(node.kind ?? '') ?? 0) + 1)
+    const facets = semantics.facetsOf(node), provenance = semantics.provenanceOf(node)
+    const band = bandRoles(facets, provenance, (source) => semantics.sourceSlot(source))
+    provenance.sources.forEach((source, i) => { if (band[i]) { marked.set(source, (marked.get(source) ?? 0) + 1) } })
+    if (facets.some((entry) => entry.facet === 'Disputed')) { disputed++ }
+    if (facets.some((entry) => entry.facet === 'Provisional')) { provisional++ }
+    const fill = entityType(semantics.ontology, node.kind)?.fill
+    const value = fill !== undefined ? node.attrs?.[fill] : undefined
+    if (value === undefined || value === null) { continue }
+    const values = fills.get(node.kind ?? '') ?? new Map<string, number>()
+    values.set(String(value), (values.get(String(value)) ?? 0) + 1)
+    fills.set(node.kind ?? '', values)
   }
-
-  const sections: LegendSection[] = []
-
-  sections.push({
+  const ordered = [...kinds].sort((a, b) => b[1] - a[1] || Number(a[0] === '') - Number(b[0] === '') || a[0].localeCompare(b[0]))
+  const sections: LegendSection[] = [{
     title: 'Kinds',
-    rows: [...kinds].sort((a, b) => b[1].count - a[1].count || Number(a[0] === '') - Number(b[0] === '') || a[0].localeCompare(b[0]))
-      .map(([kind, { count, swatch: s }]) => ({ label: kind || 'no kind', kind, count, swatch: s, shape: 'dot' })),
+    rows: ordered.map(([kind, count]) => ({
+      label: semantics.kindLabel(kind || undefined, count !== 1), kind, count, shape: 'dot',
+      swatch: { role: identityRole(identitySlotOf(kind, entityType(semantics.ontology, kind || undefined)?.identity)) },
+    })),
+  }]
+  fills.forEach((values, kind) => {
+    const type = entityType(semantics.ontology, kind || undefined)
+    const property = type?.properties?.find((p) => p.key === type.fill)
+    sections.push({
+      title: property?.label ?? type?.fill ?? '',
+      rows: [...values].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([value, count]) => ({
+        label: property?.values?.[value] ?? value, count, shape: 'dot', detail: semantics.kindLabel(kind || undefined, true),
+        swatch: { role: identityRole(identitySlotOf(`${type?.fill}=${value}`, property?.slots?.[value])) },
+      })),
+    })
   })
-
-  if (health) {
+  if (marked.size || disputed) {
+    sections.push({
+      title: 'Reported by',
+      rows: [
+        ...[...marked].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([source, count]): LegendRow => ({
+          label: semantics.sourceLabel(source), count, shape: 'dot', detail: 'its mark in the band, where fewer sources report a node than report its kind',
+          swatch: { role: identityRole(semantics.sourceSlot(source)) },
+        })),
+        ...(disputed ? [{ label: 'Disputed', count: disputed, shape: 'dot' as const, swatch: { role: 'semantic.warning' as const }, detail: 'the last mark: its sources disagree' }] : []),
+      ],
+    })
+  }
+  if (provisional) {
+    sections.push({ title: 'Known only by reference', rows: [{ label: 'Named by a relation, reported by no source', count: provisional, shape: 'ring', detail: grammarRow('provisional')?.cues.map((cue) => cue.detail).join(', ') }] })
+  }
+  if (health && semantics.declaresHealth) {
     sections.push({
       title: 'Health',
       rows: HEALTH_ORDER.map((state): LegendRow => {
-        const look = HEALTH_LOOK[state]
-        return { label: look.label, swatch: look.color, shape: look.ring ? 'ring' : 'dot', ring: look.ring, count: health[state] ?? 0, detail: look.ring ? `${look.ring} ring` : state === 'inactive' ? 'dimmed' : 'no ring' }
+        const look = HEALTH_LOOK[state], row = grammarRow(`health.${state}`)
+        return { label: look.label, swatch: healthSwatch(state), shape: look.ring ? 'ring' : 'dot', ring: look.ring, count: health[state] ?? 0, detail: row?.cues.map((cue) => cue.detail).filter(Boolean).join(', ') || 'no ring' }
       }).filter((row) => row.count || row.shape === 'ring'),
     })
   }
-
-  const nodeColours = [
-    ...colourRows(nodeRules, 'dot', 'All nodes', valueLabel),
-    ...[...fallback.values()].map((row): LegendRow => ({ label: row.label, swatch: row.swatch, shape: 'dot', detail: 'default colour', count: row.count })),
-  ]
-  if (nodeColours.length) { sections.push({ title: 'Node colour', rows: nodeColours }) }
-
-  const sizes = nodeRules.filter((rule) => rule.size && typeof rule.size !== 'number')
-    .map((rule): LegendRow => ({ label: describeMapping(rule.size as ValueMapping), shape: 'size', detail: describeMatch(rule.match) }))
-  if (sizes.length) { sections.push({ title: 'Node size', rows: sizes }) }
-
-  const links = colourRows(profile?.links || [], 'line', 'All links', valueLabel)
-  if (links.length) { sections.push({ title: 'Link colour', rows: links }) }
-
-  const activities = (profile?.activities || []).flatMap((rule): LegendRow[] => {
-    const where = describeMatch(rule.match) ?? 'Any activity'
-    return [
-      ...(rule.particle ? [{ label: where, swatch: rule.particle.color, shape: 'particle' as const, detail: 'moves along a link' }] : []),
-      ...(rule.pulse ? [{ label: where, swatch: rule.pulse.color, shape: 'pulse' as const, detail: 'pulses on a node' }] : []),
-    ]
+  const sizes = ordered.flatMap(([kind]): LegendRow[] => {
+    const field = semantics.magnitudeFieldOf(kind || undefined)
+    return field ? [{ label: `by ${field.label ?? field.key}${field.unit ? `, ${field.unit}` : ''}`, shape: 'size', detail: semantics.kindLabel(kind || undefined, true) }] : []
   })
+  if (sizes.length) { sections.push({ title: 'Size', rows: sizes }) }
   sections.push({
     title: 'Activity',
     rows: [
-      ...(activities.length ? activities : [{ label: 'Any activity', shape: 'particle' as const, detail: 'a particle along a link or a pulse on a node, in the link or node colour' }]),
-      ...(errorsDeclared ? [{ label: 'Error', shape: 'diamond' as const, detail: 'an activity whose outcome is an error is drawn as a diamond' }] : []),
+      { label: 'Any activity', shape: 'particle', detail: 'a particle along a link or a pulse on a node, in its node\'s colour' },
+      ...(outcomes.warning ? [{ label: 'Warning', shape: 'pulse' as const, swatch: { role: 'semantic.warning' as const }, detail: 'an activity whose outcome is a warning' }] : []),
+      ...(outcomes.error ? [{ label: 'Error', shape: 'diamond' as const, swatch: { role: 'semantic.error' as const }, detail: 'an activity whose outcome is an error is drawn as a diamond' }] : []),
     ],
   })
-
   return sections
 }
 
-export const cssColour = (swatch: Swatch | undefined): string | undefined => {
+/**
+ * soundSection
+ *
+ * @description Every cue the context's occurrence kinds can sound, one row per distinct cue form with the kinds that
+ *              sound it, and how routine activity is heard. Each cue row carries its meaning so the legend can play it
+ *              (Principle 13). Undefined when the context declares no kinds.
+ */
+
+export const soundSection = (semantics: Pick<Semantics, 'activityLabel' | 'outcomeOf' | 'saliencesOf' | 'occurrenceOf'>, kinds: ReadonlyArray<string>): LegendSection | undefined => {
+  if (!kinds.length) { return undefined }
+  const forms = new Map<string, { cue: Occurrence, detail: string, kinds: string[] }>()
+  let routine = false
+  kinds.forEach((kind) => {
+    const { outcome, direction } = semantics.occurrenceOf({ kind })
+    semantics.saliencesOf(kind).forEach((salience) => {
+      const cue: Occurrence = { outcome, salience, ...(direction ? { direction } : {}) }
+      const form = cueForm(cue)
+      if (!form) { routine = true; return }
+      const detail = describeForm(form)
+      const entry = forms.get(detail) ?? { cue, detail, kinds: [] }
+      entry.kinds.push(semantics.activityLabel(kind))
+      forms.set(detail, entry)
+    })
+  })
+  const order = (cue: Occurrence): number => (cue.salience === 'major' ? 0 : 10) + ['error', 'warning', 'ok'].indexOf(cue.outcome)
+  return {
+    title: 'Sound',
+    rows: [
+      ...[...forms.values()].sort((a, b) => order(a.cue) - order(b.cue)).map((entry): LegendRow => ({ label: entry.kinds.join(', '), shape: 'pulse', detail: `${entry.detail}; in the voice of its node's kind`, cue: entry.cue })),
+      ...(routine ? [{ label: 'Routine activity', shape: 'particle' as const, detail: 'quiet grains, and a soft bed when busy' }] : []),
+    ],
+  }
+}
+
+// A role swatch needs the renderer's theme to become a colour.
+export const cssColour = (swatch: Swatch | undefined, roleColour?: (role: ColourRole) => string): string | undefined => {
   if (swatch === undefined) { return undefined }
   if (typeof swatch === 'string') { return swatch }
-  return `rgb(${swatch.map((c) => Math.round(Math.max(0, Math.min(1, c)) * 255)).join(', ')})`
+  if (!Array.isArray(swatch)) { return roleColour?.(swatch.role) }
+  // A scene colour is linear light; the page draws sRGB.
+  return `rgb(${swatch.map((c) => Math.round(srgb(Math.max(0, Math.min(1, c))) * 255)).join(', ')})`
 }

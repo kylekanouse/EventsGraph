@@ -64,7 +64,7 @@ export const axisKeyOf = (view: ViewSpec | undefined): AxisKey | undefined => {
     .flatMap((spec) => (spec.generate?.values ?? []).filter((v): v is number => typeof v === 'number'))
   const values = [...new Set([domain[0], ...marked, domain[1]])].sort((a, b) => a - b)
   return {
-    label: label ?? space.radius.property,
+    label: label ?? space.radius.property ?? space.radius.coordinate ?? '',
     ticks: values.map((v) => ({ label: u ? `${v} ${u}` : String(v), at: clamp01((v - domain[0]) / (domain[1] - domain[0])) })),
   }
 }

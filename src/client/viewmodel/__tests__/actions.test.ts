@@ -1,14 +1,14 @@
 import { describe, it, expect, vi } from 'vitest'
-import { ActionDescriptor, RunActionAnswer, RunActionRequest } from '../../../contract'
+import { Intent, RunIntentAnswer, RunIntentRequest } from '../../../contract'
 import ActionClient, { availableActions, canDescribe, resolveNavigate } from '../actions'
 import { Scheduler } from '../store'
 
-const declared: ActionDescriptor[] = [
-  { id: 'describe', label: 'Describe', target: 'node', effect: 'read', result: 'details', match: { kind: 'service' } },
-  { id: 'expand', label: 'Expand', target: 'node', effect: 'read', result: 'delta', match: { kind: 'service' } },
-  { id: 'restart', label: 'Restart', target: 'node', effect: 'write', result: 'message', confirm: 'Restarts it' },
-  { id: 'dashboard', label: 'Dashboard', target: 'node', effect: 'navigate', url: 'https://dash.example.com/s/{id}?owner={attrs.owner}' },
-  { id: 'trace', label: 'Trace', target: 'link', effect: 'read', result: 'message' },
+const declared: Intent[] = [
+  { intent: 'describe', label: 'Describe', on: 'service', effect: 'read', result: 'details' },
+  { intent: 'expand', label: 'Expand', on: 'service', effect: 'read', result: 'delta' },
+  { intent: 'restart', label: 'Restart', effect: 'write', result: 'message', confirm: 'Restarts it' },
+  { intent: 'dashboard', label: 'Dashboard', effect: 'navigate', url: 'https://dash.example.com/s/{id}?owner={attrs.owner}' },
+  { intent: 'trace', label: 'Trace', target: 'link', effect: 'read', result: 'message' },
 ]
 
 const svc = { id: 'svc 7', kind: 'service', attrs: { owner: 'team/1' } }
@@ -38,13 +38,13 @@ describe('ActionClient', () => {
 
   it('describes an entity once, again when it changes or 30 s pass, and keeps the failure reason', async () => {
     const { scheduler, advance } = clock()
-    const send = vi.fn(async (_r: RunActionRequest): Promise<RunActionAnswer> => ({ ok: true, result: { type: 'details', details: { sections: [] } } }))
+    const send = vi.fn(async (_r: RunIntentRequest): Promise<RunIntentAnswer> => ({ ok: true, result: { type: 'details', details: { sections: [] } } }))
     const client = new ActionClient(send, scheduler)
     client.describe('f', { node: 'svc 7' }, svc)
     client.describe('f', { node: 'svc 7' }, svc)
     await Promise.resolve(); await Promise.resolve()
     expect(send).toHaveBeenCalledTimes(1)
-    expect(send.mock.calls[0][0]).toEqual({ feed: 'f', action: 'describe', target: { node: 'svc 7' }, params: {} })
+    expect(send.mock.calls[0][0]).toEqual({ feed: 'f', intent: 'describe', target: { node: 'svc 7' }, params: {} })
     expect(client.store.get().described['node:svc 7']).toMatchObject({ status: 'done', details: { sections: [] } })
     client.describe('f', { node: 'svc 7' }, { ...svc, attrs: { owner: 'team-2' } })
     advance(31000)
@@ -59,7 +59,7 @@ describe('ActionClient', () => {
   })
 
   it('turns answers into notes or details, and tracks what is running', async () => {
-    let finish: (answer: RunActionAnswer) => void = () => {}
+    let finish: (answer: RunIntentAnswer) => void = () => {}
     const client = new ActionClient(() => new Promise((resolve) => { finish = resolve }), clock().scheduler)
     const pending = client.run('f', 'expand', { node: 'svc 7' })
     expect(client.store.get().running).toEqual({ 'node:svc 7': 'expand' })

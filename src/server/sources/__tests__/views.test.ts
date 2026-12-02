@@ -22,32 +22,32 @@ describe('the quakes views', () => {
 
   it('come only from the manifest, naming assets from the catalogue', () => {
     const { views, reported } = served()
-    expect([views.map((v) => v.id), reported]).toEqual([['table', 'globe'], []])
+    expect([views.map((v) => v.id), reported]).toEqual([['map', 'globe'], []])
     const assets = new Set(BUILTIN_ASSETS.map((asset) => asset.id))
     views.flatMap((v) => v.foundation ?? []).forEach((entry) => { if (entry.asset) { expect(assets.has(entry.asset)).toBe(true) } })
   })
 
   it('take an operator overlay that patches one layer, for every context or this one', () => {
-    const { views } = served({ '*': { views: [{ id: 'table', layers: [{ id: 'drops', visible: false }] }] }, 'quakes/live': { views: [{ id: 'table', layers: [{ id: 'drops', opacity: 0.2 }] }] } })
+    const { views } = served({ '*': { views: [{ id: 'map', layers: [{ id: 'drops', visible: false }] }] }, 'quakes/live': { views: [{ id: 'map', layers: [{ id: 'drops', opacity: 0.2 }] }] } })
     expect(views[0].layers?.find((layer) => layer.id === 'drops')).toMatchObject({ label: 'Drop lines', visible: false, opacity: 0.2 })
     expect(views[1].layers?.find((layer) => layer.id === 'drops')?.visible).toBeUndefined()
   })
 
   it('take an operator overlay that replaces the default view, without code', () => {
     const { views } = served({ 'quakes/live': { views: [{ id: 'atlantic', label: 'Atlantic table', space: { system: 'spherical', projection: 'table', lat: { property: 'lat' }, lon: { property: 'lon' }, centreLon: -30 } }], default: 'atlantic' } })
-    expect(views.map((v) => v.id)).toEqual(['atlantic', 'table', 'globe'])
+    expect(views.map((v) => v.id)).toEqual(['atlantic', 'map', 'globe'])
   })
 
   it('leave out a view that depends on a field the policy withholds, and say why', () => {
     const { views, reported } = served({}, { node: ['lat', 'lon', 'magnitude', 'lens'] })
     expect(views).toEqual([])
-    expect(reported).toEqual(['quakes/live view table: an axis names property depthKm, which the context does not declare', 'quakes/live view globe: an axis names property depthKm, which the context does not declare'])
+    expect(reported).toEqual(['quakes/live view map: an axis names property depthKm, which the context does not declare', 'quakes/live view globe: an axis names property depthKm, which the context does not declare'])
   })
 
   it('reach viewers through the registry, with the operator\'s overlay applied', async () => {
     const registry = buildRegistry(SourcesConfigSchema.parse({ views: { 'quakes/live': { default: 'globe' } } }))
     const manifest = (await registry.manifests()).find((m) => m.oracle.id === 'quakes')
-    expect(manifest?.contexts[0].views?.map((v) => v.id)).toEqual(['globe', 'table'])
+    expect(manifest?.contexts[0].views?.map((v) => v.id)).toEqual(['globe', 'map'])
     expect(registry.assets().map((asset) => asset.id)).toEqual(['ne-110m-coastlines', 'sample-floor-plan', 'pb2002-boundaries', 'ne-110m-borders', 'ne-110m-land'])
   })
 })

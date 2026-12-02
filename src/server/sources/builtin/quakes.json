@@ -448,12 +448,16 @@
         {
           "key": "lat",
           "type": "number",
-          "role": "hidden"
+          "role": "position",
+          "coordinate": "latitude",
+          "show": "hidden"
         },
         {
           "key": "lon",
           "type": "number",
-          "role": "hidden"
+          "role": "position",
+          "coordinate": "longitude",
+          "show": "hidden"
         },
         {
           "key": "lens",
@@ -485,12 +489,26 @@
         {
           "kind": "Quake",
           "label": "Earthquake",
-          "plural": "Earthquakes"
+          "plural": "Earthquakes",
+          "magnitude": {
+            "from": "magnitude",
+            "domain": [
+              2.5,
+              8
+            ]
+          }
         },
         {
           "kind": "Region",
           "label": "Seismic region",
-          "plural": "Seismic regions"
+          "plural": "Seismic regions",
+          "magnitude": {
+            "from": "quakes",
+            "domain": [
+              1,
+              10
+            ]
+          }
         },
         {
           "kind": "Agency",
@@ -503,18 +521,40 @@
         {
           "kind": "inRegion",
           "label": "in",
-          "inverseLabel": "contains"
+          "inverseLabel": "contains",
+          "closeness": "tight"
         },
         {
           "kind": "locatedBy",
           "label": "located by",
-          "inverseLabel": "located"
+          "inverseLabel": "located",
+          "closeness": "close"
         }
       ],
       "activity": [
         {
           "kind": "QuakeDetected",
-          "label": "New quake"
+          "label": "New quake",
+          "salience": {
+            "from": "magnitude",
+            "steps": [
+              [
+                4.5,
+                "notable"
+              ],
+              [
+                6,
+                "major"
+              ]
+            ]
+          },
+          "magnitude": {
+            "from": "magnitude",
+            "domain": [
+              2.5,
+              8
+            ]
+          }
         },
         {
           "kind": "QuakeRevised",
@@ -544,192 +584,10 @@
         }
       ]
     },
-    "encoding": {
-      "nodes": [
-        {
-          "match": {
-            "kind": "Quake"
-          },
-          "size": {
-            "from": "attrs.magnitude",
-            "domain": [
-              2.5,
-              8
-            ],
-            "range": [
-              2.5,
-              14
-            ]
-          },
-          "color": {
-            "from": "attrs.lens",
-            "map": {
-              "both": "#e3b341",
-              "usgs": "#58a6ff",
-              "emsc": "#bc8cff"
-            },
-            "default": "#8b949e",
-            "labels": {
-              "both": "Both agencies",
-              "usgs": "USGS only",
-              "emsc": "EMSC only"
-            }
-          },
-          "emphasis": {
-            "from": "attrs.magnitude",
-            "domain": [
-              3,
-              7
-            ],
-            "range": [
-              0.25,
-              4
-            ]
-          }
-        },
-        {
-          "match": {
-            "kind": "Region"
-          },
-          "color": "#6e7681",
-          "size": 3,
-          "charge": -15,
-          "emphasis": {
-            "from": "attrs.quakes",
-            "domain": [
-              1,
-              10
-            ],
-            "range": [
-              0.5,
-              2.5
-            ]
-          }
-        },
-        {
-          "match": {
-            "kind": "Agency"
-          },
-          "color": "#3fb950",
-          "size": 4,
-          "charge": -40
-        },
-        {
-          "match": {
-            "kind": "Source"
-          },
-          "color": "#f0f6fc",
-          "size": 8,
-          "charge": -200
-        }
-      ],
-      "links": [
-        {
-          "match": {
-            "kind": "inRegion"
-          },
-          "color": "#30363d",
-          "distance": 6
-        },
-        {
-          "match": {
-            "kind": "locatedBy"
-          },
-          "color": "#1f3a5f",
-          "distance": 40
-        }
-      ],
-      "activities": [
-        {
-          "match": {
-            "kind": "QuakeDetected"
-          },
-          "pulse": {
-            "color": "#ff7b72",
-            "scale": 3,
-            "decayMs": 3000
-          },
-          "sound": {
-            "url": "./assets/audio/explosion.ogg",
-            "volume": {
-              "from": "magnitude",
-              "domain": [
-                0,
-                1
-              ],
-              "range": [
-                0.15,
-                0.6
-              ]
-            }
-          }
-        },
-        {
-          "match": {
-            "kind": "QuakeRevised"
-          },
-          "pulse": {
-            "color": "#d29922",
-            "scale": 1.6,
-            "decayMs": 1500
-          }
-        },
-        {
-          "match": {
-            "kind": "QuakeMerged"
-          },
-          "pulse": {
-            "color": "#e3b341",
-            "scale": 2.4,
-            "decayMs": 2500
-          }
-        },
-        {
-          "match": {
-            "kind": "NearbyRequested"
-          },
-          "pulse": {
-            "color": "#58a6ff",
-            "scale": 2.5,
-            "decayMs": 1500
-          }
-        },
-        {
-          "match": {
-            "kind": "NearbyCompleted"
-          },
-          "pulse": {
-            "color": "#3fb950",
-            "scale": 3,
-            "decayMs": 2500
-          }
-        },
-        {
-          "match": {
-            "kind": "NearbyPartial"
-          },
-          "pulse": {
-            "color": "#d29922",
-            "scale": 3,
-            "decayMs": 2500
-          }
-        },
-        {
-          "match": {
-            "kind": "NearbyFailed"
-          },
-          "pulse": {
-            "color": "#f85149",
-            "scale": 2,
-            "decayMs": 2000
-          }
-        }
-      ]
-    },
     "views": [
       {
-        "id": "table",
-        "label": "Map table",
+        "id": "map",
+        "label": "Map",
         "space": {
           "system": "spherical",
           "projection": "table",
@@ -765,7 +623,7 @@
             "primitive": "lines",
             "asset": "pb2002-boundaries",
             "style": {
-              "color": "#ff6a3d",
+              "color": "ground.boundary",
               "opacity": 0.85,
               "dashed": true
             }
@@ -776,7 +634,7 @@
             "primitive": "lines",
             "asset": "ne-110m-coastlines",
             "style": {
-              "color": "#e6eef7",
+              "color": "ground.line",
               "opacity": 0.95
             }
           },
@@ -786,7 +644,7 @@
             "primitive": "lines",
             "asset": "ne-110m-borders",
             "style": {
-              "color": "#c8d2dc",
+              "color": "ground.border",
               "opacity": 0.55
             }
           },
@@ -796,7 +654,7 @@
             "primitive": "areas",
             "asset": "ne-110m-land",
             "style": {
-              "color": "#3f6b4a",
+              "color": "ground.land",
               "opacity": 0.3
             }
           },
@@ -808,7 +666,7 @@
               "step": 30
             },
             "style": {
-              "color": "#30363d",
+              "color": "ground.grid",
               "opacity": 0.5
             }
           },
@@ -817,7 +675,7 @@
             "label": "Surface",
             "primitive": "surface",
             "style": {
-              "color": "#0d2033",
+              "color": "ground.surface",
               "opacity": 0.55
             }
           },
@@ -837,7 +695,7 @@
               "axis": "radius"
             },
             "style": {
-              "color": "#6e7681",
+              "color": "ground.band",
               "opacity": 0.5
             }
           }
@@ -908,7 +766,7 @@
               "type": "Quake"
             },
             "style": {
-              "color": "#8b949e",
+              "color": "ground.drop",
               "opacity": 0.45
             }
           },
@@ -964,7 +822,7 @@
             "primitive": "lines",
             "asset": "pb2002-boundaries",
             "style": {
-              "color": "#ff6a3d",
+              "color": "ground.boundary",
               "opacity": 0.85,
               "dashed": true
             }
@@ -975,7 +833,7 @@
             "primitive": "lines",
             "asset": "ne-110m-coastlines",
             "style": {
-              "color": "#e6eef7",
+              "color": "ground.line",
               "opacity": 0.95
             }
           },
@@ -985,7 +843,7 @@
             "primitive": "lines",
             "asset": "ne-110m-borders",
             "style": {
-              "color": "#c8d2dc",
+              "color": "ground.border",
               "opacity": 0.55
             }
           },
@@ -995,7 +853,7 @@
             "primitive": "areas",
             "asset": "ne-110m-land",
             "style": {
-              "color": "#3f6b4a",
+              "color": "ground.land",
               "opacity": 0.3
             }
           },
@@ -1007,7 +865,7 @@
               "step": 30
             },
             "style": {
-              "color": "#30363d",
+              "color": "ground.grid",
               "opacity": 0.5
             }
           },
@@ -1016,7 +874,7 @@
             "label": "Surface",
             "primitive": "surface",
             "style": {
-              "color": "#0d2033",
+              "color": "ground.surface",
               "opacity": 0.55
             }
           },
@@ -1035,7 +893,7 @@
               ]
             },
             "style": {
-              "color": "#6e7681",
+              "color": "ground.band",
               "opacity": 0.35
             }
           }
@@ -1106,7 +964,7 @@
               "type": "Quake"
             },
             "style": {
-              "color": "#8b949e",
+              "color": "ground.drop",
               "opacity": 0.45
             }
           },

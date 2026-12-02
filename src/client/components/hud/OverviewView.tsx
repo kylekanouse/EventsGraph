@@ -6,6 +6,7 @@ import { plural } from '../../viewmodel/format'
 import Legend from './Legend'
 import { SectionTitle, SwatchDot } from './parts'
 import { HEALTH_LOOK } from '../../viewmodel/Semantics'
+import { healthSwatch } from '../../viewmodel/legend'
 
 /**
  * OverviewView
@@ -36,7 +37,7 @@ const OverviewView = ({ viewer }: { viewer: Viewer }) => {
             const look = entry.health ? HEALTH_LOOK[entry.health] : undefined
             return (
               <Box key={entry.title} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                {look?.ring ? <SwatchDot swatch={look.color} shape="ring" ring={look.ring} size={10} /> : <Box sx={{ width: 12 }} />}
+                {look?.ring ? <SwatchDot swatch={entry.health && healthSwatch(entry.health)} shape="ring" ring={look.ring} size={10} /> : <Box sx={{ width: 12 }} />}
                 <Link component="button" variant="body2" onClick={() => viewer.selection.select(entry.ref)} sx={{ flex: 1, textAlign: 'left' }}>{entry.title}</Link>
                 {look?.ring && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{look.label}</Typography>}
                 {entry.errors60s > 0 && <Typography variant="body2" sx={{ color: 'error.main' }}>{entry.errors60s} errors</Typography>}
@@ -45,7 +46,7 @@ const OverviewView = ({ viewer }: { viewer: Viewer }) => {
           })}
         </>
       )}
-      <Legend sections={viewer.inspector.legend()} layers={viewer.layers} state={layers} />
+      <Legend sections={viewer.inspector.legend()} layers={viewer.layers} state={layers} play={(cue) => viewer.playCue(cue)} />
     </Box>
   )
 }

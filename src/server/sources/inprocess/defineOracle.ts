@@ -1,6 +1,5 @@
 import {
-  ActionDescriptor, ActionResult, CONTRACT_VERSION, EMPTY_PARAMS_SCHEMA, EncodingProfile, Link, Manifest, ManifestContext, ManifestSchema, Node,
-  ParamsSchema, ParamsSchemaSchema,
+  ActionResult, CONTRACT_VERSION, EMPTY_PARAMS_SCHEMA, Intent, Link, Manifest, ManifestContext, ManifestSchema, Node, ParamsSchema, ParamsSchemaSchema,
 } from '../../../contract'
 import { Close, ControlDescriptor, OracleAdapter, PayloadSink, Subscriber } from '../OracleAdapter'
 
@@ -9,13 +8,12 @@ export interface ContextDefinition {
   label: string
   streamable: boolean
   params?: ParamsSchema
-  encoding?: EncodingProfile
   // Attrs keys this context sends, named or described; the feed boundary drops any other.
   fields?: ManifestContext['fields']
   kinds?: ManifestContext['kinds']
   views?: ManifestContext['views']
-  // Each declared action with the code that answers it.
-  actions?: Array<{ action: ActionDescriptor, run?(target: Node | Link | undefined, params: Record<string, unknown>, subscriber?: Subscriber): Promise<ActionResult> }>
+  // Each declared intent with the code that answers it; a navigate intent needs none.
+  intents?: Array<{ intent: Intent, run?(target: Node | Link | undefined, params: Record<string, unknown>, subscriber?: Subscriber): Promise<ActionResult> }>
   // Operator controls over the context's shared state; never in the manifest viewers read.
   controls?: Array<{ control: ControlDescriptor, run(params: Record<string, unknown>): Promise<string> }>
   open(params: Record<string, unknown>, sink: PayloadSink, subscriber?: Subscriber): Close | Promise<Close>
@@ -40,10 +38,10 @@ export const defineOracle = (definition: OracleDefinition): OracleAdapter => {
   const manifest: Manifest = ManifestSchema.parse({
     contractVersion: CONTRACT_VERSION,
     oracle: { id: definition.id, label: definition.label, ...(definition.description ? { description: definition.description } : {}) },
-    contexts: definition.contexts.map(({ open: _open, params, actions, controls: _controls, ...context }) => ({
+    contexts: definition.contexts.map(({ open: _open, params, intents, controls: _controls, ...context }) => ({
       ...context,
       params: params ?? EMPTY_PARAMS_SCHEMA,
-      ...(actions?.length ? { actions: actions.map(({ action }) => action) } : {}),
+      ...(intents?.length ? { intents: intents.map(({ intent }) => intent) } : {}),
     })),
   })
 
@@ -58,9 +56,9 @@ export const defineOracle = (definition: OracleDefinition): OracleAdapter => {
       if (!found) { throw new Error(`${definition.id} has no context ${context.id}`) }
       return found.open(params, sink, subscriber)
     },
-    run: async (context, action, target, params, subscriber) => {
-      const run = contextOf(context.id)?.actions?.find((entry) => entry.action.id === action.id)?.run
-      if (!run) { throw new Error(`${definition.id} cannot run ${action.id} on ${context.id}`) }
+    run: async (context, intent, target, params, subscriber) => {
+      const run = contextOf(context.id)?.intents?.find((entry) => entry.intent.intent === intent.intent)?.run
+      if (!run) { throw new Error(`${definition.id} cannot run ${intent.intent} on ${context.id}`) }
       return run(target, params, subscriber)
     },
     controls: (context) => contextOf(context.id)?.controls?.map(({ control }) => control) ?? [],

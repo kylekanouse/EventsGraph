@@ -33,3 +33,16 @@ describe('browserMemory', () => {
     expect(() => blocked.save('a/b', {})).not.toThrow()
   })
 })
+
+describe('browserMemory for sound', () => {
+  it('remembers the sound controls for every context, and ignores what it cannot read', () => {
+    const items = new Map<string, string>()
+    const storage = { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => { items.set(k, v) } } as unknown as Storage
+    const memory = browserMemory(() => storage)
+    expect(memory.loadAudio()).toEqual({})
+    memory.saveAudio({ muted: true, volume: 0.4, majorOnly: false, background: false })
+    expect(memory.loadAudio()).toEqual({ muted: true, volume: 0.4, majorOnly: false, background: false })
+    items.set('eventsgraph:audio', '{"muted":"yes","volume":7}')
+    expect(memory.loadAudio()).toEqual({})
+  })
+})

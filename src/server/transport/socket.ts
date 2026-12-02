@@ -1,5 +1,5 @@
 import { Server, Socket } from 'socket.io'
-import { FeedEnded, FeedRejected, OpenFeedAnswer, OpenFeedRequestSchema, RunActionAnswer, RunActionRequestSchema } from '../../contract'
+import { FeedEnded, FeedRejected, OpenFeedAnswer, OpenFeedRequestSchema, RunIntentAnswer, RunIntentRequestSchema } from '../../contract'
 import { logger } from '../platform/logger'
 import SessionRegistry from '../session/SessionRegistry'
 import Session, { ActionRunner, FeedOpener, SessionEvent } from '../session/Session'
@@ -51,13 +51,13 @@ export default (io: Server, opener: FeedOpener & ActionRunner, sessions: Session
       })
     })
 
-    socket.on('runAction', (raw: unknown, ack?: unknown): void => {
-      const parsed = RunActionRequestSchema.safeParse(raw)
+    socket.on('runIntent', (raw: unknown, ack?: unknown): void => {
+      const parsed = RunIntentRequestSchema.safeParse(raw)
       if (!parsed.success) {
-        acknowledge<RunActionAnswer>(ack, { ok: false, reason: 'Invalid request: ' + parsed.error.issues.map((issue) => `${issue.path.join('.') || 'request'} ${issue.message}`).join('; ') })
+        acknowledge<RunIntentAnswer>(ack, { ok: false, reason: 'Invalid request: ' + parsed.error.issues.map((issue) => `${issue.path.join('.') || 'request'} ${issue.message}`).join('; ') })
         return
       }
-      void session.runAction(parsed.data, opener, (answer) => acknowledge(ack, answer), parsed.data.by ?? 'viewer')
+      void session.runIntent(parsed.data, opener, (answer) => acknowledge(ack, answer), parsed.data.by ?? 'viewer')
     })
 
     socket.on('closeFeed', (payload: { feed?: unknown } | undefined, ack?: unknown): void => {

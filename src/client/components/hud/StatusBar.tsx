@@ -8,18 +8,22 @@ import { useStore } from '../hooks/useStore'
 import { FeedStatusState } from '../../viewmodel/FeedStatus'
 import FindBox from './FindBox'
 import OperatorMenu from './OperatorMenu'
+import AudioMenu from './AudioMenu'
 import { HEALTH_LOOK } from '../../viewmodel/Semantics'
+import { healthSwatch } from '../../viewmodel/legend'
+import type { ColourRole } from '../../viewmodel/expression/roles'
+import { DEFAULT_THEME } from '../../theme'
 import { SwatchDot } from './parts'
 import { AssistantControls } from '../../viewmodel/assistant/controls'
 
-const PHASES: Record<FeedStatusState['phase'], { text: string, color: string }> = {
-  idle: { text: 'No feed', color: '#8b949e' },
-  opening: { text: 'Opening', color: '#58a6ff' },
-  loading: { text: 'Loading', color: '#58a6ff' },
-  live: { text: 'Live', color: '#3fb950' },
-  loaded: { text: 'Loaded', color: '#58a6ff' },
-  failed: { text: 'Failed', color: '#f85149' },
-  closed: { text: 'Closed', color: '#8b949e' },
+const PHASES: Record<FeedStatusState['phase'], { text: string, role: ColourRole }> = {
+  idle: { text: 'No feed', role: 'semantic.unknown' },
+  opening: { text: 'Opening', role: 'interface.accent' },
+  loading: { text: 'Loading', role: 'interface.accent' },
+  live: { text: 'Live', role: 'semantic.recovery' },
+  loaded: { text: 'Loaded', role: 'interface.accent' },
+  failed: { text: 'Failed', role: 'semantic.error' },
+  closed: { text: 'Closed', role: 'semantic.unknown' },
 }
 
 const plural = (n: number, one: string, many: string = one + 's'): string => `${n.toLocaleString()} ${n === 1 ? one : many}`
@@ -40,7 +44,8 @@ const AssistantStatus = ({ assistant }: { assistant: AssistantControls }) => {
  * StatusBar
  *
  * @description What is loaded and whether it is healthy, in one line: feed state, source and context, counts, event
- *              rate, warnings, isolation and layer changes, the operator's controls, Find, room, the assistant and agent control.
+ *              rate, warnings, isolation and layer changes, sound and what waits to be acknowledged, the operator's
+ *              controls, Find, room, the assistant and agent control.
  */
 
 const StatusBar = ({ viewer, onShowErrors }: { viewer: Viewer, onShowErrors?: () => void }) => {
@@ -62,7 +67,7 @@ const StatusBar = ({ viewer, onShowErrors }: { viewer: Viewer, onShowErrors?: ()
     <Box className="eg-status-bar" role="status" aria-live="polite" sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, height: 40, bgcolor: 'background.paper', borderBottom: 1, borderColor: 'divider', color: 'text.primary', fontSize: 13, whiteSpace: 'nowrap' }}>
       <Tooltip title={status.reason ?? ''} disableHoverListener={!status.reason}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-          <Box component="span" sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: phase.color, flex: 'none' }} />
+          <Box component="span" sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: DEFAULT_THEME.hex(phase.role), flex: 'none' }} />
           <Typography variant="body2" sx={{ fontWeight: 600 }}>{phaseText}</Typography>
         </Box>
       </Tooltip>
@@ -82,7 +87,7 @@ const StatusBar = ({ viewer, onShowErrors }: { viewer: Viewer, onShowErrors?: ()
       {(['critical', 'warning', 'unknown'] as const).filter((state) => health[state]).map((state) => (
         <Tooltip key={state} title={`${health[state]} ${HEALTH_LOOK[state].label.toLowerCase()} ${health[state] === 1 ? 'node' : 'nodes'}`}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }} aria-label={`${health[state]} ${state}`}>
-            <SwatchDot swatch={HEALTH_LOOK[state].color} shape="ring" ring={HEALTH_LOOK[state].ring} size={10} />
+            <SwatchDot swatch={healthSwatch(state)} shape="ring" ring={HEALTH_LOOK[state].ring} size={10} />
             <Typography variant="body2">{health[state]}</Typography>
           </Box>
         </Tooltip>
@@ -110,6 +115,7 @@ const StatusBar = ({ viewer, onShowErrors }: { viewer: Viewer, onShowErrors?: ()
         <Chip size="small" variant="outlined" label={`Layers changed: ${viewer.layers.changed()}`} onDelete={() => viewer.layers.reset()} sx={{ height: 22 }} />
       )}
       <Box sx={{ flex: 1 }} />
+      <AudioMenu viewer={viewer} />
       <OperatorMenu operator={viewer.operator} />
       <FindBox viewer={viewer} />
       {presence.room && (

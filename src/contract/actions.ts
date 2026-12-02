@@ -2,6 +2,7 @@ import { z } from './zod'
 import { MatchSchema } from './encoding'
 import { ParamsSchemaSchema } from './params'
 import { DEFAULT_LIMITS, DeltaSchema } from './schemas'
+import type { Intent } from './ontology'
 
 const Id = z.string().min(1).max(256)
 
@@ -30,7 +31,8 @@ export const UriTemplateSchema = z.string().max(2000).superRefine((template, ctx
   if (rest.replace(TEMPLATE_EXPRESSION, '').match(/[{}]/)) { ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'unbalanced braces' }) }
 })
 
-export const ActionDescriptorSchema = z.object({
+// What contract 7 and earlier called an action: the port translates it to an intent (`intentOf`).
+export const LegacyActionSchema = z.object({
   id: Key,
   label: Label,
   description: Text.optional(),
@@ -74,9 +76,9 @@ export const ActionTargetSchema = z.union([
   z.object({ scene: z.literal(true) }).strict(),
 ])
 
-export const RunActionRequestSchema = z.object({
+export const RunIntentRequestSchema = z.object({
   feed: Id,
-  action: Key,
+  intent: Key,
   target: ActionTargetSchema,
   params: z.record(z.string(), z.unknown()).optional().default({}),
   // Sent by the viewer's in-app assistant, whose actions have a budget of their own.
@@ -90,17 +92,17 @@ export const ActionResultSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('message'), text: z.string().min(1).max(DEFAULT_LIMITS.maxTextLength) }).strict(),
 ])
 
-export type ActionDescriptor = z.infer<typeof ActionDescriptorSchema>
+export type LegacyAction = z.infer<typeof LegacyActionSchema>
 export type DetailsSection = z.infer<typeof DetailsSectionSchema>
 export type DetailsDocument = z.infer<typeof DetailsDocumentSchema>
 export type ActionTarget = z.infer<typeof ActionTargetSchema>
-export type RunActionRequest = z.infer<typeof RunActionRequestSchema>
+export type RunIntentRequest = z.infer<typeof RunIntentRequestSchema>
 export type ActionResult = z.infer<typeof ActionResultSchema>
 
-// Who asked for an action: the viewer, an agent acting on the viewer's scene, or the viewer's in-app assistant.
+// Who asked for an intent to run: the viewer, an agent acting on the viewer's scene, or the viewer's in-app assistant.
 export type ActionCaller = 'viewer' | 'agent' | 'assistant'
 
-export type RunActionAnswer =
+export type RunIntentAnswer =
   | { ok: true, result: { type: 'details', details: DetailsDocument } | { type: 'delta', changed: number } | { type: 'message', text: string } }
   | { ok: false, reason: string }
 
@@ -131,4 +133,26 @@ export const templateVars = (entity: { id?: string, kind?: string, label?: strin
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') { vars['attrs.' + key] = value }
   })
   return vars
+}
+
+/**
+ * intentOf
+ *
+ * @description What contract 7 and earlier called an action, as the intent it is: the same id, target, condition,
+ *              effect, link, parameters, result and confirmation. A `kind` in its match becomes the intent's `on`.
+ */
+
+export const intentOf = (action: LegacyAction): Intent => {
+  const { kind, ...rest } = action.match ?? {}
+  const match = typeof kind === 'string' ? rest : action.match
+  return {
+    intent: action.id, label: action.label, target: action.target, effect: action.effect,
+    ...(action.description ? { description: action.description } : {}),
+    ...(typeof kind === 'string' && action.target !== 'scene' ? { on: kind } : {}),
+    ...(match && Object.keys(match).length && action.target !== 'scene' ? { match } : {}),
+    ...(action.url ? { url: action.url } : {}),
+    ...(action.params ? { params: action.params } : {}),
+    ...(action.result ? { result: action.result } : {}),
+    ...(action.confirm ? { confirm: action.confirm } : {}),
+  }
 }

@@ -1,37 +1,33 @@
-import { ActionDescriptor, ActionTarget, DetailsDocument, Link, Node, RunActionAnswer, RunActionRequest, expandsSafely, templateVars } from '../../contract'
+import { ActionTarget, DetailsDocument, Intent, Link, Node, RunIntentAnswer, RunIntentRequest, appliesTo, expandsSafely, templateVars } from '../../contract'
 import type { AvailableAction } from './EntityDetails'
 import { EntityRef, isNodeRef, refKey } from './refs'
 import { Scheduler, Store, createStore, realScheduler } from './store'
 
-const valueAt = (entity: Record<string, unknown>, path: string): unknown =>
-  path.startsWith('attrs.') ? (entity.attrs as Record<string, unknown> | undefined)?.[path.slice(6)] : entity[path]
+const applies = (intent: Intent, ref: EntityRef, record: Readonly<Node> | Readonly<Link>): boolean =>
+  appliesTo(intent, isNodeRef(ref) ? 'node' : 'link', record as Record<string, unknown>)
 
-const applies = (action: ActionDescriptor, ref: EntityRef, record: Readonly<Node> | Readonly<Link>): boolean =>
-  action.target === (isNodeRef(ref) ? 'node' : 'link')
-  && (!action.match || Object.entries(action.match).every(([path, value]) => valueAt(record as Record<string, unknown>, path) === value))
-
-// A navigate action's link for this entity, or undefined when the expansion would leave the template's origin.
-export const resolveNavigate = (action: ActionDescriptor, record: Readonly<Node> | Readonly<Link>): string | undefined =>
-  action.effect === 'navigate' && action.url ? expandsSafely(action.url, templateVars(record as never)) : undefined
+// A navigate intent's link for this entity, or undefined when the expansion would leave the template's origin.
+export const resolveNavigate = (intent: Intent, record: Readonly<Node> | Readonly<Link>): string | undefined =>
+  intent.effect === 'navigate' && intent.url ? expandsSafely(intent.url, templateVars(record as never)) : undefined
 
 /**
  * availableActions
  *
- * @description The declared actions that apply to an entity and that this viewer offers: navigate links resolved for
- *              it, and reads. `describe` is fetched when the inspector opens, so it is not listed; writes are not
- *              offered.
+ * @description The declared intents that apply to an entity, as the actions this viewer offers: navigate links
+ *              resolved for it, and reads. `describe` is fetched when the inspector opens, so it is not listed; writes
+ *              are not offered.
  */
 
-export const availableActions = (actions: ReadonlyArray<ActionDescriptor> | undefined, ref: EntityRef, record: Readonly<Node> | Readonly<Link>): AvailableAction[] =>
-  (actions || []).filter((action) => action.id !== 'describe' && action.effect !== 'write' && applies(action, ref, record)).flatMap((action): AvailableAction[] => {
-    const base = { id: action.id, label: action.label, effect: action.effect, ...(action.description ? { description: action.description } : {}) }
-    if (action.effect !== 'navigate') { return [base] }
-    const url = resolveNavigate(action, record)
+export const availableActions = (intents: ReadonlyArray<Intent> | undefined, ref: EntityRef, record: Readonly<Node> | Readonly<Link>): AvailableAction[] =>
+  (intents || []).filter((intent) => intent.intent !== 'describe' && intent.effect !== 'write' && applies(intent, ref, record)).flatMap((intent): AvailableAction[] => {
+    const base = { id: intent.intent, label: intent.label, effect: intent.effect, ...(intent.description ? { description: intent.description } : {}) }
+    if (intent.effect !== 'navigate') { return [base] }
+    const url = resolveNavigate(intent, record)
     return url ? [{ ...base, url }] : []
   })
 
-export const canDescribe = (actions: ReadonlyArray<ActionDescriptor> | undefined, ref: EntityRef, record: Readonly<Node> | Readonly<Link>): boolean =>
-  (actions || []).some((action) => action.id === 'describe' && applies(action, ref, record))
+export const canDescribe = (intents: ReadonlyArray<Intent> | undefined, ref: EntityRef, record: Readonly<Node> | Readonly<Link>): boolean =>
+  (intents || []).some((intent) => intent.intent === 'describe' && applies(intent, ref, record))
 
 export interface Described {
   status: 'loading' | 'done' | 'failed'
@@ -56,7 +52,7 @@ const targetOf = (ref: EntityRef): ActionTarget => isNodeRef(ref) ? { node: ref.
 /**
  * ActionClient
  *
- * @description Runs actions through the server and keeps what comes back: `describe` answers per entity, cached
+ * @description Runs the viewer's actions, which are declared intents, through the server and keeps what comes back: `describe` answers per entity, cached
  *              until the entity changes or 30 seconds pass, and which actions are running.
  */
 
@@ -64,11 +60,11 @@ export default class ActionClient {
 
   readonly store: Store<ActionsState> = createStore<ActionsState>({ described: {}, running: {} })
 
-  private _send: (request: RunActionRequest) => Promise<RunActionAnswer>
+  private _send: (request: RunIntentRequest) => Promise<RunIntentAnswer>
 
   private _scheduler: Scheduler
 
-  constructor(send: (request: RunActionRequest) => Promise<RunActionAnswer>, scheduler: Scheduler = realScheduler) {
+  constructor(send: (request: RunIntentRequest) => Promise<RunIntentAnswer>, scheduler: Scheduler = realScheduler) {
     this._send = send
     this._scheduler = scheduler
   }
@@ -82,7 +78,7 @@ export default class ActionClient {
     const cached = this.store.get().described[key]
     if (cached && cached.signature === signature && (cached.status === 'loading' || now - cached.at < DESCRIBE_TTL_MS)) { return }
     this._set(key, { status: 'loading', at: now, signature, ...(cached?.details ? { details: cached.details } : {}) })
-    void this._send({ feed, action: 'describe', target: targetOf(ref), params: {} }).then((answer) => {
+    void this._send({ feed, intent: 'describe', target: targetOf(ref), params: {} }).then((answer) => {
       if (this.store.get().described[key]?.signature !== signature) { return }
       this._set(key, answer.ok && answer.result.type === 'details'
         ? { status: 'done', details: answer.result.details, at: this._scheduler.now(), signature }
@@ -94,7 +90,7 @@ export default class ActionClient {
     const key = refKey(ref)
     this.store.set({ ...this.store.get(), running: { ...this.store.get().running, [key]: action } })
     try {
-      const answer = await this._send({ feed, action, target: targetOf(ref), params: {} })
+      const answer = await this._send({ feed, intent: action, target: targetOf(ref), params: {} })
       if (!answer.ok) { return answer }
       if (answer.result.type === 'details') { return { ok: true, details: answer.result.details } }
       if (answer.result.type === 'delta') { return { ok: true, text: answer.result.changed === 1 ? '1 change added to the scene' : `${answer.result.changed} changes added to the scene` } }

@@ -1,3 +1,4 @@
+import type { Gap } from '../../contract'
 import { Store, createStore } from './store'
 
 // A control as the server lists it; params is the JSON Schema its arguments must meet.
@@ -19,6 +20,7 @@ export type Answer<T> = { ok: true, value: T } | { ok: false, status: number, re
 export interface OperatorPort {
   list(token: string): Promise<Answer<ControlListing[]>>
   run(token: string, oracle: string, context: string, control: string, params: Record<string, unknown>): Promise<Answer<string>>
+  gaps(token: string): Promise<Answer<Gap[]>>
 }
 
 export interface TokenStore {
@@ -42,6 +44,8 @@ export interface OperatorState {
   offered: boolean
   signedIn: boolean
   choices: OperatorChoice[]
+  // What the sources leave viewers to guess; listed for the operator to close.
+  gaps: Gap[]
   busy: boolean
   note?: { kind: 'info' | 'error', text: string }
 }
@@ -56,6 +60,19 @@ export const choicesOf = (listings: ControlListing[]): OperatorChoice[] => listi
   if (names.length !== 1 || !Array.isArray(values)) { return [] }
   return values.map((value) => ({ ...base, key: `${oracle}/${context}/${control.id}/${String(value)}`, label: `${control.label}: ${String(value)}`, params: { [name]: value } }))
 }))
+
+export const describeGap = (gap: Gap): string => {
+  if (gap.of === 'ingredient') {
+    const from = gap.couldSupply.slice(0, 3).map((s) => `${s.oracle}/${s.context} (${s.type})`).join(', ')
+    return `${gap.type}: ${gap.facet} is required but no field says ${gap.role}${from ? `; ${from} could supply it` : ''}`
+  }
+  if (gap.of === 'role') { return `${gap.type}: ${gap.properties.join(', ')} all say ${gap.role}; pair one, or viewers take the first` }
+  const where = `${gap.oracle}/${gap.context}`
+  if (gap.of === 'identity') { return `${where}: ${gap.types.join(', ')} share identity colour ${gap.slot}; give one a slot of its own` }
+  if (gap.of === 'field') { return `${where}: ${gap.entity} field ${gap.property} has no description, so viewers guess what it means` }
+  if (gap.of === 'outcome') { return `${where}: ${gap.occurrence} declares no outcome, so viewers take it as ok` }
+  return `${where}: its manifest's ${gap.channel} (${gap.count} ${gap.count === 1 ? 'rule' : 'rules'}) is no longer read; expression comes from meaning`
+}
 
 /**
  * OperatorConsole
@@ -76,7 +93,7 @@ export default class OperatorConsole {
   constructor(port: OperatorPort, tokens: TokenStore, offered: boolean) {
     this._port = port
     this._tokens = tokens
-    this.store = createStore<OperatorState>({ offered: offered || !!tokens.load(), signedIn: false, choices: [], busy: false })
+    this.store = createStore<OperatorState>({ offered: offered || !!tokens.load(), signedIn: false, choices: [], gaps: [], busy: false })
   }
 
   get state(): OperatorState { return this.store.get() }
@@ -97,13 +114,14 @@ export default class OperatorConsole {
       return false
     }
     this._tokens.save(token)
-    this._patch({ busy: false, signedIn: true, offered: true, choices: choicesOf(answer.value) })
+    const gaps = await this._port.gaps(token)
+    this._patch({ busy: false, signedIn: true, offered: true, choices: choicesOf(answer.value), gaps: gaps.ok ? gaps.value : [] })
     return true
   }
 
   signOut(): void {
     this._tokens.save(undefined)
-    this._patch({ signedIn: false, choices: [], note: undefined })
+    this._patch({ signedIn: false, choices: [], gaps: [], note: undefined })
   }
 
   async run(choice: OperatorChoice): Promise<void> {

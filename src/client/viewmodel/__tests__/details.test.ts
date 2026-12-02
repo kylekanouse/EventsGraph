@@ -1,11 +1,14 @@
 import { describe, it, expect } from 'vitest'
+import { ManifestContext } from '../../../contract'
 import EventLog from '../EventLog'
 import Semantics from '../Semantics'
 import { buildHoverSummary, buildLinkDetails, buildNodeDetails, buildOverview, nodeOrder } from '../EntityDetails'
-import { legendFromEncoding } from '../legend'
 import ViewFilter from '../ViewFilter'
 import { Scheduler } from '../store'
-import { context, fakeReader, nodes, profile } from './fixtures'
+import { context, fakeReader } from './fixtures'
+
+// The same context with what its fields mean declared.
+const served: ManifestContext = { ...context, fields: { node: [{ key: 'status', label: 'Status', role: 'health', health: { ok: 'ok', degraded: 'warning', down: 'critical' } }, { key: 'weight', label: 'Weight', role: 'magnitude', show: 'primary', domain: [1, 10] }] } }
 
 const scheduler: Scheduler = { now: () => 5_000_000, setTimeout: () => 0, clearTimeout: () => {} }
 
@@ -13,22 +16,22 @@ const inputs = () => {
   const log = new EventLog({ scheduler })
   log.activity({ id: 'a', at: '2026-11-28T00:00:00Z', kind: 'request', source: 'gateway', target: 'svc-7', magnitude: 0.4 })
   log.activity({ id: 'b', at: '2026-11-28T00:00:00Z', kind: 'request', source: 'gateway', target: 'svc-7', magnitude: 0.6 })
-  log.activity({ id: 'c', at: '2026-11-28T00:00:00Z', kind: 'error', node: 'svc-7' })
+  log.activity({ id: 'c', at: '2026-11-28T00:00:00Z', kind: 'error', outcome: 'error', node: 'svc-7' })
   log.touch(['svc-7'])
-  return { reader: fakeReader(), log, semantics: new Semantics(context), source: { oracle: 'Example remote source', context: 'Services' } }
+  return { reader: fakeReader(), log, semantics: new Semantics(served), source: { oracle: 'Example remote source', context: 'Services' } }
 }
 
 describe('Semantics (inferred)', () => {
 
-  it('orders encoding-referenced fields first and says what each sets', () => {
-    const semantics = new Semantics(context)
+  it('orders fields by meaning and says what each drives because of it', () => {
+    const semantics = new Semantics(served)
     const fields = semantics.fields('node', { owner: 'team-1', weight: 4, status: 'ok' })
-    expect(fields.map((f) => [f.key, f.role, f.sets])).toEqual([
-      ['status', 'primary', ['colour']],
-      ['weight', 'primary', ['size']],
-      ['owner', 'detail', undefined],
+    expect(fields.map((f) => [f.key, f.role, f.sets, f.basis])).toEqual([
+      ['status', 'health', ['ring'], 'declared'],
+      ['weight', 'primary', ['size'], 'declared'],
+      ['owner', 'detail', undefined, 'inferred'],
     ])
-    expect(fields.every((f) => f.basis === 'inferred')).toBe(true)
+    expect(new Semantics(context).fields('node', { status: 'ok' }).map((f) => [f.role, f.basis])).toEqual([['detail', 'inferred'], ['detail', 'inferred']])
     expect(semantics.fields('node', {}).map((f) => f.display)).toEqual(['—', '—'])
   })
 
@@ -36,7 +39,7 @@ describe('Semantics (inferred)', () => {
     const semantics = new Semantics()
     expect(semantics.kindLabel('service', true)).toBe('Services')
     expect(semantics.relationPhrase('calls', 'in')).toBe('← calls')
-    expect(semantics.outcomeOf({ kind: 'Error' })).toBe('error')
+    expect(semantics.outcomeOf({ kind: 'Error' })).toBe('ok')
     expect(semantics.outcomeOf({ kind: 'request' })).toBe('ok')
   })
 })
@@ -46,7 +49,7 @@ describe('EntityDetails', () => {
   it('builds a node inspector: key fields with what they set, connections with direction, and recent activity', () => {
     const details = buildNodeDetails('svc-7', inputs())
     expect(details.header).toMatchObject({ title: 'Service 7', kind: 'service', kindLabel: 'Service', id: 'svc-7', updated: { at: 5_000_000, basis: 'received' } })
-    expect(details.summary.map((f) => [f.label, f.display, f.sets])).toEqual([['Status', 'degraded', ['colour']], ['Weight', '4', ['size']]])
+    expect(details.summary.map((f) => [f.label, f.display, f.sets])).toEqual([['Status', 'degraded', ['ring']], ['Weight', '4', ['size']]])
     expect(details.connections.map((c) => [c.title, c.phrase, c.requests60s])).toEqual([['Gateway', '← calls', 2], ['Database', '→ reads', 0]])
     expect(details.activity).toMatchObject({ counts: { request: 2, error: 1 }, errors60s: 1, means: { request: 0.5 } })
     expect(details.activity.recent).toHaveLength(3)
@@ -78,38 +81,11 @@ describe('EntityDetails', () => {
     expect(hover?.errors60s).toBe(1)
     const overview = buildOverview(inputs())
     expect(overview.kinds.map((k) => [k.label, k.count])).toEqual([['Services', 2], ['Database', 1], ['Gateway', 1], ['No kind', 1]])
-    expect(overview.worst).toEqual([{ ref: { node: 'svc-7' }, title: 'Service 7', errors60s: 1 }])
+    expect(overview.worst[0]).toEqual({ ref: { node: 'svc-7' }, title: 'Service 7', errors60s: 1, health: 'warning' })
   })
 
   it('orders previous and next over visible nodes by title', () => {
     expect(nodeOrder(inputs(), (node) => node.kind !== 'service')).toEqual([{ node: 'db' }, { node: 'gateway' }, { node: 'loose' }])
-  })
-})
-
-describe('legend', () => {
-
-  it('has a row for every colour on screen: rule colours, mapped values, and sampled defaults', () => {
-    const sections = legendFromEncoding(profile, nodes, (node) => node.id === 'loose' ? [1, 0, 0] : undefined)
-    const section = (title: string) => sections.find((s) => s.title === title)?.rows.map((r) => [r.label, r.swatch, r.detail])
-    expect(section('Kinds')?.map(([label]) => label)).toEqual(['service', 'database', 'gateway', 'no kind'])
-    expect(section('Node colour')).toEqual([
-      ['gateway', '#58a6ff', undefined],
-      ['database', '#bc8cff', undefined],
-      ['status: ok', '#3fb950', 'service'],
-      ['status: degraded', '#d29922', 'service'],
-      ['status: down', '#f85149', 'service'],
-      ['status: other', '#8b949e', 'service'],
-      ['no kind', [1, 0, 0], 'default colour'],
-    ])
-    expect(section('Node size')).toEqual([['by weight 1 → 10 (sqrt)', undefined, 'service']])
-    expect(section('Link colour')).toEqual([['reads', '#6e7681', undefined]])
-    expect(section('Activity')).toEqual([['request', '#58a6ff', 'moves along a link'], ['error', '#f85149', 'pulses on a node']])
-  })
-
-  it('names mapped values the colour map labels, and leaves the rest as property and value', () => {
-    const labelled = { ...profile, nodes: profile.nodes?.map((rule) => rule.color && typeof rule.color === 'object' ? { ...rule, color: { ...rule.color, labels: { ok: 'Healthy' } } } : rule) }
-    const sections = legendFromEncoding(labelled, nodes, () => undefined)
-    expect(sections.find((s) => s.title === 'Node colour')?.rows.map((r) => r.label).slice(2, 4)).toEqual(['Healthy', 'status: degraded'])
   })
 })
 

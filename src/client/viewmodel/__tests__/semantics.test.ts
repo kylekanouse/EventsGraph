@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { ManifestContext } from '../../../contract'
 import Semantics from '../Semantics'
-import { legendFromEncoding } from '../legend'
+import { legendFromGrammar } from '../legend'
 import { effectiveOntology } from '../../../compose/ontology'
 import { context as v2Context } from './fixtures'
 
@@ -45,11 +45,11 @@ describe('Semantics (declared)', () => {
     expect(semantics.kindLabel('service', true)).toBe('Services')
     expect(semantics.outcomeOf({ kind: 'fault' })).toBe('error')
     expect(semantics.outcomeOf({ kind: 'request', outcome: 'warning' })).toBe('warning')
-    expect(semantics.outcomeOf({ kind: 'error' })).toBe('error')
+    expect(semantics.outcomeOf({ kind: 'error' })).toBe('ok')
   })
 
   it('explains health and the error glyph in the legend', () => {
-    const sections = legendFromEncoding(declared.encoding, [], () => undefined, { critical: 1, warning: 2 }, true)
+    const sections = legendFromGrammar(new Semantics(declared), [], { critical: 1, warning: 2 }, { warning: false, error: true })
     expect(sections.find((s) => s.title === 'Health')?.rows.map((r) => [r.label, r.ring, r.count])).toEqual([
       ['Critical', 'double', 1], ['Warning', 'single', 2], ['Unknown', 'dashed', 0],
     ])
@@ -67,8 +67,8 @@ describe('Semantics (ontology)', () => {
       { contractVersion: '3', oracle: { id: 'b', label: 'B' }, contexts: [other] },
     ])
     const rows = [declared, other].map((context) => {
-      const meaning = new Semantics(context, context.encoding, ontology)
-      return legendFromEncoding(meaning.profile, [{ id: 'x', kind: 'service' }]).find((s) => s.title === 'Kinds')?.rows.map((r) => meaning.kindLabel(r.kind, true))
+      const meaning = new Semantics(context, ontology)
+      return legendFromGrammar(meaning, [{ id: 'x', kind: 'service' }, { id: 'y', kind: 'service' }]).find((s) => s.title === 'Kinds')?.rows.map((r) => r.label)
     })
     expect(rows).toEqual([['Services'], ['Services']])
   })
@@ -80,7 +80,7 @@ describe('Semantics (ontology)', () => {
       relations: [{ type: 'calls', label: 'invokes' }],
       occurrences: [{ type: 'fault', label: 'Fault', outcome: 'warning' as const }],
     }
-    const meaning = new Semantics(declared, declared.encoding, ontology)
+    const meaning = new Semantics(declared, ontology)
     expect(meaning.kindLabel('service', true)).toBe('Workloads')
     expect(meaning.fields('node', { weight: 4, owner: 'x' }, 'service').find((f) => f.key === 'weight')).toMatchObject({ label: 'Load', unit: '%' })
     expect(meaning.fields('node', { weight: 4 }).find((f) => f.key === 'weight')?.label).toBe('Weight')
@@ -93,11 +93,11 @@ describe('Semantics (ontology)', () => {
 describe('Semantics (value labels)', () => {
 
   it('reads a value\'s label from its type, or any type naming the property, in fields and on request', () => {
-    const ontology = { version: '1.0.0', entities: [{ type: 'service', key: ['id'], properties: [{ key: 'tier', values: { t1: 'Tier one' } }] }] }
-    const meaning = new Semantics(declared, declared.encoding, ontology)
+    const ontology = { version: '1.0.0', entities: [{ type: 'service', key: ['id'], fill: 'tier', properties: [{ key: 'tier', values: { t1: 'Tier one' } }] }] }
+    const meaning = new Semantics(declared, ontology)
     expect(meaning.fields('node', { tier: 't1' }, 'service').find((f) => f.key === 'tier')?.display).toBe('Tier one')
     expect([meaning.valueLabel('tier', 't1'), meaning.valueLabel('tier', 't2', 'service'), meaning.valueLabel('other', 't1')]).toEqual(['Tier one', undefined, undefined])
-    const rows = legendFromEncoding({ nodes: [{ match: { kind: 'service' }, color: { from: 'attrs.tier', map: { t1: '#fff', t2: '#000' } } }] }, [], () => undefined, undefined, false, (key, value, kind) => meaning.valueLabel(key, value, kind))
-    expect(rows.find((s) => s.title === 'Node colour')?.rows.map((r) => r.label)).toEqual(['Tier one', 'tier: t2'])
+    const rows = legendFromGrammar(meaning, [{ id: 'a', kind: 'service', attrs: { tier: 't1' } }, { id: 'b', kind: 'service', attrs: { tier: 't2' } }])
+    expect(rows.find((s) => s.title === 'tier')?.rows.map((r) => r.label)).toEqual(['Tier one', 't2'])
   })
 })

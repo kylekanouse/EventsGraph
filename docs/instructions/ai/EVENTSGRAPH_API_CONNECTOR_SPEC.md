@@ -23,8 +23,8 @@ schemas win.
 
 ## 1. What Events Graph renders
 
-- **Nodes** are drawn as discs or icons in 3D, positioned by a force layout. Size, colour and icon come from the
-  data and an optional encoding profile.
+- **Nodes** are drawn as discs or icons in 3D, positioned by a force layout. Size, colour, rings and marks come from
+  what the data means (§4.6, §6.2), the same way for every source.
 - **Links** connect nodes and pull them together in the layout.
 - **Activities** are things that happen: a particle travelling along a link, or a pulse on a node, with positional
   sound.
@@ -39,13 +39,13 @@ through nodes by kind, and filter by kind.
 | Term | Meaning |
 | :-- | :-- |
 | **Oracle** | A data source, identified by an oracle id. It is in-process (built into Events Graph), remote (HTTP + SSE) or MCP |
-| **Context** | A named view an oracle offers, with a parameter schema, whether it streams, and an optional encoding profile |
+| **Context** | A named view an oracle offers, with a parameter schema, whether it streams, and what its fields and kinds mean |
 | **Manifest** | An oracle's description of itself: id, label, contexts |
 | **Feed** | One viewer's open subscription to a context. Every request opens a feed; a context that does not stream sends one snapshot and completes |
 | **Payload** | What a source sends: `snapshot`, `delta`, `activity`, `progress`, `complete` or `error` |
 | **Message** | A payload with the envelope Events Graph assigns: `contractVersion`, `feed`, `seq`. What a viewer receives |
 | **Cursor** | A remote source's own position in its stream, sent back as `Last-Event-ID` to resume. Viewers never see it |
-| **Encoding profile** | Rules that map node, link and activity fields to size, colour, layout forces, particles, pulses and sound |
+| **Encoding profile** | Contract 6 and earlier: a source's own rules for size, colour, layout forces, particles, pulses and sound. Retired in contract 7 (§6.3) |
 | **Session** | One viewer connection's state on the server: its feeds and the graph each feed has sent |
 | **Room** | A shared space where viewers see each other's presence. Rooms never carry graph data |
 
@@ -84,18 +84,27 @@ through nodes by kind, and filter by kind.
 ## 4. The graph contract
 
 Schemas: `src/contract/schemas.ts`, `manifest.ts`, `semantics.ts`, `ontology.ts`, `params.ts`, `encoding.ts`,
-`graphRules.ts`, `requests.ts`, `actions.ts`, `assistant.ts`. This is contract version 5.
+`graphRules.ts`, `requests.ts`, `actions.ts`, `provenance.ts`, `facets.ts`, `assistant.ts`. This is contract version 8.
 
 **Versions.** Every object is strict, so any key or message a reader does not know makes the whole thing invalid.
 The rules follow from that:
 
 - **New optional manifest keys stay in the version they arrive in.** A source must not send them to a server older
-  than they are; the server is upgraded first.
+  than they are; the server is upgraded first. A new value of an existing optional key, such as a new `role`, follows
+  the same rule.
 - **New message types or message fields mean a new version.** Version 4 adds identity events on deltas (§4.4) and
-  the `contractVersion` the server announces with its manifests (§7). Version 5 adds `by` on `runAction` and the
-  model proxy events (§7); manifests do not change.
-- **The server accepts sources declaring `'2'`, `'3'`, `'4'` or `'5'`**, and speaks only version 5 to viewers: every
-  message envelope says `'5'`.
+  the `contractVersion` the server announces with its manifests (§7). Version 5 adds `by` on the viewer's run request and the
+  model proxy events (§7); manifests do not change. Version 6 adds `kinds` on links (§4.2). Version 7 removes the
+  encoding profile: a context's `encoding` is refused from a source declaring 7, and expression comes from meaning
+  alone; a node's `color` is drawn only for types the operator marks with `nativeColours`. Version 8 makes provenance
+  a node field (§4.1) and makes intents the one declaration of what can be asked (§4.6): a context declares `intents`
+  in place of `actions`, the viewer sends `runIntent` in place of `runAction`, and the agent tool `run_intent` takes
+  over `run_action`.
+- **The server accepts sources declaring `'2'` to `'8'`**, translates older manifests to version 8 at the port
+  (`src/server/sources/legacy.ts`), and speaks only version 8 to viewers: every message envelope and every served
+  manifest says `'8'`. An older context's `actions` become the intents they are, without loss. A size rule that sizes
+  one kind from one field becomes that kind's `magnitude`; every other profile channel is dropped, logged once per
+  context and listed for the operator as a gap (§5.3).
 - **The viewer refuses a server on another version** before opening anything, and says which version each side
   speaks, rather than failing message by message.
 - **Compatibility fixtures** for each version a server accepts live in `src/contract/__tests__/fixtures/`, and every
@@ -115,9 +124,24 @@ Open-ended data belongs in `attrs`.
 | `icon` | string | Image path; the node is drawn as the icon |
 | `desc` | string | Shown in the node's panel |
 | `url` | string | Shown in the node's panel |
-| `attrs` | object of string, number or boolean values, at most 32 keys | Extra fields. Only keys allowed for the source reach a browser (§5.5) |
+| `attrs` | object of string, number or boolean values, at most 32 keys | Extra fields. Only keys allowed for the source reach a browser (§5.5). The provenance names below are reserved |
 
 Text fields are at most 2,000 characters.
+
+**Provenance** (version 8) says who reports a node:
+
+```ts
+type NodeProvenance = {
+  sources: string[]       // every source that reports the node, in the order their values win; at most 64
+  partial?: boolean       // fewer sources report the node than report its type
+  disputed?: string[]     // properties its sources disagree on beyond the type's tolerance
+  stub?: boolean          // named by a relation but reported by no source
+}
+```
+
+It is curation's: a World's projection writes it on every node it sends (§5.4), and browser composition writes the
+same shape with each source the browser reads as one more source (§5.6). A node without it is reported by the feed's
+own source alone. A plain source has no reason to send it; one that does is believed, as for any other field.
 
 ### 4.2 Link
 
@@ -125,7 +149,8 @@ Text fields are at most 2,000 characters.
 | :-- | :-- | :-- |
 | `source`, `target` | node ids | Required. A link is identified by this ordered pair; there is at most one link per pair |
 | `label` | string | |
-| `kind` | string | Encoding rules key on it |
+| `kind` | string | Encoding rules key on it. With `kinds`, the first of them |
+| `kinds` | 2–32 distinct strings, starting with `kind` | Every relation type joining the pair. A World sends one link per pair with its relation types in name order; the viewer draws the first four side by side, each in the look encoding rules give its kind, hides each with its kind's layer, counts the link under each, and names every relation in the panel. The link's rest length is the shortest its kinds give |
 | `val` | finite number | Colour in the default encoding |
 | `attrs` | as for nodes | |
 
@@ -165,7 +190,7 @@ type Payload =
 A viewer receives **messages**: the same payload with an envelope that Events Graph assigns per viewer.
 
 ```ts
-type Message = { contractVersion: '5', feed: string, seq: number } & Payload
+type Message = { contractVersion: '8', feed: string, seq: number } & Payload
 
 type IdentityEvent = { type: 'merged' | 'split', from: string, into: string }   // node ids
 ```
@@ -209,17 +234,18 @@ with `feedRejected` (§7).
 
 ```ts
 type Manifest = {
-  contractVersion: '2' | '3' | '4' | '5'
+  contractVersion: '2' | '3' | '4' | '5' | '6' | '7' | '8'
   oracle: { id: string, label: string, description?: string }
   contexts: Array<{
     id: string
     label: string
     streamable: boolean          // false: one snapshot, then complete
     params: ParamsSchema         // §4.7
-    encoding?: EncodingProfile   // §6.3
+    encoding?: EncodingProfile   // versions 2 to 6 only; translated and dropped at the port (§6.3)
     fields?: { node?: FieldRef[], link?: FieldRef[], activity?: FieldRef[] }   // attrs keys the context sends
     kinds?: { node?: NodeKind[], link?: LinkKind[], activity?: ActivityKind[] }
-    actions?: ActionDescriptor[]   // at most 50, unique ids
+    intents?: Intent[]           // version 8: at most 50, unique ids (below)
+    actions?: LegacyAction[]     // versions 2 to 7: translated to intents at the port
   }>
 }
 
@@ -231,32 +257,63 @@ type FieldDescriptor = {
   type?: 'string' | 'number' | 'boolean' | 'time'
   unit?: string                  // "ms", at most 20 characters
   format?: 'number' | 'percent' | 'duration' | 'bytes' | 'time'
-  role?: 'health' | 'primary' | 'secondary' | 'detail' | 'identifier' | 'hidden'
+  role?: 'health' | 'group' | 'position' | 'identifier' | 'magnitude'   // what the field means
+        | 'primary' | 'secondary' | 'detail' | 'hidden'                // the older spelling of show
+  show?: 'primary' | 'secondary' | 'detail' | 'hidden'                 // how prominent it is in panels
+  coordinate?: 'latitude' | 'longitude' | 'height' | 'level' | 'time'  // only with role 'position'; degrees for lat/lon
   health?: Record<string, Health>   // value → health; only with role 'health'
+  scale?: 'linear' | 'sqrt' | 'log', domain?: [number, number]         // only with role 'magnitude': how values normalise
 }
 
 type Health = 'ok' | 'warning' | 'critical' | 'unknown' | 'inactive'
-type NodeKind = { kind: string, label?: string, plural?: string, icon?: string, hidden?: boolean }   // icon: a path on Events Graph
-type LinkKind = { kind: string, label?: string, inverseLabel?: string }                // "calls" / "called by"
+type NodeKind = { kind: string, label?: string, plural?: string, icon?: string, hidden?: boolean,   // icon: a path on Events Graph
+                  fields?: string[],    // which of the context's node fields this kind has; all of them by default
+                  magnitude?: { from: string, scale?: 'linear' | 'sqrt' | 'log', domain?: [number, number] } }   // the kind's one measure
+type LinkKind = { kind: string, label?: string, inverseLabel?: string,                 // "calls" / "called by"
+                  closeness?: 'tight' | 'close' | 'normal' | 'loose' }               // how close the relation holds its ends
 type ActivityKind = { kind: string, label?: string, outcome?: 'ok' | 'warning' | 'error',
-                      retain?: { count?: number, ageSec?: number } }   // as an occurrence type's retention
+                      retain?: { count?: number, ageSec?: number },   // as an occurrence type's retention
+                      ...OccurrenceMeaning }
+
+type OccurrenceMeaning = {
+  salience?: Salience | { from: string, steps: Array<[number, Salience]> }   // 1 to 3 steps; each applies from its value up
+  direction?: 'onset' | 'recovery'   // starts or ends a condition
+  pairs?: string                     // the kind of the opposite direction for the same condition
+  magnitude?: { from: string, scale?: 'linear' | 'sqrt' | 'log', domain?: [number, number] }   // the field it measures itself by
+}
+type Salience = 'routine' | 'notable' | 'major'
 ```
 
 A context does not name a contract version; the manifest's `contractVersion` covers it.
 
-**What the fields and kinds mean.** Everything here is optional; without it the viewer infers what it can from keys
-and the encoding profile, and says so.
+**What the fields and kinds mean.** Everything here is optional; without it the viewer infers what it can from keys,
+and says so.
 
-- **Roles** order a node's fields in the viewer: `health`, then `primary` (shown in the summary), `secondary`,
-  `detail`, `identifier`; `hidden` fields are left out of the panels. A field the encoding reads counts as `primary`
-  unless it says otherwise.
+- **Role and show** answer two questions. `role` says what a field means: `health`, `group` (entities sharing the
+  value belong together), `position` (the value places the entity in a space), `identifier`, or `magnitude` (the
+  type's one measure, normalised to 0..1 by `scale` and `domain`; without a domain the value is taken as already
+  normalised). `show` says how prominent it is: `primary` (shown in the summary), `secondary`, `detail`, or `hidden`
+  (left out of the panels). A disclosure value in `role` is read as `show`.
+- **Coordinates.** A position field may say which coordinate it is, so a space can use it whatever the field is
+  called (§6.1). Latitude and longitude are degrees; a value out of range places nothing.
+- **Magnitude from an older profile.** Where a contract 6 or earlier profile sizes one kind from one field, the port
+  makes that field the kind's magnitude, with the rule's scale and domain.
 - **Health.** At most one field per list has role `health`. A node's health is the value's entry in `health`, the
   value itself if it is already on the scale, or `unknown` if it is missing or unmapped. With no health field the
   viewer claims no health at all. The same function (`healthOf` in `semantics.ts`) runs on the server and the viewer.
 - **Kinds** give labels, plurals, relation phrases in both directions, and an activity kind's default outcome. A
   node kind marked `hidden` starts as a hidden layer, with links to its nodes; the viewer can show it from the Layers
   panel or the legend.
+- **Occurrence meaning.** Outcome and salience are independent: a hub reopening is `ok` and `notable`, a delivery `ok`
+  and `routine`. Undeclared, a `warning` or `error` is `notable` and the rest `routine`. A salience read `from` a field
+  takes the activity's attr of that name, else the attr of the node it happens on; a magnitude does the same, else
+  the activity's own `magnitude` over 0..1. `pairs` names a kind that exists, and the two have opposite directions.
 - **Rules.** A field key appears at most once per list, and a kind at most once per kind list.
+- **Changes of health** are the viewer's own occurrences. A delta that worsens a node into `warning` or `critical` is
+  an onset with that outcome (`healthWorsened`); a return to `ok` from either is its recovery (`healthRecovered`).
+  Changes into or out of `unknown` and `inactive` are none, and snapshots never derive them. Each waits two seconds
+  and is dropped if the source sends an occurrence with a direction for the same node within that time, before or
+  after. They are `notable`, or as an entity type's `transitions` says.
 
 **Ontology.** The deployment's types, as data (`src/contract/ontology.ts`):
 
@@ -265,19 +322,27 @@ type Ontology = {
   version: string                       // semantic version, such as 1.0.0
   entities?: Array<{ type: string, label?: string, plural?: string, key: string[], properties?: Property[],
                      layer?: { label?: string, hidden?: boolean },          // how the type's automatic layer starts
-                     encoding?: NodeRule /* without match */ }>             // how its entities look, from any source
+                     identity?: number,                                     // the type's identity slot, 1 to 64
+                     fill?: string,                                         // a nominal property whose values take the fill
+                     transitions?: 'notable' | 'major',                     // how salient its changes of health are
+                     voice?: number,                                        // its slot in the voice set; else its identity slot
+                     facets?: { withhold?: string[], require?: string[],     // operator only: facets never shown, or required
+                                pair?: Partial<Record<Role, string>> },      // the one field that carries a role several share
+                     nativeColours?: boolean,                               // operator only: a node's own `color` is drawn
+                     layout?: { charge?: number } }>                        // operator only: repulsion over the derived one
   relations?: Array<{ type: string, label?: string, inverseLabel?: string, from?: string, to?: string,
-                      display?: 'always' | 'never', encoding?: LinkRule /* without match */ }>
+                      display?: 'always' | 'never', identity?: number, closeness?: Closeness,
+                      layout?: { distance?: number } }>                      // operator only: rest length over the derived one
   occurrences?: Array<{ type: string, label?: string, outcome?: Outcome, on?: string | { from: string, to: string },
-                        properties?: Property[], retain?: { count?: number, ageSec?: number } }>
-  intents?: Array<{ intent: string, on: string, label: string, description?: string, effect: 'navigate' | 'read' | 'write',
-                    scope?: 'viewer' | 'shared', params?: ParamsSchema, result?: 'details' | 'facts' | 'message',
-                    confirm?: string /* required for write */, decomposition?: 'owner' | 'all' | 'sequence' }>
+                        properties?: Property[], retain?: { count?: number, ageSec?: number }, ...OccurrenceMeaning }>
+  intents?: Intent[]                                                       // as a context declares them (below)
+  sources?: Array<{ source: string, label?: string, identity?: number }>   // how a source reads, and its marks' slot
 }
 type Property = FieldDescriptor & {
   merge?: 'precedence' | 'latest' | 'max' | 'min'   // which source's value is shown; precedence by default
   tolerance?: number                                 // how far numbers may differ before sources disagree
   values?: Record<string, string>                    // what each value means, in the legend and the panels
+  slots?: Record<string, number>                     // each value's identity slot, where a type's fill shows the property
 }
 ```
 
@@ -285,23 +350,42 @@ A type is the `kind` of the nodes, links or activities it describes. Roles add `
 belong together) and `position` (the value places the entity in a space) to those of fields. No source has to
 declare an ontology:
 
-- **Implicit ontology.** Each context's declarations already are one. Every node kind it names in `kinds`, its
-  encoding's `match` or its actions' `match` is an entity type keyed by the node `id`, with the context's node fields
-  as properties; link kinds are relation types, and activity kinds occurrence types with the activity fields. A
-  context that names no kinds has an empty one.
+- **Implicit ontology.** Each context's declarations already are one. Every node kind it names in `kinds` or as an
+  intent's `on` is an entity type keyed by the node `id`, with the context's node fields as properties; link kinds are
+  relation types, and activity kinds occurrence types with the activity fields. A context that names no kinds has an
+  empty one.
 - **Operator ontology.** An optional file, `EVENTSGRAPH_ONTOLOGY_FILE` (default `src/server/ontology.json`; template
   `src/server/ontology.example.json`), validated at startup. A missing file means none; an invalid one is logged and
   ignored.
+- **System ontology.** What Events Graph declares about the types of the sources it ships
+  (`src/server/sources/builtin/ontology.json`), such as each type's identity slot. It patches only types a source
+  names and adds none.
 - **Effective ontology.** The implicit ontologies of every context, merged by type in the order the manifests are
-  listed (the first context to label a type labels it everywhere; properties merge by key), then patched field by
-  field by the operator's ontology, which can also add types. Its version is the operator's, or `0.0.0`. It is served
-  with the manifests (§7).
+  listed (the first context to label a type labels it everywhere; properties merge by key), then patched by the
+  system ontology, then field by field by the operator's ontology, which can also add types. Its version is the
+  operator's, or `0.0.0`. It is served with the manifests (§7).
+- **Identity.** A type's identity slot places it in the theme's identity palette: the declared slot, else a stable
+  hash of the type's name, never arrival order. A node's own `color` is drawn instead only where its type has
+  `nativeColours`, for things known by colour (transit lines, parties).
+- **Layout.** The operator's ontology may fix a type's repulsion (`layout: { charge }`, zero or below) or a relation's
+  rest length (`layout: { distance }`), which win over the ones drawn size and closeness give. An operator ontology
+  written before contract 7 keeps a type's fixed `encoding.charge` or `encoding.distance` as its layout; anything else
+  its `encoding` set is dropped and logged.
+- **Nominal values.** A value on a closed scale is drawn by that scale's cues, never by a colour of its own. A value
+  that says what a thing is makes it a type. Otherwise curation may name one nominal property per type as its `fill`:
+  each value then takes the body's fill, by its slot in `slots`, else a hash of the property and value.
+- **Groups.** A `group` field says its entities belong together, and is drawn by enclosure where the group gathers
+  (a view's `hull` layer). Where a group's members are interleaved, as numbers sharing a smallest prime factor are,
+  an outline says nothing, and the value is better a type's `fill`.
 
 **The ontology outranks the source.** The server serves each context with its types applied: kinds take their types'
 labels, plurals and starting visibility (`layer.hidden`), relations and occurrences theirs, and the context's encoding
-ends with each type's look, so it wins. The viewer then reads labels, properties, value labels and the health
-property from the type first; automatic layers take the type's `layer.label`, and a relation displayed `never`
-starts hidden. Two contexts that declare the same type therefore share one label, legend row, layer and look.
+ends with the look the operator's ontology gives each type, so that look wins. The viewer then reads labels,
+properties, value labels and the health property from the type first; automatic layers take the type's
+`layer.label`, and a relation displayed `never` starts hidden. Two contexts that declare the same type therefore share
+one label and layer; they share a look only when the operator's ontology gives the type one, and otherwise each keeps
+its own. The legend lists a colour only where it is drawn: a rule whose colour a later rule with the same match always
+replaces has no row.
 
 - **Merge rules** drive how the composition World chooses a property's value when sources differ, and when they are
   said to disagree. The built-in earthquake world's merge rules are a `Quake` type of this kind.
@@ -311,20 +395,28 @@ starts hidden. Two contexts that declare the same type therefore share one label
   which becomes its implicit occurrence type's; the operator's ontology wins over it. A busy source caps its routine
   kinds this way, so its exceptions stay in the event log.
 - **Intents** in the ontology are declarations, served with it. Translated sources and composites declare the intents
-  they run and how (§5.4).
+  they run and how (§5.4). Every intent a context declares on a type (with `on`) is also an intent of the implicit
+  ontology.
+- **Sources** are named by curation: a source's `label` is how the legend names it, and its `identity` the slot its
+  marks take (§6.2), else a hash of its name. The system ontology names the earthquake agencies.
 
-**Actions** (`src/contract/actions.ts`) say what a viewer can do with an entity beyond looking at it.
+**Intents** (`IntentSchema` in `src/contract/ontology.ts`) say what a viewer or agent may ask beyond looking: of an
+entity, a link or the whole scene. A context declares the intents its source runs; the ontology declares those a
+composite runs over several sources. It is the one declaration since version 8; what earlier versions called an action
+is translated to one at the port (`intentOf` in `actions.ts`), a `kind` in its match becoming `on`.
 
 ```ts
-type ActionDescriptor = {
-  id: string, label: string, description?: string
-  target: 'node' | 'link' | 'scene'
-  match?: Record<string, string | number | boolean>   // as in encoding rules: kind, group, attrs.<key>
+type Intent = {
+  intent: string, label: string, description?: string
+  target?: 'node' | 'link' | 'scene'                  // node by default
+  on?: string                                          // a type: the target's kind
+  match?: Record<string, string | number | boolean>   // further values the target must hold: attrs.<key>
   effect: 'navigate' | 'read' | 'write'
   url?: string                   // navigate only: an RFC 6570 level 1 template
   params?: ParamsSchema          // §4.7
-  result?: 'details' | 'delta' | 'message'            // read and write: what comes back
+  result?: 'details' | 'facts' | 'delta' | 'message'  // what comes back; facts: what was found joins the world
   confirm?: string               // write: what the viewer agrees to
+  scope?: 'viewer' | 'shared', decomposition?: 'owner' | 'all' | 'sequence'   // a composite's reads (§5.4)
 }
 ```
 
@@ -338,10 +430,10 @@ type ActionDescriptor = {
 - **Details document:** at most 12 sections, each `{ title, fields: [{ label, value, unit? }] }` (at most 50),
   `{ title, table: { columns, rows } }` (at most 20 columns and 200 rows), or `{ title, links: [{ title, url }] }` (at
   most 20, http(s) only).
-- **Who decides.** For a configured source, a read runs only if the operator lists it in `actions.allow` in
-  `sources.json`; an action listed in `actions.write` is treated as a write whatever the source declares. Built-in
-  oracles' reads run. Every attempt writes one audit line to the server log (session, oracle, context, feed, action,
-  effect, target, parameter keys but not values, outcome, time).
+- **Who decides.** For a configured source, a read runs only if the operator lists its id in `actions.allow` in
+  `sources.json`; one listed in `actions.write` is treated as a write whatever the source declares. Built-in oracles'
+  reads run. Every attempt writes one audit line to the server log (`audit: 'action'`: session, oracle, context, feed,
+  intent, effect, target, parameter keys but not values, outcome, time).
 
 ### 4.7 Parameters
 
@@ -385,7 +477,7 @@ were added. A remote source's messages carry its own declared version in their e
 | `GET /eventsgraph/v2/manifest` | A manifest (§4.6) |
 | `POST /eventsgraph/v2/contexts/{contextId}/query` | A snapshot message for the params in the JSON body. Used for contexts that do not stream |
 | `GET /eventsgraph/v2/contexts/{contextId}/feed?params=<url-encoded JSON>` | `text/event-stream`. Each event's `event:` is the message `type`, `id:` its `seq`, `data:` the message JSON. Starts with a snapshot |
-| `POST /eventsgraph/v2/contexts/{contextId}/actions/{actionId}` | For a context that declares read actions: body `{ target: { node } \| { link: { source, target } } \| { scene: true }, params }`, answer `{ type: 'details', details }`, `{ type: 'delta', delta, at? }` or `{ type: 'message', text }`. Same auth, timeout and size limit as a query |
+| `POST /eventsgraph/v2/contexts/{contextId}/actions/{intentId}` | For a context that declares read intents (or, before version 8, actions); the path keeps its name for every version: body `{ target: { node } \| { link: { source, target } } \| { scene: true }, params }`, answer `{ type: 'details', details }`, `{ type: 'delta', delta, at? }` or `{ type: 'message', text }`. Same auth, timeout and size limit as a query |
 | `GET /eventsgraph/v2/health` | `{ "ok": true }`. Events Graph does not call it; it is for the operator's monitoring |
 
 The source side uses server-sent events rather than WebSockets because the flow is one-way, SSE is plain HTTP with a
@@ -465,14 +557,15 @@ tools and resources named in its configuration as contexts.
 | Field | Meaning | Default |
 | :-- | :-- | :-- |
 | `transport` | `{ "type": "stdio", command, args?, cwd?, passEnv? }` or `{ "type": "http", url, authTokenEnv? }`. A stdio server gets a minimal environment plus only the variables in `passEnv` | — |
-| `contexts[]` | Each names a `tool` or a `resource`, with optional `label`, `mapping`, `encoding`, `subscribe` (resources only), `fields`, `kinds`, `actions` and `actionTools` | — |
+| `contexts[]` | Each names a `tool` or a `resource`, with optional `label`, `mapping`, `subscribe` (resources only), `fields`, `kinds`, `actions` and `actionTools`. Its `actions` are written as before version 8 and served as intents; an `encoding` is ignored | — |
 | `timeoutMs` | Connect and request timeout | 10000 |
 | `maxMessageBytes` | Largest answer | 1 MiB |
 | `minReadIntervalMs` | A subscribed resource is re-read at most this often; updates during a read cause one more read, not one each | 250 |
 | `fieldPolicy` | As for remote sources | none |
 | `actions` | As for remote sources | none |
 
-A context's `actions` are descriptors (§4.6). Each one that runs on the server needs an `actionTools` entry naming
+A context's `actions` are written as descriptors from before version 8 and served as intents (§4.6). Each one that
+runs on the server needs an `actionTools` entry naming
 the `tool` to call, optional `arguments` (a JMESPath expression over `{ target, params }`), and an optional `result`
 mapping: `details` (JMESPath to a details document) or `nodes` and `links` (JMESPath to nodes and links to add). Without
 `result` the tool must answer in the contract.
@@ -509,8 +602,8 @@ export const example = defineOracle({
     streamable: true,
     params: { type: 'object', properties: { rate: { type: 'integer', minimum: 1, maximum: 20, default: 5 } } },
     fields: { node: ['status'] },        // attrs keys this context sends; others are dropped
-    actions: [{                          // optional: each declared action with the code that answers it
-      action: { id: 'describe', label: 'Describe', target: 'node', effect: 'read', result: 'details' },
+    intents: [{                          // optional: each declared intent with the code that answers it
+      intent: { intent: 'describe', label: 'Describe', effect: 'read', result: 'details' },
       run: async (target) => ({ type: 'details', details: { sections: [{ title: 'Facts', fields: [{ label: 'Id', value: (target as { id: string }).id }] }] } }),
     }],
     open: (params, sink) => {
@@ -547,9 +640,9 @@ Register it in `src/server/sources/inprocess/index.ts`. The examples:
   maps both `radius` and `angle` with `constraint: 'pin'`, so every node is fully pinned and the layout stops after
   one tick. It answers `factor` from the node id alone, without an open feed.
 
-**Per viewer.** `open` and each action's `run` receive a third argument, the subscriber (`{ session, feed }`): the
-viewer the feed or action is for. A context that keeps state per viewer, such as a World keeping each viewer's
-overlay out of everyone else's scene, keys it on this; an action runs with the same subscriber as the feed it was
+**Per viewer.** `open` and each intent's `run` receive a third argument, the subscriber (`{ session, feed }`): the
+viewer the feed or intent is for. A context that keeps state per viewer, such as a World keeping each viewer's
+overlay out of everyone else's scene, keys it on this; an intent runs with the same subscriber as the feed it was
 asked from.
 
 **Operator controls.** A context may list `controls`: changes to Events Graph's own shared state for that context,
@@ -559,8 +652,26 @@ viewers cannot run them. The operator runs them over HTTP when `EVENTSGRAPH_OPER
 ```text
 GET  /api/operator/controls                             → { controls: [{ oracle, context, controls: [{ id, label, description?, params? }] }] }
 POST /api/operator/controls/<oracle>/<context>/<id>     body { params } → { ok: true, text } | { ok: false, reason }
+GET  /api/operator/gaps                                 → { gaps: Gap[] }
      Authorization: Bearer <EVENTSGRAPH_OPERATOR_TOKEN>
 ```
+
+**Gaps** are what the served manifests leave viewers to guess, for the operator to close (`Gap` in
+`src/contract/gaps.ts`): a field said by key alone, whose meaning and prominence the viewer infers
+(`{ kind: 'inferred', of: 'field', oracle, context, entity, property }`), and an activity kind with no `outcome`,
+which the viewer takes as ok (`{ kind: 'inferred', of: 'outcome', oracle, context, occurrence }`). They
+are read from the manifests as viewers receive them, after the operator's ontology and the field policy. An older
+manifest's profile channels, which contract 7 no longer reads, are listed too, with how many rules set each
+(`{ kind: 'dropped', of: 'presentation', oracle, context, channel, count }`). Across the deployment's ontology
+(`curationGaps` in `src/compose/gaps.ts`):
+
+- a facet the operator requires for a type (`facets.require`) that the type's declared fields cannot earn, with the
+  contexts whose types declare the missing role (`{ kind: 'missing', of: 'ingredient', type, facet, role,
+  couldSupply }`);
+- a role the viewer reads from one field (health, magnitude, a position naming a coordinate) that several of a type's
+  fields carry, with no `facets.pair` saying which (`{ kind: 'unpaired', of: 'role', type, role, properties }`);
+- types one context shows in the same identity colour (`{ kind: 'shared', of: 'identity', oracle, context, slot,
+  types }`).
 
 Params are checked against the control's schema (§4.7). One control runs at a time across the server, and every
 attempt writes one audit line (`audit: 'control'`) with the oracle, context, control, parameter keys and outcome.
@@ -569,7 +680,7 @@ Without the token, the routes answer 404 and no control runs.
 In the browser, a page opened with `?operator` offers *Operator sign-in* in the status bar. The token is checked
 against `GET /api/operator/controls` and kept in that tab's session storage until sign-out; a token the server refuses
 is forgotten. The *Operator* menu then lists each control, one entry per value of a control whose only parameter is an
-enumeration (*Disconnect an agency: usgs*). Controls with other parameters are left to the HTTP API.
+enumeration (*Disconnect an agency: usgs*), and then the gaps. Controls with other parameters are left to the HTTP API.
 
 ### 5.4 Translated source (configuration)
 
@@ -630,13 +741,14 @@ regions placed at their quakes, Nearby as an intent, and links out to each agenc
 `quakes` replaces it. Built-in sources' reads run without an allow-list, as in-process oracles' do.
 
 **Intents.** A translated source or composite declares the read intents it runs (`intents`, each as the ontology
-declares one: `intent`, `on` a type, `label`, `params`, `scope`, `result`, `decomposition`). Each is an action of the
-context, on nodes of its type; a `details` intent answers with a details document, any other with a line of text.
+declares one: `intent`, `on` a type, `label`, `params`, `scope`, `result`, `decomposition`). Each is one of the
+context's intents, on nodes of its type; a `details` intent answers with a details document, any other with a line of
+text.
 
 - **Bindings.** In a translated source, an input's `operations` perform an intent: an endpoint whose URL may read
   the target's merged properties (`{=target.lat}`), that input's own (`{=own.id}`) and the intent's params
-  (`{=params.radiusKm}`), with bindings for the answer. In a composite, `bindings` name the member action that
-  performs it.
+  (`{=params.radiusKm}`), with bindings for the answer. In a composite, `bindings` name the member intent that
+  performs it (under its older key, `action`).
 - **Routing.** `decomposition: all` (the default) asks every bound source; `owner` the first bound source that
   contributes the entity. Sources run in parallel, each within 20 s by default. What they find joins the asking
   viewer's overlay, or the shared World for `scope: shared`.
@@ -647,7 +759,8 @@ context, on nodes of its type; a `details` intent answers with a details documen
   and completed with how many entities were added.
 - **Details.** A translated source's and a composite's built-in `describe` attributes values to sources; a composite
   also fans out to each member that has its own `describe` and adds its answer under the member's name.
-- **Links out per source.** A translated source's `context.actions` takes navigate actions; projection `attrs` can read
+- **Links out per source.** A translated source's `context.actions` takes navigate links, written as before version 8
+  and served as intents; projection `attrs` can read
   `bySource.<input>.<property>`, so each link names the right source's id.
 
 **Composite contexts.** `composites` in `sources.json` lists contexts of the composite oracle (id `composite`), each
@@ -671,11 +784,11 @@ merging member contexts of any other sources into one World (a composite cannot 
   `ended`, `disconnected`), `received`, `lastPayloadAt`, `error`, and `evicted`.
 - **Entity cap.** At most `cap` entities are shown, the longest known first; each member's `Source` node says how
   many of its entities are over the cap.
-- **Details.** The built-in `describe` action answers with attribution: the values shown and who reported the entity,
+- **Details.** The built-in `describe` intent answers with attribution: the values shown and who reported the entity,
   what each member said, where members disagree, and how the reports were matched.
-- **Member actions.** A member's read and navigate actions on nodes appear as `<member>.<action>`. They run on the
-  member that holds the entity, through its action broker and policy. What a delta answer adds goes to the asking
-  viewer's **overlay** only (the action answers with a message), merged over the shared World in a World of that
+- **Member intents.** A member's read and navigate intents on nodes appear as `<member>.<intent>`. They run on the
+  member that holds the entity, through its broker and policy. What a delta answer adds goes to the asking viewer's
+  **overlay** only (the intent is served as a `facts` read and answers with a message), merged over the shared World in a World of that
   viewer's own, and gone when their feed closes; other viewers never see it. Writes never pass through a composite.
 - **Operator controls.** *Disconnect a source* closes a member and retracts exactly its facts for every viewer;
   *Reconnect a source* opens it again.
@@ -691,7 +804,8 @@ and link checks are `src/compose/policy/`, which the browser applies to what it 
    source that sends more than 20 invalid payloads in one feed is given up on: the feed ends with
    `invalid-payloads`. An invalid **snapshot** ends the feed at once with `invalid-snapshot`.
 3. **`attrs` are filtered.** Only allowed keys reach a browser: the context's declared `fields` for an in-process
-   oracle, the configured `fieldPolicy` for a remote or MCP source. With neither, every `attrs` key is dropped.
+   oracle, the configured `fieldPolicy` for a remote or MCP source. With neither, every `attrs` key is dropped. A
+   node's `provenance` (§4.1) is a field, not an attr, so the policy leaves it.
 4. **Links.** A node `url` that does not start with `http://` or `https://` is removed; the node is kept and the feed
    goes on. Each removal counts as invalid in the feed's health and is logged once per feed.
 5. **Rate.** Payloads over the source's rate are dropped. `complete` and `error` are never dropped, so a feed can
@@ -712,12 +826,18 @@ events, a websocket) or a file they choose (JSON or JSON lines), and further con
 
 - **Formats.** A *graph* is a contract snapshot's graph or `{ nodes, links }`; each answer replaces the last.
   *Bindings* are a translation (§5.4, the `translate` of an input) as JSON; translated facts gather across answers.
+  They may come as `{ translation, ontology }`: the bindings and the types they produce, with what each field means.
+  The types apply for that viewer only, beneath the deployment's ontology: they add types and properties and never
+  override them. A file whose fields say they are latitude and longitude can then share a map with any other source.
 - **Merge.** The current feed, any added contexts and the browser's own sources are merged by the same World the
   server uses (`src/compose/`), by entity type and key, with the server's values first. Resolvers that need a server,
   such as service lookups, do not run in the browser.
-- **Ids.** An entity the server sent keeps the server's id and fields, so actions, selection and the server's later
-  deltas still apply to it. An entity only the browser has is named `browser:<type>:<key>`. Every node carries an attr
-  `via`: `server`, `fetched by this browser`, or `server + this browser`.
+- **Ids.** An entity the server sent keeps the server's id and fields, so intents, selection and the server's later
+  deltas still apply to it. An entity only the browser has is named `browser:<type>:<key>`. Every node carries its
+  `provenance` (§4.1): the sources the server's own provenance names, else `_feed` for the open
+  feed's source, which the viewer reads as that oracle; an added context by its label; and each source the browser
+  reads by its label. Partial is worked out again over the composed world, so a type the browser adds a source for
+  is partial wherever that source is missing.
 - **Messages.** Until something is added, the feed's messages reach the scene unchanged. From the first addition, the
   browser sends its own snapshot and deltas, on the current feed's id with seqs that keep rising from the last one the
   scene saw; occurrences from bindings become activities. Removing everything leaves the composed stream running on
@@ -726,7 +846,7 @@ events, a websocket) or a file they choose (JSON or JSON lines), and further con
   limits and no field policy, and is cut to 5000 entities per source. URLs must be `http(s)` (`ws(s)` for a
   websocket). What the browser can fetch is up to the other site's CORS headers; a refused read is shown as failed.
 - **Asking the server.** Only entities with the server's ids can be asked of it: the source's `describe` answer is
-  not fetched and read actions are not offered for `browser:` entities, though their links out are.
+  not fetched and read intents are not offered for `browser:` entities, though their links out are.
 - **Added contexts** are extra feeds on the same connection (§7), so the limit of 4 open feeds counts them.
 
 Composition runs in a web worker (`src/client/world/`), or on the page where there is none.
@@ -736,14 +856,24 @@ Composition runs in a web worker (`src/client/world/`), or on the page where the
 ### 6.1 Layout
 
 A force layout (d3-force-3d in a Web Worker) positions nodes in 3D. Links pull their ends together and every node
-repels the others, so connected clusters gather on their own. `val` sets a node's drawn size, not its place. An
-encoding profile can set a node's repulsion (`charge`) and a link's rest length (`distance`). A delta moves only the
-nodes near the change; the rest of the layout holds still.
+repels the others, so connected clusters gather on their own. `val` sets a node's drawn size, not its place. A
+node's repulsion follows its drawn size, so a larger body keeps more room and a plain one the layout's default; a
+link's rest length follows its relation
+type's `closeness` (`tight`, `close`, `normal`, `loose`), or the layout's default where none is declared. The
+operator's ontology may set either as a number on a type (`layout.charge`, `layout.distance`), which wins. A delta
+moves only the nodes near the change; the rest of the layout holds still.
 
 To cluster entities, link them. For a hierarchy, link children to a root.
 
+**Earned spaces.** The viewer offers spaces of its own once the data has earned them, by role and never by field
+name: *Map* and *Globe* when at least half of what is shown carries a latitude and a longitude, with *Network* beside
+them as the way back to the plain layout. Their ground is drawn in the theme's ground colours. Nodes a map cannot place
+are left to the layout, which draws them towards located neighbours along their relations. Earning never changes the
+view a context opens on.
+
 **Views.** A context can declare views that place nodes by their properties instead of leaving them to the layout
-(`views` in the manifest, `src/contract/view.ts`; the first opens by default). A view has:
+(`views` in the manifest, `src/contract/view.ts`; the first opens by default). A declared view with the id of an
+earned space (`network`, `map`, `globe`) patches it. A view has:
 
 - **a space:** *cartesian*, where each mapped axis is pinned to a property's value or pulled towards it by a
   positioning force, and the other axes stay under the layout; *spherical*, which pins nodes by latitude, longitude
@@ -770,7 +900,8 @@ type ViewSpec = {
   unplaced?: 'free' | 'shell', foundation?: FoundationSpec[], layers?: LayerSpec[],
   navigation?: { desktop?: 'orbit' | 'fly', headset?: 'grab' | 'teleport' | 'fly' },
 }
-type AxisSpec = { property: string, scale?, order?, domain?: [number, number], range?: [number, number], constraint?: 'pin' | 'pull', label?, unit? }
+type AxisSpec = { property?: string, coordinate?: Coordinate,   // exactly one: a property, or a coordinate read from whichever field each type declares
+                  scale?, order?, domain?: [number, number], range?: [number, number], constraint?: 'pin' | 'pull', label?, unit? }
 type FoundationSpec = { id, label?, hint?, primitive: 'axis' | 'grid' | 'shells' | 'bands' | 'surface' | 'lines' | 'areas' | 'labels' | 'image',
                         asset?: string, generate?: { step?, values?, axis?, labels? }, style?: { color?, opacity?, dashed? }, visible?, distance? }
 type LayerSpec = { id, label?, band?: 'data' | 'derived', of?: 'nodes' | 'links', select?: { type?: string | string[], where?: Record<string, scalar> },
@@ -780,6 +911,10 @@ type LayerSpec = { id, label?, band?: 'data' | 'derived', of?: 'nodes' | 'links'
 
 Axes, selections and filters name ontology types (a node's `kind`) and properties (its `attrs` keys). A view patches
 the viewer's automatic layers by their ids: `type:<type>`, `relation:<type>` and `overlay`.
+
+A `style.color` names a ground role (`ground.line`, `ground.border`, `ground.land`, `ground.grid`, `ground.surface`,
+`ground.boundary`, `ground.band`, `ground.drop`), which the viewer's theme gives a value, or is a CSS colour drawn as
+given. A role the theme does not have leaves the default colour. The built-in sources name roles only.
 
 **The operator's say.** In `sources.json`:
 
@@ -827,59 +962,72 @@ In a headset, a controller's menu button (B or Y on Meta Touch, menu on others) 
 
 ### 6.2 Default encoding
 
-Without a profile, or for any channel a profile does not set:
+Every context is drawn from meaning alone, the same way for every source:
 
 | Channel | Comes from |
 | :-- | :-- |
-| Node size | `val` (larger values draw larger); icon nodes have a fixed size |
-| Node colour | `color` if set, else a colour per `group`, assigned in order of first use from a 12-colour palette |
+| Node colour | `color` where the type has `nativeColours`, else the type's `fill` property's value where it names one, else the type's identity: its slot (§4.6) in the theme's identity palette |
+| Node size | The type's magnitude, from small to large; else `val`; else small and plain; icon nodes have a fixed size |
+| Node repulsion and link rest length | From the node's size and the relation type's `closeness` (§6.1) |
+| Node ring and label priority | Health, as §6.3 describes; a larger magnitude also keeps its label longer |
 | Node icon | `icon` |
-| Link colour | A palette colour per `val` |
-| Activity colour | By the kind of the link's source node (or the node, for a node activity): `user` green, `service` red, otherwise that node's colour |
-| Activity shape | A small particle along a link; a pulse the size of the node on a node |
-| Activity duration | 1.6 s, or the activity's `durationMs` |
-| Activity sound | A short positional sound at the activity |
+| Node band | Marks side by side across the lower core, at most four positions: while fewer sources report a node than report its type, a mark per reporting source in that source's identity colour; where its sources disagree, the theme's warning colour in the last position. Nothing at normal |
+| Node core | Unfilled, a rim with an open centre, for a node known only by reference (`provenance.stub`) |
+| Link colour | The relation type's identity |
+| Activity colour | The node's colour when the outcome is ok; the theme's warning or error colour otherwise |
+| Activity size | By salience: `notable` 1.8 times and `major` 2.6 times a `routine` particle or pulse; a magnitude grows it within its tier by up to 40%, so every pulse of a lower tier stays smaller than every pulse of a higher one |
+| Activity shape | A small particle along a link; a pulse the size of the node on a node; a diamond for an error |
+| Activity duration | By salience: 1.6 s `routine`, 2.5 s `notable`, 4 s `major`; or the activity's `durationMs` |
+| Activity sound | A cue from meaning (below), at the activity's node |
 
-### 6.3 Encoding profiles
+Its legend is generated from the same grammar: kinds in their identity colours, the sources marked in some band
+(*Reported by*) and the disputed mark, nodes known only by reference, health and outcomes as drawn, the field
+each type's size measures, and every cue the context's activity kinds can sound, each with a play button.
 
-A context's manifest can carry an encoding profile (`src/contract/encoding.ts`). Rules apply in order; a later rule
-overrides an earlier one for each channel it sets, and channels no rule sets keep the default.
+**Sound.** A cue is chosen by what an activity means, never by its kind's name:
 
-```ts
-type EncodingProfile = {
-  nodes?:      Array<{ match?, size?, color?, charge?, emphasis?, icon? }>
-  links?:      Array<{ match?, color?, distance?, width? }>
-  activities?: Array<{ match?, particle?: { color?, width?, speed? }, pulse?: { color?, scale?, decayMs? }, sound?: { url, volume? } }>
-}
-```
+| Meaning | Sound |
+| :-- | :-- |
+| Salience | `routine`: no cue of its own, a quiet grain in the background, thinned to a few a second, and above about eight a second a soft bed instead. `notable`: two notes. `major`: three notes, louder, repeating every ten seconds until acknowledged |
+| Outcome | The interval: a fifth for `ok`, a fourth for `warning`, a semitone with amplitude roughness for `error` |
+| Direction | An onset falls, a recovery rises; without one the two notes sound together |
+| Magnitude | Louder within the tier, never as loud as the tier above |
+| The node's type | The voice: one of six synthesised timbres, by the type's `voice`, else its identity slot |
 
-- **`match`**: every key must equal the entity's value. Keys are fields (`kind`, `group`, …) or `attrs.<key>`.
-- **`emphasis`** is label priority: when there are more nodes than labels, the most emphasised keep theirs. Unhealthy
-  nodes get at least 1 (warning) or 2 (critical).
-- **Number channels** (`size`, `charge`, `emphasis`, `distance`, `speed`, `volume`) take a number, or a mapping
-  `{ from, scale?: 'linear' | 'sqrt' | 'log', domain?: [min, max], range: [from, to] }`. `from` names a field such as
-  `val`, `magnitude` or `attrs.weight`; values outside the domain clamp to the ends of the range; the domain defaults
-  to `[0, 1]`.
-- **Colour channels** take a CSS colour, or `{ from, map: { value: colour }, default?, labels?: { value: text } }`;
-  `labels` name the values in the legend.
-- **`particle`** shapes activities on links, **`pulse`** activities on nodes, **`sound`** both. `speed` is the
-  fraction of the link travelled per frame at 60 frames per second.
-- **URLs** (`icon`, `sound.url`) must be paths on Events Graph itself; a profile cannot make a browser fetch from
-  elsewhere.
-- **`width`** is accepted but not drawn: the engine draws links as 1-pixel lines.
+A major cue always gets one of the eight voices, taking the lowest, oldest one; a notable cue never takes a major's.
+Repeats of one meaning at one node close together merge, and more than five notable cues in two seconds raise the
+background instead of sounding. The background ducks while a major cue sounds. All these values are provisional,
+until tested with people.
 
-**Meaning on top of the profile.** When a context declares a health field (§4.6), Events Graph adds two cues to
-whatever the profile draws, with one fixed palette for every source: a ring inside the node's edge (warning: amber,
-single; critical: red, double; unknown: grey, dashed; ok: none) and label emphasis, so unhealthy nodes keep their
-labels at distances where healthy ones lose theirs. Inactive nodes are dimmed. An activity whose outcome is `error`
-(§4.3, §4.6) is drawn as a diamond rather than a dot, so errors differ by shape and not only by colour. The legend
-explains both.
+A major occurrence waits for the viewer to acknowledge it: by selecting its node, from the status bar's chip, the
+event log's row or the headset's Layers page, or when the kind it `pairs` with arrives at the same node. Only the
+newest waiting one repeats. Acknowledgement is per viewer and lasts for the session; rooms do not share it. The viewer
+also has its own cues in a reserved voice without position: a context's first snapshot (unless the operator set
+`INIT_GRAPH_LOAD_SOUND_URL`, which plays instead), the connection lost and back, a payload or feed refused, and an
+action's answer. The sound controls (mute, volume, major cues only, background) are in the status bar and on the
+headset's Layers page, remembered in browser storage. Browsers start audio only after a click or key press.
+
+An activity's outcome is its own, else its kind's; a kind that declares none is `ok`, whatever it is called.
+
+### 6.3 Encoding profiles (retired)
+
+Contract 6 and earlier let a context carry an encoding profile: rules mapping fields to size, colour, layout forces,
+particles, pulses and sound (`EncodingProfileSchema`, kept in `src/contract/encoding.ts` to read older manifests).
+Contract 7 retires it, so one meaning looks and sounds the same from every source: sources say what their data means
+(§4.6), and the viewer draws it (§6.2).
+
+A source declaring `'7'` with an `encoding` is refused. An older manifest's profile is translated at the port: a size
+rule that sizes one kind from one field becomes that kind's `magnitude`; every other channel is dropped, logged once
+per context, and listed on the operator's gaps (`{ kind: 'dropped', of: 'presentation', oracle, context, channel,
+count }`). An operator's configuration that still names an `encoding` for a composite, translated or MCP context is
+treated the same way.
 
 ### 6.4 Interaction
 
 - **Hover** brightens a node or link and, after a short delay, shows a card with its title, kind and up to three
   values.
-- **Select** (click, gaze or controller trigger) a node: it is drawn in the active colour at 1.3× size, the camera
+- **Select** (click, gaze or controller trigger) a node: it is drawn at 1.3× size in its own colour, with its health
+  ring, and a halo in the focus colour outside its edge; the focus colour is used for nothing else. The camera
   moves to it, and the right-hand panel shows it: its key fields and what each sets in the encoding, its other
   fields, its connections with direction and kind, and its activity in the last minute. A click on a link selects the
   link. A click on empty space, <kbd>Esc</kbd> in the HUD, or ✕ clears the selection.
@@ -889,8 +1037,7 @@ explains both.
 - **Isolate** keeps the selected entity and its neighbours bright and dims the rest.
 - **Filter by kind** (the kind rows of the legend in the panel's Overview) hides nodes of a kind, with their links and
   activities, including nodes that arrive later.
-- **Legend.** The Overview reads the encoding back: every colour a rule sets, what sets size, how activities look,
-  and a sampled row for nodes no rule colours.
+- **Legend.** The Overview's legend is generated from the grammar (§6.2).
 - **Events.** The dock along the bottom lists activities and graph changes as they arrive, newest first, with an
   errors-only filter and pause.
 - **Moving.** A context without a view flies: drag to look, arrow or WASD keys to move. A view can orbit instead:
@@ -931,7 +1078,7 @@ warns at startup when that address is not loopback.
 | server → viewer | `feedMessage` | a message (§4.4) | — |
 | server → viewer | `feedRejected` | `{ feed, type, reason }` | — |
 | server → viewer | `feedEnded` | `{ feed, status: 'completed' \| 'failed' \| 'closed', reason? }` | — |
-| viewer → server | `runAction` | `{ feed, action, target, params?, by? }` | `{ ok: true, result: { type: 'details', details } \| { type: 'delta', changed } \| { type: 'message', text } }` or `{ ok: false, reason }` |
+| viewer → server | `runIntent` | `{ feed, intent, target, params?, by? }` | `{ ok: true, result: { type: 'details', details } \| { type: 'delta', changed } \| { type: 'message', text } }` or `{ ok: false, reason }` |
 | server → viewer | `feedHealth` | `{ feed, received, applied, invalid, rateLimited, rejected, lastPayloadAt?, sourceAt? }` | — |
 | server → viewer | `agentCommand` | a command (§8) | the page's answer |
 | viewer → server | `assistantOffer` | — | `{ offered: false }` or `{ offered: true, model, capabilities? }` |
@@ -949,10 +1096,10 @@ warns at startup when that address is not loopback.
   `applied` (accepted by the session), `invalid` (outside the contract, or a link removed), `rateLimited` and
   `rejected` (refused by the graph rules). It is sent at most once a second per feed, only after a count changed.
   Shapes: `src/contract/viewer.ts`.
-- **Actions.** `runAction` runs a declared action (§4.6) on a node or link the feed has sent, or on the scene. A
+- **Intents.** `runIntent` runs a declared intent (§4.6) on a node or link the feed has sent, or on the scene. A
   target the feed never sent is refused, so a viewer cannot probe ids. A `delta` answer arrives as an ordinary
   `feedMessage` with the next `seq`; the acknowledgement says how many changes it carried. A session may have at
-  most 4 actions running and start at most 5 a second. Actions the viewer's in-app assistant asks for carry
+  most 4 runs going and start at most 5 a second. Runs the viewer's in-app assistant asks for carry
   `by: 'assistant'` and have a budget of their own, at most 2 running and 2 a second, so they never use up the
   viewer's; audit lines name `assistant` as the caller.
 - **Model proxy.** When the operator sets `EVENTSGRAPH_ASSISTANT_MODEL_URL` and `EVENTSGRAPH_ASSISTANT_MODEL`, the
@@ -972,7 +1119,7 @@ warns at startup when that address is not loopback.
   feed, oracle, context, parameter keys but not values, the outcome, the reason for a refusal or failure, and how
   long the feed was open.
 
-**HTTP.** `GET /api/oracles` answers `{ contractVersion: '5', oracles: Manifest[], withheld, ontology }`: every oracle
+**HTTP.** `GET /api/oracles` answers `{ contractVersion: '8', oracles: Manifest[], withheld, ontology }`: every oracle
 that can be reached, with a valid manifest, its fields narrowed to the field policy (§5.5), and the effective
 ontology over them (§4.6). The viewer checks `contractVersion` before anything else and refuses a server that speaks
 another version, or does not say.
@@ -996,20 +1143,19 @@ adds to the viewer's overlay).
 | Tool | Does |
 | :-- | :-- |
 | `list_sessions` | Sessions that allow agent control, with their open feeds (`feed`, `oracle`, `context`, `status`) |
-| `list_oracles` | Oracles, their contexts, each context's params and its read actions |
+| `list_oracles` | Oracles, their contexts, each context's params and its read intents |
 | `open_feed` | `{ oracle, context, params? }`. The viewer's page opens the feed the way the HUD does, so it is checked and encoded the same way, and the HUD shows the context with the agent's params. Answers with the feed id and `receiving`, `completed`, `failed` (with the reason) or `waiting` |
 | `close_feed` | Closes the session's feeds; the scene keeps what it shows |
 | `focus_node` | `{ node }`, an id or an exact label. Selects the node and moves the camera to it |
 | `filter_kinds` | `{ kinds? }`. Shows only nodes of those kinds; no kinds shows all. Opening another context clears it |
 | `describe_scene` | `{ kind?, limit? }`. Node and link counts, counts by kind, the selected node, the filter, the open feeds, the view and the views to choose from, health counts, the entities in the worst state, and a list of nodes |
-| `describe_entity` | `{ node? \| link? }`, a node id or exact label, or link ends. What the details panel shows: fields with labels and units, connections, recent activity and the read actions it offers |
+| `describe_entity` | `{ node? \| link? }`, a node id or exact label, or link ends. What the details panel shows: fields with labels and units, connections, recent activity and the read intents it offers |
 | `find` | `{ query, limit? }`. Nodes whose label or id matches, ranked as the HUD's Find box ranks them |
 | `recent_events` | `{ node? \| link?, kind?, entry?, errors?, seconds?, limit? }`. What the viewer's live stream brought, newest first, from the last 500 entries the page's event log keeps: events with their kind, nodes or link, magnitude, attributes and error flag, and nodes `added`, `removed` or `changed`, with counts by kind. `entry` is `activity`, `added`, `removed` or `changed`; `limit` is at most 100, 20 if left out. When `kind` is not in the log, the answer lists the kinds that are |
 | `choose_view` | `{ view }`. Switches to one of the open context's views |
 | `home` | Moves the camera back to the view's home position |
-| `run_action` | `{ action, node? \| link?, params?, feed? }`. Runs a read action the context declares (`list_oracles` lists them), under the same policy as a viewer's; a delta answer is applied to the viewer's scene |
 | `query_world` | `{ type?, where?, limit?, feed? }`. The entities the viewer's feed holds (the shared world and their overlay), by type and property values |
-| `run_intent` | `{ intent, node, params?, feed? }`. Runs a read intent on an entity and answers with each source's outcome; what it finds joins the viewer's overlay |
+| `run_intent` | `{ intent, node? \| link?, params?, feed? }`. Runs a read intent the context declares (`list_oracles` lists them) on a node, a link or the scene, under the same policy as a viewer's. A delta answer is applied to the viewer's scene; a composite's intent answers with each source's outcome, and what it finds joins the viewer's overlay. It replaces `run_action` (contract 8) |
 
 ## 9. Rooms and presence
 
@@ -1029,11 +1175,11 @@ given: a room carries presence, never graph data. Join from the HUD's Room panel
 
 ## 10. Examples
 
-### 10.1 A manifest with a profile
+### 10.1 A manifest that says what its data means
 
 ```json
 {
-  "contractVersion": "3",
+  "contractVersion": "8",
   "oracle": { "id": "mesh", "label": "Service mesh" },
   "contexts": [{
     "id": "topology",
@@ -1043,26 +1189,30 @@ given: a room carries presence, never graph data. Join from the HUD's Room panel
     "fields": {
       "node": [
         { "key": "status", "label": "Status", "role": "health", "health": { "ok": "ok", "degraded": "warning", "down": "critical" } },
-        { "key": "weight", "label": "Weight", "type": "number", "role": "primary" }
+        { "key": "weight", "label": "Weight", "type": "number", "role": "magnitude", "show": "primary", "scale": "sqrt", "domain": [1, 10] }
       ],
       "activity": [{ "key": "latencyMs", "label": "Latency", "type": "number", "unit": "ms" }]
     },
     "kinds": {
-      "link": [{ "kind": "calls", "label": "calls", "inverseLabel": "called by" }],
-      "activity": [{ "kind": "error", "outcome": "error" }]
-    },
-    "encoding": {
-      "nodes": [
-        { "match": { "kind": "service" }, "size": { "from": "attrs.weight", "scale": "sqrt", "domain": [1, 10], "range": [3, 9] },
-          "color": { "from": "attrs.status", "map": { "ok": "#3fb950", "degraded": "#d29922", "down": "#f85149" } } }
-      ],
-      "activities": [
-        { "match": { "kind": "error" }, "pulse": { "color": "#f85149", "scale": 1.6, "decayMs": 800 } }
+      "node": [{ "kind": "service", "label": "Service", "plural": "Services" }],
+      "link": [{ "kind": "calls", "label": "calls", "inverseLabel": "called by", "closeness": "close" }],
+      "activity": [
+        { "kind": "request", "outcome": "ok" },
+        { "kind": "outage", "outcome": "error", "salience": "major", "direction": "onset", "pairs": "restored" },
+        { "kind": "restored", "outcome": "ok", "salience": "notable", "direction": "recovery", "pairs": "outage" }
       ]
-    }
+    },
+    "intents": [
+      { "intent": "describe", "label": "Details", "on": "service", "effect": "read", "result": "details" },
+      { "intent": "dashboard", "label": "Open dashboard", "on": "service", "effect": "navigate", "url": "https://dash.example.com/s/{id}" }
+    ]
   }]
 }
 ```
+
+Status draws as a ring, weight as size, `calls` holds services close, requests are a quiet background, and an outage
+sounds a repeating major cue until acknowledged or restored, and a viewer may open its details or its dashboard.
+Nothing here names a colour or a sound.
 
 ### 10.2 A snapshot, a delta and an activity (as a source sends them)
 
@@ -1087,7 +1237,7 @@ given: a room carries presence, never graph data. Join from the HUD's Room panel
 { "type": "activity", "activity": { "id": "a-1", "at": "2026-11-28T12:00:00Z", "kind": "request", "source": "gateway", "target": "svc-1", "magnitude": 0.4, "attrs": { "latencyMs": 312 }, "outcome": "warning" } }
 ```
 
-A viewer receives each with `"contractVersion": "5"`, its feed id and the next `seq` added.
+A viewer receives each with `"contractVersion": "6"`, its feed id and the next `seq` added.
 
 ### 10.3 Shapes for common data
 
@@ -1113,5 +1263,6 @@ A viewer receives each with `"contractVersion": "5"`, its feed id and the next `
 - [ ] End a non-streaming feed with `complete`; end a failing one with `error`.
 - [ ] For a remote source: resume after `Last-Event-ID`, keep `seq` increasing, stop work when the connection closes,
       and send heartbeats.
-- [ ] Optionally add an encoding profile (§6.3) with paths on Events Graph for icons and sounds.
+- [ ] Say what fields mean (`role`: health, magnitude, position with a coordinate, group) and what kinds mean
+      (closeness, outcome, salience, direction): Events Graph draws and sounds them; there is no profile (§6.3).
 - [ ] Check it against the reference examples: `examples/remote-source/` or `examples/mcp-source/`.

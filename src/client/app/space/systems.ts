@@ -1,6 +1,12 @@
 import type { AxisConstraint, PullTarget, WorldTransform } from '../../engine/scene/SceneRenderer'
 import { axisValue } from './scales'
-import { AxisSpec, CompleteView as ViewSpec, Pose, SpaceSpec } from '../../../contract'
+import { AxisSpec, CompleteView as ViewSpec, Coordinate, Pose, SpaceSpec } from '../../../contract'
+
+// Where a node is by coordinate, as its type's position fields say; an axis that names a coordinate reads this.
+export type Coordinates = Partial<Record<Coordinate, number>>
+
+const read = (axis: AxisSpec, a: Record<string, unknown>, c: Coordinates | undefined): unknown =>
+  axis.coordinate ? c?.[axis.coordinate] : axis.property !== undefined ? a[axis.property] : undefined
 
 // The size of a spherical space in scene units: the globe's radius, and the scale of the table's map.
 export const SPHERE_RADIUS: number = 260
@@ -26,11 +32,11 @@ const RING_PIN_STRENGTH: number = 1
 
 const RING_PULL_STRENGTH: number = 0.15
 
-const polar = (space: Extract<SpaceSpec, { system: 'polar' }>, a: Record<string, unknown>): Placement | undefined => {
-  const r = axisValue(space.radius, a[space.radius.property])
+const polar = (space: Extract<SpaceSpec, { system: 'polar' }>, a: Record<string, unknown>, c: Coordinates | undefined): Placement | undefined => {
+  const r = axisValue(space.radius, read(space.radius, a, c))
   if (r === undefined) { return undefined }
-  const height = space.height ? axisValue(space.height, a[space.height.property]) ?? 0 : 0
-  const angle = space.angle ? axisValue(space.angle, a[space.angle.property]) : undefined
+  const height = space.height ? axisValue(space.height, read(space.height, a, c)) ?? 0 : 0
+  const angle = space.angle ? axisValue(space.angle, read(space.angle, a, c)) : undefined
   if (angle !== undefined || Math.abs(r) < 1e-6) {
     const theta = (angle ?? 0) * DEG
     return { constrain: { x: r * Math.sin(theta), y: height, z: -r * Math.cos(theta) } }
@@ -38,8 +44,8 @@ const polar = (space: Extract<SpaceSpec, { system: 'polar' }>, a: Record<string,
   return { constrain: { y: height }, pull: { radius: Math.hypot(r, height), strength: space.radius.constraint === 'pull' ? RING_PULL_STRENGTH : RING_PIN_STRENGTH } }
 }
 
-const radiusFraction = (axis: AxisSpec | undefined, attrs: Record<string, unknown>): number => {
-  const r = axis ? axisValue(axis, attrs[axis.property]) : undefined
+const radiusFraction = (axis: AxisSpec | undefined, attrs: Record<string, unknown>, c: Coordinates | undefined): number => {
+  const r = axis ? axisValue(axis, read(axis, attrs, c)) : undefined
   return r === undefined ? 1 : Math.max(0.05, r)
 }
 
@@ -51,18 +57,18 @@ const radiusFraction = (axis: AxisSpec | undefined, attrs: Record<string, unknow
  *              y down into depth). A polar space holds a node on its ring in the horizontal plane: pinned
  *              outright when an angle is mapped, otherwise by a strong pull with the angle left to the layout. A
  *              cartesian space pins or pulls each mapped axis and leaves the rest to the layout. Undefined when the
- *              space cannot place the node.
+ *              space cannot place the node. Axes that name a coordinate read `coordinates`.
  */
 
-export const place = (space: SpaceSpec, attrs: Record<string, unknown> | undefined): Placement | undefined => {
+export const place = (space: SpaceSpec, attrs: Record<string, unknown> | undefined, coordinates?: Coordinates): Placement | undefined => {
 
   const a = attrs ?? {}
 
   if (space.system === 'spherical') {
-    const lat = axisValue({ ...space.lat, range: undefined }, a[space.lat.property])
-    const lon = axisValue({ ...space.lon, range: undefined }, a[space.lon.property])
+    const lat = axisValue({ ...space.lat, range: undefined }, read(space.lat, a, coordinates))
+    const lon = axisValue({ ...space.lon, range: undefined }, read(space.lon, a, coordinates))
     if (lat === undefined || lon === undefined) { return undefined }
-    const r = radiusFraction(space.radius, a), lambda = wrapDegrees(lon - (space.centreLon ?? 0)) * DEG, phi = lat * DEG
+    const r = radiusFraction(space.radius, a, coordinates), lambda = wrapDegrees(lon - (space.centreLon ?? 0)) * DEG, phi = lat * DEG
     if (space.projection === 'table') {
       return { constrain: { x: lambda * SPHERE_RADIUS, y: (r - 1) * SPHERE_RADIUS, z: -phi * SPHERE_RADIUS } }
     }
@@ -70,13 +76,13 @@ export const place = (space: SpaceSpec, attrs: Record<string, unknown> | undefin
     return { constrain: { x: R * Math.cos(phi) * Math.sin(lambda), y: R * Math.sin(phi), z: R * Math.cos(phi) * Math.cos(lambda) } }
   }
 
-  if (space.system === 'polar') { return polar(space, a) }
+  if (space.system === 'polar') { return polar(space, a, coordinates) }
 
   const constrain: AxisConstraint = {}, pull: PullTarget = {}
   let placed = false
   ;(['x', 'y', 'z'] as const).forEach((axis) => {
     const spec = space[axis]
-    const value = spec ? axisValue(spec, a[spec.property]) : undefined
+    const value = spec ? axisValue(spec, read(spec, a, coordinates)) : undefined
     if (spec === undefined || value === undefined) { return }
     placed = true
     if (spec.constraint === 'pull') { pull[axis] = value } else { constrain[axis] = value }

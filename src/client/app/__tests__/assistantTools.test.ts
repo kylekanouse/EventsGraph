@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { Manifest, RunActionRequest } from '../../../contract'
+import { Manifest, RunIntentRequest } from '../../../contract'
 import { tools } from '../../../contract/tools'
 import { assistantTools } from '../assistantTools'
 import { SceneCommands } from '../../viewmodel/sceneCommands'
@@ -11,7 +11,7 @@ const details = (id: string): EntityDetails => ({
   ref: { node: id }, header: { title: `Title ${id}`, id, kind: 'service', kindLabel: 'Service' },
   summary: [{ key: 'status', label: 'Status', value: 'ok', display: 'ok', role: 'health', basis: 'declared' }],
   fields: [], connections: [{ ref: { node: 'b' }, title: 'B', phrase: 'calls', direction: 'out', requests60s: 0 }], record: {}, actions: [],
-  activity: { counts: {}, errors60s: 0, means: {}, fields: [], recent: [] },
+  activity: { counts: {}, errorKinds: [], errors60s: 0, means: {}, fields: [], recent: [] },
 })
 
 const commands = (): SceneCommands & { restored: unknown[] } => {
@@ -35,8 +35,8 @@ const commands = (): SceneCommands & { restored: unknown[] } => {
 }
 
 const manifest: Manifest = {
-  contractVersion: '4', oracle: { id: 'src', label: 'Source' },
-  contexts: [{ id: 'ctx', label: 'Context', streamable: true, params: { type: 'object', properties: { n: { type: 'integer', minimum: 1, maximum: 5 } } }, actions: [{ id: 'expand', label: 'Expand', target: 'node', effect: 'read', result: 'delta' }] }],
+  contractVersion: '8', oracle: { id: 'src', label: 'Source' },
+  contexts: [{ id: 'ctx', label: 'Context', streamable: true, params: { type: 'object', properties: { n: { type: 'integer', minimum: 1, maximum: 5 } } }, intents: [{ intent: 'expand', label: 'Expand', effect: 'read', result: 'delta' }] }],
 }
 
 const spec = (id: string) => tools().find((s) => s.id === id) as ResolvedToolCall['spec']
@@ -52,14 +52,14 @@ const callOf = (id: string, args: Record<string, unknown> = {}, ref?: EntityRef)
 
 const setup = (overrides: Partial<Parameters<typeof assistantTools>[0]> = {}) => {
   const scene = commands()
-  const sent: RunActionRequest[] = []
+  const sent: RunIntentRequest[] = []
   let clock = 0
   const sleeps: number[] = []
   let key = 'src/ctx'
   const tools = assistantTools({
     commands: scene,
     open: async (request) => { key = `${request.oracle}/${request.context}`; return { ok: true, feed: 'f2' } },
-    runAction: async (request) => { sent.push(request); return { ok: true, result: { type: 'delta', changed: 3 } } },
+    runIntent: async (request) => { sent.push(request); return { ok: true, result: { type: 'delta', changed: 3 } } },
     feed: () => 'f1',
     manifests: () => [manifest],
     contextKey: () => key,

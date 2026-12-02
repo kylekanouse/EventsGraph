@@ -1,4 +1,4 @@
-import { Manifest, OpenFeedAnswer, OpenFeedRequest, RunActionAnswer, RunActionRequest } from '../../contract'
+import { Manifest, OpenFeedAnswer, OpenFeedRequest, RunIntentAnswer, RunIntentRequest } from '../../contract'
 import type ProviderDirectory from '../assistant/directory'
 import { OPENROUTER, listOpenRouterModels, openRouterConnection, openRouterProvider } from '../assistant/openrouter'
 import { finishSignIn, signInUrl } from '../assistant/oauth'
@@ -19,7 +19,7 @@ export interface AssistantDeps {
   commands: SceneCommands
   directory: ProviderDirectory
   open(request: OpenFeedRequest): Promise<OpenFeedAnswer>
-  runAction(request: RunActionRequest): Promise<RunActionAnswer>
+  runIntent(request: RunIntentRequest): Promise<RunIntentAnswer>
   feed(): string | undefined
   manifests(): Manifest[]
   contextKey(): string | undefined
@@ -89,19 +89,20 @@ const catalogueOf = (deps: AssistantDeps): ContextCatalogue => {
     kinds: (context?.kinds?.node ?? []).map((k) => ({ kind: k.kind, label: meaning.kindLabel(k.kind), plural: meaning.kindLabel(k.kind, true) })),
     relations: (context?.kinds?.link ?? []).map((k) => ({ kind: k.kind, label: k.label ?? k.kind })),
     events: (context?.kinds?.activity ?? []).map((k) => ({ kind: k.kind, label: k.label ?? k.kind })),
-    actions: (context?.actions ?? []).filter((action) => action.effect === 'read' && action.id !== 'describe').map((action) => ({ id: action.id, label: action.label, target: action.target, ...(action.description ? { description: action.description } : {}) })),
+    actions: (context?.intents ?? []).filter((intent) => intent.effect === 'read' && intent.intent !== 'describe').map((intent) => ({ id: intent.intent, label: intent.label, target: intent.target ?? 'node', ...(intent.description ? { description: intent.description } : {}) })),
     views: deps.views().options.map(({ id, label }) => ({ id, label })),
     sources: deps.manifests().flatMap((manifest) => manifest.contexts.map((c) => ({ oracle: manifest.oracle.id, context: c.id, label: `${manifest.oracle.label}: ${c.label}` }))),
   }
 }
 
-// The dominant kind's leading nodes: by the field that sets size when one does, else by activity in the last minute.
+// The dominant kind's leading nodes: by its declared measure when it has one, else by activity in the last minute.
 const rankedOf = (deps: AssistantDeps, overview: Overview): SceneFacts['ranked'] => {
   const kind = overview.kinds.find((k) => k.kind)?.kind
   if (!kind) { return undefined }
   const meaning = deps.semantics()
   const sample = deps.commands.queryScene({ kind, limit: 1 }).rows[0]
-  const by = sample?.values.find((value) => meaning.sets('node', value.key)?.includes('size'))?.key
+  const measure = meaning.magnitudeFieldOf(kind)?.key
+  const by = sample?.values.find((value) => value.key === measure)?.key
   if (by) { return { kind, by, rows: deps.commands.queryScene({ kind, sort: by, limit: RANKED }).rows } }
   const rows = deps.commands.queryScene({ kind, limit: 50 }).rows
     .map((row) => ({ row, activity: deps.activity(row.ref) }))
@@ -114,7 +115,7 @@ const rankedOf = (deps: AssistantDeps, overview: Overview): SceneFacts['ranked']
 const describeCall = (deps: AssistantDeps): Describe => (spec, args, ref) => {
   const details: Array<{ label: string, value: string }> = []
   if (spec.id === 'run_read') {
-    const action = deps.semantics().context?.actions?.find((candidate) => candidate.id === args.action)
+    const action = deps.semantics().context?.intents?.find((candidate) => candidate.intent === args.action)
     const target = ref ? deps.entityTitle(ref) : 'the whole scene'
     details.push({ label: 'Read', value: action?.label ?? String(args.action) }, { label: 'On', value: clean(target, 200) }, { label: 'Source', value: deps.title() })
     Object.entries((args.params as Record<string, unknown>) ?? {}).forEach(([key, value]) => details.push({ label: key, value: clean(typeof value === 'string' ? value : JSON.stringify(value), 300) }))
@@ -162,7 +163,7 @@ export const createAssistant = (deps: AssistantDeps): AssistantControls & { disp
 
   const conversation = new Conversation({
     scene,
-    tools: assistantTools({ commands: deps.commands, open: deps.open, runAction: deps.runAction, feed: deps.feed, manifests: deps.manifests, contextKey: deps.contextKey }),
+    tools: assistantTools({ commands: deps.commands, open: deps.open, runIntent: deps.runIntent, feed: deps.feed, manifests: deps.manifests, contextKey: deps.contextKey }),
   })
   conversation.describe = describeCall(deps)
 

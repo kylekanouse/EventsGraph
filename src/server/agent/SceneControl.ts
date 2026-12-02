@@ -1,4 +1,4 @@
-import { Manifest, RunActionAnswer, RunActionRequestSchema } from '../../contract'
+import { Manifest, RunIntentAnswer, RunIntentRequestSchema } from '../../contract'
 import Session, { ActionRunner, SessionEvent } from '../session/Session'
 import SessionRegistry from '../session/SessionRegistry'
 
@@ -7,7 +7,7 @@ export const AGENT_COMMAND_EVENT: string = 'agentCommand'
 export interface SceneControlDeps {
   sessions: SessionRegistry
   manifests(): Promise<Manifest[]>
-  // Without one, agents cannot run actions.
+  // Without one, agents cannot run intents.
   actions?: ActionRunner
   timeoutMs?: number
 }
@@ -91,7 +91,7 @@ export default class SceneControl {
       label: manifest.oracle.label,
       contexts: manifest.contexts.map((context) => ({
         id: context.id, label: context.label, streamable: context.streamable, params: context.params,
-        ...(context.actions?.length ? { actions: context.actions.filter((action) => action.effect === 'read').map(({ id, label, target, params, result }) => ({ id, label, target, params, result })) } : {}),
+        ...(context.intents?.some((intent) => intent.effect === 'read') ? { intents: context.intents.filter((intent) => intent.effect === 'read').map(({ intent, label, target, on, params, result }) => ({ intent, label, target: target ?? 'node', ...(on ? { on } : {}), ...(params ? { params } : {}), ...(result ? { result } : {}) })) } : {}),
       })),
     }))
   }
@@ -186,18 +186,20 @@ export default class SceneControl {
     return { session: session.id, ...await this._ask(session, { command: 'home' }) }
   }
 
-  // Read actions only: the broker refuses writes, and refuses reads the operator has not allowed for the source.
-  async runAction(input: { session?: string, feed?: string, action: string, node?: string, link?: { source: string, target: string }, params?: Record<string, unknown> }): Promise<Record<string, unknown>> {
+  // Read intents only: the broker refuses writes, and refuses reads the operator has not allowed for the source.
+  async runIntent(input: { session?: string, feed?: string, intent: string, node?: string, link?: { source: string, target: string }, params?: Record<string, unknown> }): Promise<Record<string, unknown>> {
     const session = this._resolve(input.session)
-    if (!this._actions) { return { session: session.id, ok: false, reason: 'this server does not run actions' } }
-    const feed = input.feed ?? (session.openFeeds.length === 1 ? session.openFeeds[0].feed : undefined)
-    if (!feed) { return { session: session.id, ok: false, reason: 'name the feed: the session has none or several open' } }
-    const parsed = RunActionRequestSchema.safeParse({
-      feed, action: input.action, params: input.params ?? {},
+    const sub = this._feedOf(session, input.feed)
+    if (!sub) { return { session: session.id, ok: false, reason: 'name the feed: the session has none or several open' } }
+    const declared = (await this._manifests()).find((m) => m.oracle.id === sub.context.oracleId.toLowerCase())?.contexts.find((c) => c.id === sub.context.contextId)?.intents?.find((i) => i.intent === input.intent)
+    if (!declared || declared.effect !== 'read') { return { session: session.id, ok: false, reason: `${input.intent} is not a read intent of this context` } }
+    if (!this._actions) { return { session: session.id, ok: false, reason: 'this server does not run intents' } }
+    const parsed = RunIntentRequestSchema.safeParse({
+      feed: sub.feed, intent: input.intent, params: input.params ?? {},
       target: input.node !== undefined ? { node: input.node } : input.link ? { link: input.link } : { scene: true },
     })
     if (!parsed.success) { return { session: session.id, ok: false, reason: parsed.error.issues.map((issue) => issue.message).join('; ') } }
-    const answer = await new Promise<RunActionAnswer>((resolve) => { void session.runAction(parsed.data, this._actions as ActionRunner, resolve, 'agent') })
+    const answer = await new Promise<RunIntentAnswer>((resolve) => { void session.runIntent(parsed.data, this._actions as ActionRunner, resolve, 'agent') })
     return { session: session.id, ...answer }
   }
 
@@ -217,17 +219,6 @@ export default class SceneControl {
       session: session.id, feed: sub.feed, ok: true, total: matching.length,
       entities: matching.slice(0, limit).map((node) => ({ id: node.id, type: node.kind, label: node.label, properties: node.attrs ?? {} })),
     }
-  }
-
-  // An intent is a read on an entity; this runs one on a node and returns what each source answered.
-  async runIntent(input: { session?: string, feed?: string, intent: string, node: string, params?: Record<string, unknown> }): Promise<Record<string, unknown>> {
-    const session = this._resolve(input.session)
-    const sub = this._feedOf(session, input.feed)
-    if (!sub) { return { session: session.id, ok: false, reason: 'name the feed: the session has none or several open' } }
-    const manifests = await this._manifests()
-    const action = manifests.find((m) => m.oracle.id === sub.context.oracleId.toLowerCase())?.contexts.find((c) => c.id === sub.context.contextId)?.actions?.find((a) => a.id === input.intent)
-    if (!action || action.effect !== 'read' || action.target !== 'node') { return { session: session.id, ok: false, reason: `${input.intent} is not a read intent of this context` } }
-    return this.runAction({ session: session.id, feed: sub.feed, action: input.intent, node: input.node, params: input.params })
   }
 
   async describeScene(input: { session?: string, kind?: string, limit?: number }): Promise<Record<string, unknown>> {

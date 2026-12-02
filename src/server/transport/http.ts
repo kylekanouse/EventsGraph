@@ -3,6 +3,7 @@ import express, { NextFunction, Request, Response, Router } from 'express'
 import OracleRegistry from '../sources/OracleRegistry'
 import requestLogger from '../platform/requestLogger'
 import { CONTRACT_VERSION } from '../../contract'
+import { curationGaps, gapsOf } from '../../compose/gaps'
 
 const digest = (text: string): Buffer => createHash('sha256').update(text).digest()
 
@@ -17,7 +18,7 @@ const operatorOnly = (token: string | undefined) => (req: Request, res: Response
 // The HTTP API under /api: the contract version the server speaks to viewers, the manifests of every oracle that can
 // be reached, how many declared fields the server withholds from viewers, the effective ontology over them all, and
 // the asset catalogue their views name. These sit beside the manifests because a manifest is the source's own.
-// Under /api/operator, the operator's controls.
+// Under /api/operator, the operator's controls, and the gaps: what the served manifests leave viewers to guess.
 export const createApiRouter = (registry: OracleRegistry, operatorToken?: string): Router => {
   const router = express.Router()
   router.use(requestLogger)
@@ -28,6 +29,10 @@ export const createApiRouter = (registry: OracleRegistry, operatorToken?: string
   router.use('/operator', operatorOnly(operatorToken))
   router.get('/operator/controls', (_req: Request, res: Response) => {
     res.json({ controls: registry.listControls() })
+  })
+  router.get('/operator/gaps', async (_req: Request, res: Response) => {
+    const manifests = await registry.manifests()
+    res.json({ gaps: [...gapsOf(manifests), ...registry.droppedGaps(), ...curationGaps(manifests, registry.ontology())] })
   })
   router.post('/operator/controls/:oracle/:context/:control', async (req: Request, res: Response) => {
     try {

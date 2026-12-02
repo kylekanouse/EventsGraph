@@ -26,7 +26,7 @@ describe('the number cloud oracle', () => {
     expect(manifest?.oracle.description).toMatch(/^Mathematics, not measurements/)
     const context = manifest?.contexts.find((c) => c.id === CONTEXT_ID)
     expect(context?.views?.map((v) => v.id)).toEqual(['cloud', 'levels', 'spiral'])
-    expect(context?.actions?.map((a) => a.id)).toEqual(['factor'])
+    expect(context?.intents?.map((i) => i.intent)).toEqual(['factor'])
   })
 
   it('caps the routine kinds in the deployment\'s ontology', () => {
@@ -120,7 +120,7 @@ describe('the number cloud oracle', () => {
     const registry = buildRegistry()
     const feed = await open(registry, { size: 'small' }, 'f-factor')
     const ask = async (node: string) => (await registry.prepareAction(
-      { oracleId: 'numbercloud', contextId: CONTEXT_ID }, { feed: 'f-factor', action: 'factor', target: { node }, params: {} }, { id: node }, { session: 'viewer', by: 'viewer' },
+      { oracleId: 'numbercloud', contextId: CONTEXT_ID }, { feed: 'f-factor', intent: 'factor', target: { node }, params: {} }, { id: node }, { session: 'viewer', by: 'viewer' },
     )).run()
     const answer = await ask('360')
     expect(answer.type).toBe('details')

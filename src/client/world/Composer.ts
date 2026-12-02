@@ -1,9 +1,11 @@
-import { CONTRACT_VERSION, DEFAULT_LIMITS, Link, Message, Node, Payload, Translation } from '../../contract'
+import { CONTRACT_VERSION, DEFAULT_LIMITS, FEED_SOURCE, Link, Message, Node, Payload, Provenance, Translation, provenanceField, provenanceOf } from '../../contract'
 import World, { Contribution, MergedEntity, Props } from '../../compose/World'
 import { deliverable } from '../../compose/IdentityTable'
 import HeldGraph, { factsOf, refOf } from '../../compose/heldGraph'
 import { checkPayload } from '../../compose/policy/payload'
 import { diffGraphs, graphFromJson, isEmptyDelta } from '../../compose/translate/graph'
+import { keepAttrs } from '../../compose/translate/project'
+import { provenances } from '../../compose/provenance'
 import { CompiledTranslation, Occurrence, compileTranslation } from '../../compose/translate/translate'
 import { BROWSER_NODE_PREFIX } from '../viewmodel/composition'
 
@@ -50,7 +52,8 @@ interface Local {
  *              itself, merged by the shared World into one stream for the scene. Until there is something to add it
  *              passes the server's messages through; from then on it sends its own, on the server feed's id with a
  *              seq of its own that keeps rising. Server entities keep the server's ids and fields; entities only this
- *              browser fetched are named `browser:<type>:<key>`, and every node says where it came from (`via`).
+ *              browser fetched are named `browser:<type>:<key>`. Every node carries its provenance as the server's
+ *              projection writes it, with each source this browser reads as one more source.
  *              Entities merge by type and key; resolvers that need a server, such as matching services, do not run.
  *              Local answers pass the same payload checks the server's boundary applies.
  */
@@ -196,11 +199,15 @@ export default class Composer {
     this._recompose(false)
   }
 
-  private _serverIds(): Map<string, Node> {
+  // A server feed's own nodes by type and key, so their fields (provenance among them) survive the merge.
+  private _heldNodes(source: string): Map<string, Node> {
+    const held = source === SERVER ? this._server : this._extras.get(source.slice(EXTRA_PREFIX.length))?.held
     const out = new Map<string, Node>()
-    this._server.nodes().forEach((node) => { const ref = refOf(node); out.set(slot(ref.type, ref.key), node) })
+    held?.nodes().forEach((node) => { const ref = refOf(node); out.set(slot(ref.type, ref.key), node) })
     return out
   }
+
+  private _serverIds(): Map<string, Node> { return this._heldNodes(SERVER) }
 
   private _recompose(snapshot: boolean, occurrences: Occurrence[] = []): void {
     if (!this._composing || !this._feed) { return }
@@ -216,19 +223,32 @@ export default class Composer {
       const own = entity.aliases.map((alias) => servers.get(slot(entity.type, alias))).find((node): node is Node => !!node)
       return own ? own.id : `${BROWSER_PREFIX}${entity.id}`
     }
-    const ids = new Map(world.entities().map((entity) => [entity.id, idOf(entity)]))
-    const nodes = world.entities().map((entity): Node => {
+    const entities = world.entities()
+    const ids = new Map(entities.map((entity) => [entity.id, idOf(entity)]))
+    const held = new Map(sources.filter((source) => !source.startsWith(BROWSER_PREFIX)).map((source) => [source, this._heldNodes(source)]))
+    // The node a server feed sent for this entity, whose provenance says which sources stand behind that feed.
+    const sent = (entity: MergedEntity, source: string): Node | undefined => entity.aliases.map((alias) => held.get(source)?.get(slot(entity.type, alias))).find((node): node is Node => !!node)
+    // The sources a World source stands for: a server feed's own provenance, else the feed; a browser source by label.
+    const namesOf = (entity: MergedEntity, source: string): string[] => {
+      if (source.startsWith(BROWSER_PREFIX)) { return [this._locals.get(source.slice(BROWSER_PREFIX.length))?.spec.label ?? source] }
+      const node = sent(entity, source)
+      if (node?.provenance) { return provenanceOf(node).sources }
+      return [source === SERVER ? FEED_SOURCE : this._extras.get(source.slice(EXTRA_PREFIX.length))?.label ?? source]
+    }
+    const provenance = provenances(entities, (entity) => entity.sources.flatMap((source) => namesOf(entity, source)),
+      (entity) => [...entity.conflicts.map((conflict) => conflict.property), ...entity.sources.flatMap((source) => { const node = sent(entity, source); return node ? provenanceOf(node).disputed : [] })])
+    const nodes = entities.map((entity): Node => {
       const own = entity.aliases.map((alias) => servers.get(slot(entity.type, alias))).find((node): node is Node => !!node)
       const props: Props = { ...entity.props }
       const label = props.label
       delete props.label
-      const fromServer = entity.sources.some((s) => s === SERVER || s.startsWith(EXTRA_PREFIX))
-      const fromBrowser = entity.sources.some((s) => s.startsWith(BROWSER_PREFIX))
-      const via = fromServer && fromBrowser ? 'server + this browser' : fromBrowser ? 'fetched by this browser' : 'server'
-      const attrs = Object.fromEntries(Object.entries({ ...props, via }).slice(0, DEFAULT_LIMITS.maxAttrs))
-      if (own) { return { ...own, attrs } }
+      const reported = provenance.get(entity.id) as Provenance
+      const stub = entity.stub || (entity.sources.length > 0 && entity.sources.every((source) => { const node = sent(entity, source); return !!node && provenanceOf(node).stub }))
+      const attrs = keepAttrs(props)
+      const field = { provenance: provenanceField({ ...reported, stub }) }
+      if (own) { return { ...own, ...(Object.keys(attrs).length ? { attrs } : {}), ...field } }
       const local = [...this._locals.values()].flatMap((entry) => entity.aliases.map((alias) => entry.nodes.get(slot(entity.type, alias)))).find((node): node is Node => !!node)
-      return { ...local, id: ids.get(entity.id) as string, kind: entity.type, label: typeof label === 'string' ? label : entity.key, attrs }
+      return { ...local, id: ids.get(entity.id) as string, kind: entity.type, label: typeof label === 'string' ? label : entity.key, ...(Object.keys(attrs).length ? { attrs } : {}), ...field }
     })
     const serverLinks = new Map(this._server.links().map((link) => [`${link.source}\u0000${link.target}`, link]))
     const links = world.relations().flatMap((relation): Link[] => {

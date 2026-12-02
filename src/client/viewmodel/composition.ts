@@ -1,4 +1,4 @@
-import { OpenFeedRequest } from '../../contract'
+import { Ontology, OpenFeedRequest } from '../../contract'
 import { EntityRef, isNodeRef } from './refs'
 import { Store } from './store'
 
@@ -14,6 +14,8 @@ export interface ComposedSource {
 
 export interface CompositionState {
   sources: ComposedSource[]
+  // Types the viewer's own sources propose: which of their fields carry which meaning. For this viewer only.
+  proposals?: Ontology[]
 }
 
 export interface AddUrl {

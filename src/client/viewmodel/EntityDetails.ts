@@ -41,7 +41,8 @@ export interface EntityDetails {
   withheld?: number
   description?: string
   connections: Connection[]
-  activity: { counts: Record<string, number>, errors60s: number, means: Record<string, number>, fields: ResolvedField[], recent: LogEntry[] }
+  // errorKinds: the kinds among counts whose outcome is an error.
+  activity: { counts: Record<string, number>, errorKinds: string[], errors60s: number, means: Record<string, number>, fields: ResolvedField[], recent: LogEntry[] }
   record: Record<string, unknown>
   actions: AvailableAction[]
   removed?: true
@@ -75,8 +76,8 @@ const nodeTitle = (inputs: DetailsInputs, id: string): string => inputs.semantic
 
 const split = (fields: ResolvedField[]): { summary: ResolvedField[], fields: ResolvedField[] } => {
   const visible = fields.filter((field) => field.role !== 'hidden')
-  const health = visible.filter((field) => field.role === 'health')
-  const primary = visible.filter((field) => field.role === 'primary').slice(0, SUMMARY_PRIMARY)
+  const health = visible.filter((field) => field.meaning === 'health')
+  const primary = visible.filter((field) => field.role === 'primary' && field.meaning !== 'health').slice(0, SUMMARY_PRIMARY)
   const summary = [...health, ...primary]
   return { summary, fields: visible.filter((field) => !summary.includes(field)) }
 }
@@ -85,7 +86,8 @@ const split = (fields: ResolvedField[]): { summary: ResolvedField[], fields: Res
 const activityOf = (inputs: DetailsInputs, key: string): EntityDetails['activity'] => {
   const { fieldMeans, ...activity } = inputs.log.entity(key)
   const fields = Object.keys(fieldMeans).length ? inputs.semantics.fields('activity', fieldMeans).filter((field) => field.value !== undefined && field.role !== 'hidden') : []
-  return { ...activity, fields, recent: inputs.log.recent(key, 10) }
+  const errorKinds = Object.keys(activity.counts).filter((kind) => inputs.semantics.outcomeOf({ kind }) === 'error')
+  return { ...activity, errorKinds, fields, recent: inputs.log.recent(key, 10) }
 }
 
 const sumCounts = (counts: Record<string, number>): number => Object.values(counts).reduce((a, b) => a + b, 0)
@@ -94,7 +96,7 @@ const removed = (ref: EntityRef, previous: EntityDetails | undefined): EntityDet
   ref,
   header: previous?.header ?? { title: isNodeRef(ref) ? ref.node : `${ref.link.source} → ${ref.link.target}`, id: isNodeRef(ref) ? ref.node : linkKey(ref.link.source, ref.link.target) },
   summary: [], fields: [], connections: [], record: previous?.record ?? {}, actions: [],
-  activity: { counts: {}, errors60s: 0, means: {}, fields: [], recent: [] },
+  activity: { counts: {}, errorKinds: [], errors60s: 0, means: {}, fields: [], recent: [] },
   removed: true,
 })
 
@@ -114,7 +116,7 @@ export const buildNodeDetails = (id: string, inputs: DetailsInputs, previous?: E
     return {
       ref: { node: other },
       title: nodeTitle(inputs, other),
-      phrase: semantics.relationPhrase(link.kind, direction),
+      phrase: (link.kinds ?? [link.kind]).map((kind) => semantics.relationPhrase(kind, direction)).join(', '),
       direction,
       requests60s: sumCounts(log.entity(refKey({ link: { source: link.source, target: link.target } })).counts),
     }

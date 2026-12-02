@@ -88,7 +88,7 @@ describe('projection and windowing', () => {
     world.set('b', { entities: [{ type: 'Quake', key: 'q', props: { mag: 4.2 } }], relations: [] })
     const projection = compileProjection({ labels: { Quake: "@concat('M', @fixed(mag, 1))" }, attrs: { lens: "@join(sources, '+')" } })
     const graph = projection.graph(world)
-    expect(graph.nodes.find((n) => n.id === 'Quake:q')).toEqual({ id: 'Quake:q', kind: 'Quake', label: 'M4.0', attrs: { mag: 4, lens: 'a+b' } })
+    expect(graph.nodes.find((n) => n.id === 'Quake:q')).toEqual({ id: 'Quake:q', kind: 'Quake', label: 'M4.0', attrs: { mag: 4, lens: 'a+b' }, provenance: { sources: ['a', 'b'] } })
     expect(graph.links).toEqual([{ source: 'Quake:q', target: 'Region:R', kind: 'in' }])
     expect(projection.activity(world, { type: 'Felt', on: { type: 'Quake', key: 'q' }, at: 5 }, 'x', 10)).toEqual({ id: 'x', kind: 'Felt', at: new Date(5).toISOString(), node: 'Quake:q' })
     expect(projection.activity(world, { type: 'Felt', on: { type: 'Quake', key: 'nope' } }, 'y', 10)).toBeUndefined()

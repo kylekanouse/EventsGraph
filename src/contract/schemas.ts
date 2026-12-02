@@ -18,9 +18,11 @@ export const DEFAULT_LIMITS: ContractLimits = {
 }
 
 // What the server says to viewers. Manifests from sources may say any of SOURCE_VERSIONS.
-export const CONTRACT_VERSION = '5' as const
+export const CONTRACT_VERSION = '8' as const
 
-export const SOURCE_VERSIONS = ['2', '3', '4', '5'] as const
+export const SOURCE_VERSIONS = ['2', '3', '4', '5', '6', '7', '8'] as const
+
+export const MAX_LINK_KINDS: number = 32
 
 // At most this many recent activities ride on a snapshot, for the viewer's event log.
 export const MAX_BACKLOG: number = 500
@@ -31,6 +33,17 @@ export const createSchemas = (limits: ContractLimits = DEFAULT_LIMITS) => {
   const Text = z.string().max(limits.maxTextLength)
   const Attrs = z.record(z.string().max(limits.maxIdLength), z.union([Text, z.number(), z.boolean()]))
     .refine((attrs) => Object.keys(attrs).length <= limits.maxAttrs, { message: `at most ${limits.maxAttrs} attrs` })
+
+  // Who reports the node: written by curation (a World's projection, browser composition), in place of a source.
+  const Provenance = z.object({
+    sources: z.array(Id).max(64),
+    // Fewer sources report the node than report its type.
+    partial: z.boolean().optional(),
+    // Properties the sources disagree on beyond the type's tolerance.
+    disputed: z.array(Id).max(limits.maxAttrs).optional(),
+    // Named by a relation but reported by no source.
+    stub: z.boolean().optional(),
+  }).strict()
 
   const Node = z.object({
     id: Id,
@@ -43,16 +56,22 @@ export const createSchemas = (limits: ContractLimits = DEFAULT_LIMITS) => {
     desc: Text.optional(),
     url: Text.optional(),
     attrs: Attrs.optional(),
+    provenance: Provenance.optional(),
   }).strict()
 
+  // One link per ordered pair; when several relation types join the pair, `kinds` lists them all and `kind` is the first.
   const Link = z.object({
     source: Id,
     target: Id,
     label: Text.optional(),
     kind: Id.optional(),
+    kinds: z.array(Id).min(2).max(MAX_LINK_KINDS).optional(),
     val: z.number().finite().optional(),
     attrs: Attrs.optional(),
-  }).strict()
+  }).strict().refine(
+    (link) => link.kinds === undefined || (link.kind === link.kinds[0] && new Set(link.kinds).size === link.kinds.length),
+    { message: 'a link\'s kinds are distinct and start with its kind' },
+  )
 
   const LinkRef = z.object({ source: Id, target: Id }).strict()
 
@@ -141,11 +160,12 @@ export const createSchemas = (limits: ContractLimits = DEFAULT_LIMITS) => {
     z.object({ ...SourceEnvelope, ...shapes.error }).strict(),
   ])
 
-  return { Node, Link, LinkRef, Activity, Delta, IdentityEvent, Payload, Message, SourceMessage }
+  return { Provenance, Node, Link, LinkRef, Activity, Delta, IdentityEvent, Payload, Message, SourceMessage }
 }
 
 const schemas = createSchemas()
 
+export const NodeProvenanceSchema = schemas.Provenance
 export const NodeSchema = schemas.Node
 export const LinkSchema = schemas.Link
 export const ActivitySchema = schemas.Activity
@@ -156,7 +176,10 @@ export const MessageSchema = schemas.Message
 export const SourceMessageSchema = schemas.SourceMessage
 
 export type Node = z.infer<typeof NodeSchema>
+export type NodeProvenance = z.infer<typeof NodeProvenanceSchema>
 export type Link = z.infer<typeof LinkSchema>
+
+export const kindsOf = (link: { kind?: string, kinds?: ReadonlyArray<string> }): string[] => link.kinds ? [...link.kinds] : link.kind !== undefined ? [link.kind] : []
 export type Activity = z.infer<typeof ActivitySchema>
 export type Delta = z.infer<typeof DeltaSchema>
 export type IdentityEvent = z.infer<typeof IdentityEventSchema>

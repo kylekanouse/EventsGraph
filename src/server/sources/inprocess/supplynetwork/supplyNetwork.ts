@@ -4,7 +4,7 @@ import { GUARANTEED_HUBS, Places, PlacesData, readPlaces } from './domain/places
 import { RegionKey, Scale } from './domain/model'
 import { SPIKE_FACTOR, ScenarioId, Step } from './domain/scenarios'
 import { SupplyDeps, SupplyHubs } from './SupplyHub'
-import { CONTEXT_ID, CREDITS, DESCRIBE, IMPACT, controls, encoding, fields, kinds, params, views } from './manifest'
+import { CONTEXT_ID, CREDITS, DESCRIBE, IMPACT, controls, fields, kinds, params, views } from './manifest'
 
 const notOpen = (): never => { throw new Error('Open the supply network demo in this feed first.') }
 
@@ -39,13 +39,12 @@ export const createSupplyNetwork = (deps: Omit<SupplyDeps, 'places'> & { places:
       label: 'Live',
       streamable: true,
       params,
-      encoding,
       fields,
       kinds,
       views,
-      actions: [
-        { action: DESCRIBE, run: async (target, _params, subscriber) => ((await hubs()).forFeed(subscriber) ?? notOpen()).describe(target) },
-        { action: IMPACT, run: async (target, _params, subscriber) => ((await hubs()).forFeed(subscriber) ?? notOpen()).impact(target) },
+      intents: [
+        { intent: DESCRIBE, run: async (target, _params, subscriber) => ((await hubs()).forFeed(subscriber) ?? notOpen()).describe(target) },
+        { intent: IMPACT, run: async (target, _params, subscriber) => ((await hubs()).forFeed(subscriber) ?? notOpen()).impact(target) },
       ],
       controls: controls(GUARANTEED_HUBS).map((control) => ({ control, run: async (values) => (await hubs()).control(stepFor(control.id, values)) })),
       open: async (values, sink, subscriber) => (await hubs()).subscribe({ scale: values.scale as Scale, scenario: values.scenario as ScenarioId, seed: values.seed as number }, sink, subscriber),

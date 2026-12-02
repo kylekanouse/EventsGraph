@@ -4,6 +4,31 @@ import { logger } from '../platform/logger'
 
 export const DEFAULT_ONTOLOGY_PATH: string = 'src/server/ontology.json'
 
+type Raw = Record<string, unknown>
+
+const isObject = (value: unknown): value is Raw => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * upgradeOntology
+ *
+ * @description An operator ontology written before contract 7, in its terms: a type's `encoding` is no longer read.
+ *              A fixed number for repulsion or rest length becomes the type's `layout`; anything else it set, such
+ *              as a colour, is dropped and named, so the operator knows what to move to an identity slot.
+ */
+
+export const upgradeOntology = (raw: unknown): { ontology: unknown, dropped: string[] } => {
+  if (!isObject(raw)) { return { ontology: raw, dropped: [] } }
+  const dropped: string[] = []
+  const upgrade = (list: unknown, key: 'charge' | 'distance'): unknown => !Array.isArray(list) ? list : list.map((type) => {
+    if (!isObject(type) || !isObject(type.encoding)) { return type }
+    const { encoding, ...rest } = type
+    const value = encoding[key]
+    Object.keys(encoding).filter((channel) => !(channel === key && typeof value === 'number')).forEach((channel) => dropped.push(`${String(type.type)}.encoding.${channel}`))
+    return typeof value === 'number' ? { ...rest, layout: { ...(isObject(rest.layout) ? rest.layout : {}), [key]: value } } : rest
+  })
+  return { ontology: { ...raw, entities: upgrade(raw.entities, 'charge'), relations: upgrade(raw.relations, 'distance') }, dropped }
+}
+
 // A missing file means no operator ontology; an invalid one is reported and ignored rather than stopping the server,
 // as the sources file is.
 export const loadOperatorOntology = (path: string = process.env.EVENTSGRAPH_ONTOLOGY_FILE || DEFAULT_ONTOLOGY_PATH): Ontology | undefined => {
@@ -11,7 +36,9 @@ export const loadOperatorOntology = (path: string = process.env.EVENTSGRAPH_ONTO
   if (!fs.existsSync(path)) { return undefined }
 
   try {
-    const result = OntologySchema.safeParse(JSON.parse(fs.readFileSync(path, 'utf8')))
+    const { ontology, dropped } = upgradeOntology(JSON.parse(fs.readFileSync(path, 'utf8')))
+    if (dropped.length) { logger.warn({ path, dropped }, 'ontology: encoding on types is no longer read; identity slots and layout replace it') }
+    const result = OntologySchema.safeParse(ontology)
     if (result.success) {
       logger.info({ path, version: result.data.version }, 'ontology: operator ontology loaded')
       return result.data

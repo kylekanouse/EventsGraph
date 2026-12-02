@@ -4,10 +4,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import { ResourceUpdatedNotificationSchema, Tool } from '@modelcontextprotocol/sdk/types.js'
 import { search } from 'jmespath'
-import {
-  ActionDescriptor, CONTRACT_VERSION, EMPTY_PARAMS_SCHEMA, Link, Manifest, ManifestContext, ManifestSchema, Node, PayloadSchema,
-  SnapshotPayload, validateSnapshot,
-} from '../../contract'
+import { CONTRACT_VERSION, EMPTY_PARAMS_SCHEMA, Link, ManifestContext, Node, PayloadSchema, SnapshotPayload, validateSnapshot, SourceManifestSchema, SourceContext, SourceManifest, Intent, intentOf } from '../../contract'
 import { logger } from '../platform/logger'
 import { McpContextConfig, McpSourceConfig } from './config'
 import { paramsFromInputSchema } from './mcpMapping'
@@ -74,7 +71,7 @@ export default class McpOracle implements OracleAdapter {
 
   private _client         : Client | undefined
 
-  private _manifest       : Manifest | undefined
+  private _manifest       : SourceManifest | undefined
 
   private _refreshing     : Promise<boolean> | undefined
 
@@ -147,7 +144,7 @@ export default class McpOracle implements OracleAdapter {
     return tools
   }
 
-  private _describe(context: McpContextConfig, tools: Map<string, Tool>, canSubscribe: boolean): ManifestContext | undefined {
+  private _describe(context: McpContextConfig, tools: Map<string, Tool>, canSubscribe: boolean): SourceContext | undefined {
 
     const leaveOut = (reason: string): undefined => {
       logger.warn({ oracle: this.config.id, context: context.id, reason }, 'mcp source: context left out')
@@ -156,10 +153,9 @@ export default class McpOracle implements OracleAdapter {
 
     const base = {
       id: context.id,
-      encoding: context.encoding,
       ...(context.fields ? { fields: context.fields } : {}),
       ...(context.kinds ? { kinds: context.kinds } : {}),
-      ...(context.actions?.length ? { actions: context.actions } : {}),
+      ...(context.actions?.length ? { intents: context.actions.map(intentOf) } : {}),
     }
 
     if (context.tool !== undefined) {
@@ -184,10 +180,10 @@ export default class McpOracle implements OracleAdapter {
       const canSubscribe = client.getServerCapabilities()?.resources?.subscribe === true
       const contexts = this.config.contexts
         .map((context) => this._describe(context, tools, canSubscribe))
-        .filter((context): context is ManifestContext => context !== undefined)
+        .filter((context): context is SourceContext => context !== undefined)
 
       const server = client.getServerVersion()
-      const checked = ManifestSchema.safeParse({
+      const checked = SourceManifestSchema.safeParse({
         contractVersion: CONTRACT_VERSION,
         oracle: { id: this.config.id, label: this.config.label || server?.title || server?.name || this.config.id },
         contexts,
@@ -221,12 +217,12 @@ export default class McpOracle implements OracleAdapter {
     return this._parse(text)
   }
 
-  // Tool names and mappings come from the configuration only; the answer is checked by the action broker.
-  async run(context: ManifestContext, action: ActionDescriptor, target: Node | Link | undefined, params: Record<string, unknown>): Promise<unknown> {
-    const config = this.config.contexts.find((candidate) => candidate.id === context.id)?.actionTools?.[action.id]
-    if (!config) { throw new Error(`${this.id} has no tool for ${action.id}`) }
+  // Tool names and mappings come from the configuration only; the answer is checked by the intent broker.
+  async run(context: ManifestContext, intent: Intent, target: Node | Link | undefined, params: Record<string, unknown>): Promise<unknown> {
+    const config = this.config.contexts.find((candidate) => candidate.id === context.id)?.actionTools?.[intent.intent]
+    if (!config) { throw new Error(`${this.id} has no tool for ${intent.intent}`) }
     const args = config.arguments ? search({ target: target ?? null, params }, config.arguments) : params
-    if (!args || typeof args !== 'object' || Array.isArray(args)) { throw new Error(`the arguments for ${action.id} are not an object`) }
+    if (!args || typeof args !== 'object' || Array.isArray(args)) { throw new Error(`the arguments for ${intent.intent} are not an object`) }
     const answer = await this._callTool(config.tool, args as Record<string, unknown>)
     if (config.result?.details) { return { type: 'details', details: search(answer, config.result.details) } }
     if (config.result?.nodes) {
@@ -344,7 +340,7 @@ export default class McpOracle implements OracleAdapter {
    * ########################################################## PUBLIC
    */
 
-  manifest(): Manifest | undefined { return this._manifest }
+  manifest(): SourceManifest | undefined { return this._manifest }
 
   refresh(): Promise<boolean> {
     if (!this._refreshing) { this._refreshing = this._refresh().finally(() => { this._refreshing = undefined }) }

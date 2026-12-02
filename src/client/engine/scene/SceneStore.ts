@@ -1,8 +1,8 @@
 import {
-  ChangeSet, DeltaResult, FeedPosition, Id, NodeState, SceneDelta, SceneEncoding, SceneLink, SceneNode, SceneSnapshot,
+  ChangeSet, DeltaResult, FeedPosition, Id, NodeState, Rgb, SceneDelta, SceneEncoding, SceneLink, SceneNode, SceneSnapshot,
   emptyChangeSet, linkKey,
 } from './SceneRenderer'
-import { validateDelta } from '../../../contract'
+import { kindsOf, validateDelta } from '../../../contract'
 
 export type Slot = number
 
@@ -42,8 +42,27 @@ export interface Applied {
 
 export const OUTLINE_STYLES = { single: 1, double: 2, dashed: 3 } as const
 
+// Relation types drawn side by side on one link; further ones are named in the panel only.
+export const MAX_STRANDS: number = 4
+
 export const NODE_LIVE: number = 1,
              NODE_ICON: number = 2
+
+export const BAND_POSITIONS: number = 4
+
+const MARK_LEVELS: number = 63
+
+// Six bits a channel, so a mark survives interpolation across the quad as an exact integer.
+export const packMark = (rgb: Rgb): number => {
+  const q = (c: number): number => Math.round(Math.max(0, Math.min(1, c)) * MARK_LEVELS)
+  return 1 + q(rgb[0]) * 4096 + q(rgb[1]) * 64 + q(rgb[2])
+}
+
+export const unpackMark = (packed: number): Rgb | undefined => {
+  if (!packed) { return undefined }
+  const v = packed - 1
+  return [Math.floor(v / 4096) / MARK_LEVELS, (Math.floor(v / 64) % 64) / MARK_LEVELS, (v % 64) / MARK_LEVELS]
+}
 
 const emptySlotChanges = (): SlotChanges => ({
   removedLinks: [], removedNodes: [], addedNodes: [], updatedNodes: [], addedLinks: [], updatedLinks: [],
@@ -100,6 +119,11 @@ export default class SceneStore {
 
   nodeEmphasis        : Float32Array
 
+  // Per node, BAND_POSITIONS packed marks (0 empty), and whether the core is unfilled.
+  nodeBand            : Float32Array
+
+  nodeHollow          : Uint8Array
+
   linkSource          : Uint32Array
 
   linkTarget          : Uint32Array
@@ -109,6 +133,17 @@ export default class SceneStore {
   linkLive            : Uint8Array
 
   linkHidden          : Uint8Array
+
+  linkStrands         : Uint8Array
+
+  // rgb per strand, MAX_STRANDS per link.
+  linkStrandColor     : Float32Array
+
+  // One bit per strand.
+  linkStrandHidden    : Uint8Array
+
+  // The most strands any link has had, so the link layer reserves no more segments than needed.
+  strandStride        : number                          = 1
 
   private _encoder    : Encoder
 
@@ -144,11 +179,16 @@ export default class SceneStore {
     this.linkDistance = new Float32Array(initialCapacity).fill(NaN)
     this.nodeOutline  = new Float32Array(initialCapacity * 4)
     this.nodeEmphasis = new Float32Array(initialCapacity)
+    this.nodeBand     = new Float32Array(initialCapacity * BAND_POSITIONS)
+    this.nodeHollow   = new Uint8Array(initialCapacity)
     this.linkSource   = new Uint32Array(initialCapacity)
     this.linkTarget   = new Uint32Array(initialCapacity)
     this.linkColor    = new Float32Array(initialCapacity * 3)
     this.linkLive     = new Uint8Array(initialCapacity)
     this.linkHidden   = new Uint8Array(initialCapacity)
+    this.linkStrands  = new Uint8Array(initialCapacity)
+    this.linkStrandColor = new Float32Array(initialCapacity * MAX_STRANDS * 3)
+    this.linkStrandHidden = new Uint8Array(initialCapacity)
   }
 
   get size(): number { return this._nodeIndex.size }
@@ -173,6 +213,8 @@ export default class SceneStore {
       this.nodeCharge = grow(this.nodeCharge, this.nodeCapacity, NaN)
       this.nodeOutline = grow(this.nodeOutline, this.nodeCapacity * 4)
       this.nodeEmphasis = grow(this.nodeEmphasis, this.nodeCapacity)
+      this.nodeBand = grow(this.nodeBand, this.nodeCapacity * BAND_POSITIONS)
+      this.nodeHollow = grow(this.nodeHollow, this.nodeCapacity)
     }
 
     return this.nodeHighWater++
@@ -191,6 +233,9 @@ export default class SceneStore {
       this.linkLive   = grow(this.linkLive, this.linkCapacity)
       this.linkHidden = grow(this.linkHidden, this.linkCapacity)
       this.linkDistance = grow(this.linkDistance, this.linkCapacity, NaN)
+      this.linkStrands = grow(this.linkStrands, this.linkCapacity)
+      this.linkStrandColor = grow(this.linkStrandColor, this.linkCapacity * MAX_STRANDS * 3)
+      this.linkStrandHidden = grow(this.linkStrandHidden, this.linkCapacity)
     }
 
     return this.linkHighWater++
@@ -213,12 +258,24 @@ export default class SceneStore {
       this.nodeOutline.fill(0, slot * 4, slot * 4 + 4)
     }
     this.nodeEmphasis[slot] = encoding.emphasis ?? 0
+    for (let i = 0; i < BAND_POSITIONS; i++) {
+      const mark = encoding.band?.[i]
+      this.nodeBand[slot * BAND_POSITIONS + i] = mark ? packMark(mark) : 0
+    }
+    this.nodeHollow[slot] = encoding.coreOutline === 'unfilled' ? 1 : 0
   }
 
+  // The shortest rest length among the strands wins, as the strongest relation should.
   private _encodeLink(record: StoredLink): void {
-    const encoding = this._encoder.link(record)
-    this.linkColor.set(encoding.color, record.slot * 3)
-    this.linkDistance[record.slot] = encoding.distance ?? NaN
+    const slot = record.slot,
+          kinds = kindsOf(record).slice(0, MAX_STRANDS),
+          encodings = kinds.length > 1 ? kinds.map((kind, i) => i === 0 ? this._encoder.link(record) : this._encoder.link({ ...record, kind })) : [this._encoder.link(record)]
+    this.linkColor.set(encodings[0].color, slot * 3)
+    encodings.forEach((encoding, i) => this.linkStrandColor.set(encoding.color, (slot * MAX_STRANDS + i) * 3))
+    const distances = encodings.flatMap((encoding) => encoding.distance === undefined ? [] : [encoding.distance])
+    this.linkDistance[slot] = distances.length ? Math.min(...distances) : NaN
+    this.linkStrands[slot] = encodings.length
+    this.strandStride = Math.max(this.strandStride, encodings.length)
   }
 
   private _stale(position: FeedPosition): boolean {
@@ -298,6 +355,7 @@ export default class SceneStore {
     this.linkTarget[slot] = targetSlot
     this.linkLive[slot] = 1
     this.linkHidden[slot] = 0
+    this.linkStrandHidden[slot] = 0
     this._encodeLink(record)
 
     this._adjust(sourceSlot, targetSlot, 1)
@@ -351,6 +409,8 @@ export default class SceneStore {
     this.nodeFlags[slot] = 0
     this.nodeOutline.fill(0, slot * 4, slot * 4 + 4)
     this.nodeEmphasis[slot] = 0
+    this.nodeBand.fill(0, slot * BAND_POSITIONS, (slot + 1) * BAND_POSITIONS)
+    this.nodeHollow[slot] = 0
     this.nodeState[slot] = 0
     this._freeNodes.push(slot)
 
@@ -496,11 +556,17 @@ export default class SceneStore {
 
   state(slot: Slot): NodeState { return stateFromCode(this.nodeState[slot]) }
 
-  // True when the flag changed.
-  setLinkHidden(key: Id, hidden: boolean): boolean {
+  // One flag for the whole link, or one per relation type in the link's order: the link is hidden when all are.
+  // True when anything changed.
+  setLinkHidden(key: Id, hidden: boolean | ReadonlyArray<boolean>): boolean {
     const slot = this._linkIndex.get(key)
-    if (slot === undefined || !!this.linkHidden[slot] === hidden) { return false }
-    this.linkHidden[slot] = hidden ? 1 : 0
+    if (slot === undefined) { return false }
+    const flags = typeof hidden === 'boolean' ? [hidden] : hidden,
+          whole = flags.length > 0 && flags.every(Boolean) ? 1 : 0,
+          mask = typeof hidden === 'boolean' ? 0 : flags.slice(0, MAX_STRANDS).reduce((bits, flag, i) => flag ? bits | (1 << i) : bits, 0)
+    if (this.linkHidden[slot] === whole && this.linkStrandHidden[slot] === mask) { return false }
+    this.linkHidden[slot] = whole
+    this.linkStrandHidden[slot] = mask
     return true
   }
 

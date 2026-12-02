@@ -1,15 +1,18 @@
 import React, { useState } from 'react'
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, ListItemText, Menu, MenuItem, TextField, Typography } from '@mui/material'
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings'
-import OperatorConsole from '../../viewmodel/operator'
+import OperatorConsole, { describeGap } from '../../viewmodel/operator'
 import { useStore } from '../hooks/useStore'
 
 /**
  * OperatorMenu
  *
  * @description The operator's controls, in the status bar: sign in with the server's operator token, then run a
- *              control, which changes the world for every viewer. Absent for everyone else.
+ *              control, which changes the world for every viewer; and the gaps, what sources leave viewers to guess.
+ *              Absent for everyone else.
  */
+
+const GAPS_SHOWN: number = 12
 
 const OperatorMenu = ({ operator }: { operator: OperatorConsole }) => {
 
@@ -38,6 +41,12 @@ const OperatorMenu = ({ operator }: { operator: OperatorConsole }) => {
           </MenuItem>
         ))}
         {!state.choices.length && <MenuItem disabled>No controls this menu can run</MenuItem>}
+        <Divider />
+        <Typography variant="overline" component="div" sx={{ px: 2, color: 'text.secondary' }}>{state.gaps.length ? `Gaps (${state.gaps.length})` : 'No gaps'}</Typography>
+        {state.gaps.slice(0, GAPS_SHOWN).map((gap) => (
+          <Typography key={describeGap(gap)} variant="body2" component="div" sx={{ px: 2, py: 0.25, maxWidth: 360, color: 'text.secondary' }}>{describeGap(gap)}</Typography>
+        ))}
+        {state.gaps.length > GAPS_SHOWN && <Typography variant="caption" component="div" sx={{ px: 2, color: 'text.secondary' }}>and {state.gaps.length - GAPS_SHOWN} more</Typography>}
         <Divider />
         <MenuItem onClick={() => { setAnchor(null); operator.signOut() }}>Sign out</MenuItem>
       </Menu>

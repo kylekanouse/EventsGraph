@@ -1,4 +1,5 @@
 import type { LayerState } from '../viewmodel/Layers'
+import type { AudioPreferences } from '../viewmodel/AudioControls'
 
 export interface Remembered {
   view?: string
@@ -8,9 +9,29 @@ export interface Remembered {
 export interface Memory {
   load(context: string): Remembered
   save(context: string, value: Remembered): void
+  // The viewer's sound controls, for every context.
+  loadAudio(): Partial<AudioPreferences>
+  saveAudio(value: AudioPreferences): void
 }
 
 const PREFIX: string = 'eventsgraph:view:'
+
+const AUDIO_KEY: string = 'eventsgraph:audio'
+
+const parseAudio = (text: string | null): Partial<AudioPreferences> => {
+  if (!text) { return {} }
+  try {
+    const raw = JSON.parse(text) as Record<string, unknown>
+    return {
+      ...(isBoolean(raw.muted) ? { muted: raw.muted } : {}),
+      ...(isNumber(raw.volume) && raw.volume >= 0 && raw.volume <= 1 ? { volume: raw.volume } : {}),
+      ...(isBoolean(raw.majorOnly) ? { majorOnly: raw.majorOnly } : {}),
+      ...(isBoolean(raw.background) ? { background: raw.background } : {}),
+    }
+  } catch {
+    return {}
+  }
+}
 
 const record = <T>(value: unknown, ok: (v: unknown) => v is T): Record<string, T> =>
   value && typeof value === 'object' && !Array.isArray(value)
@@ -38,8 +59,8 @@ const parse = (text: string | null): Remembered => {
 /**
  * browserMemory
  *
- * @description The viewer's view and layer state per context, in browser storage. Never required: without storage,
- *              or with it blocked, nothing is remembered.
+ * @description The viewer's view and layer state per context, and their sound controls, in browser storage. Never
+ *              required: without storage, or with it blocked, nothing is remembered.
  */
 
 export const browserMemory = (storage: () => Storage | undefined = () => window.localStorage): Memory => ({
@@ -48,5 +69,11 @@ export const browserMemory = (storage: () => Storage | undefined = () => window.
   },
   save: (context, value) => {
     try { storage()?.setItem(PREFIX + context, JSON.stringify({ view: value.view, layers: value.layers })) } catch { /* storage full or blocked */ }
+  },
+  loadAudio: () => {
+    try { return parseAudio(storage()?.getItem(AUDIO_KEY) ?? null) } catch { return {} }
+  },
+  saveAudio: (value) => {
+    try { storage()?.setItem(AUDIO_KEY, JSON.stringify({ muted: value.muted, volume: value.volume, majorOnly: value.majorOnly, background: value.background })) } catch { /* storage full or blocked */ }
   },
 })

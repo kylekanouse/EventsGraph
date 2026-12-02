@@ -1,4 +1,6 @@
-import { LayerSpec as LayerPatch, OVERLAY_LAYER, RangeFilter, ViewMatch as Match, relationLayer, typeLayer } from '../../contract'
+import { LayerSpec as LayerPatch, OVERLAY_LAYER, RangeFilter, ViewMatch as Match, kindsOf, relationLayer, typeLayer } from '../../contract'
+
+type LinkKinds = { kind?: string, kinds?: ReadonlyArray<string> }
 import type { Swatch } from './legend'
 import { Store, createStore } from './store'
 
@@ -70,7 +72,7 @@ interface Entity {
 
 export interface RowInputs {
   nodes: Iterable<Entity>
-  links: Iterable<{ kind?: string }>
+  links: Iterable<LinkKinds & { attrs?: Record<string, unknown> }>
   kindLabel(kind: string): string
   swatch?(node: Entity): Swatch | undefined
 }
@@ -201,7 +203,13 @@ export default class Layers {
     return this.isVisible(typeLayer(node.kind)) && specs.every((spec) => this.isVisible(spec.id))
   }
 
-  visibleLink(link: { kind?: string }): boolean { return this.isVisible(relationLayer(link.kind)) }
+  // One flag per relation type, in the link's order.
+  hiddenStrands(link: LinkKinds): boolean[] {
+    const kinds = kindsOf(link)
+    return kinds.length ? kinds.map((kind) => !this.isVisible(relationLayer(kind))) : [!this.isVisible(relationLayer(undefined))]
+  }
+
+  visibleLink(link: LinkKinds): boolean { return !this.hiddenStrands(link).every(Boolean) }
 
   derived(): Array<LayerSpec & { opacity: number }> {
     return this.state.specs.filter((spec) => spec.band === 'derived' && this.isVisible(spec.id)).map((spec) => ({ ...spec, opacity: this.opacity(spec.id) }))
@@ -252,7 +260,7 @@ export default class Layers {
     nodeSpecs.filter((spec) => !spec.id.startsWith('type:') && spec.id !== OVERLAY_LAYER && (!spec.parent || !kindSpecs.some((k) => k.id === spec.parent))).forEach((spec) => rows.push(nodeRow(spec, 0)))
 
     specs.filter((spec) => spec.of === 'links').forEach((spec) => {
-      const count = links.filter((link) => matches(spec.select, link)).length
+      const count = links.filter((link) => kindsOf(link).some((kind) => matches(spec.select, { ...link, kind }))).length
       rows.push({ id: spec.id, label: spec.label, band: 'data', depth: 0, visible: this.isVisible(spec.id), shown: this.isVisible(spec.id) && state.solo === undefined, soloable: false, soloed: false, links: true, count, hint: spec.hint })
     })
 

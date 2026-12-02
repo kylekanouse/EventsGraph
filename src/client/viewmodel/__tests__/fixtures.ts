@@ -1,27 +1,10 @@
-import { EncodingProfile, Link, ManifestContext, Node, linkKey } from '../../../contract'
+import { Link, ManifestContext, Node, linkKey } from '../../../contract'
 import type { SceneReader } from '../SceneReader'
 
 // The example remote source's topology context, as the server serves it with its field policy.
-export const profile: EncodingProfile = {
-  nodes: [
-    { match: { kind: 'gateway' }, color: '#58a6ff', size: 9 },
-    { match: { kind: 'database' }, color: '#bc8cff', size: 7 },
-    {
-      match: { kind: 'service' },
-      color: { from: 'attrs.status', map: { ok: '#3fb950', degraded: '#d29922', down: '#f85149' }, default: '#8b949e' },
-      size: { from: 'attrs.weight', scale: 'sqrt', domain: [1, 10], range: [3, 9] },
-    },
-  ],
-  links: [{ match: { kind: 'reads' }, distance: 25, color: '#6e7681' }],
-  activities: [
-    { match: { kind: 'request' }, particle: { color: '#58a6ff', width: 3 } },
-    { match: { kind: 'error' }, pulse: { color: '#f85149', scale: 1.8 } },
-  ],
-}
-
 export const context: ManifestContext = {
   id: 'topology', label: 'Service topology (live)', streamable: true, params: { type: 'object', properties: {} },
-  fields: { node: ['status', 'weight'] }, encoding: profile,
+  fields: { node: ['status', 'weight'] },
 }
 
 export const nodes: Node[] = [

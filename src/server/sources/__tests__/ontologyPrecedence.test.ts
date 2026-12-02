@@ -5,32 +5,24 @@ import { defineOracle } from '../inprocess/defineOracle'
 import { withOntology } from '../effectiveManifest'
 import { effectiveOntology } from '../../../compose/ontology'
 
-const context = (id: string, label: string, color: string) => ({
+const context = (id: string, label: string) => ({
   id, label: id, streamable: false,
   params: { type: 'object' as const, properties: {} },
   kinds: { node: [{ kind: 'Quake', label }] },
-  encoding: { nodes: [{ match: { kind: 'Quake' }, color }] },
 })
 
-const first: Manifest = { contractVersion: '3', oracle: { id: 'first', label: 'First' }, contexts: [context('live', 'Earthquake', '#e3b341')] }
-const second: Manifest = { contractVersion: '3', oracle: { id: 'second', label: 'Second' }, contexts: [context('feed', 'Tremor', '#ffffff')] }
+const first: Manifest = { contractVersion: '3', oracle: { id: 'first', label: 'First' }, contexts: [context('live', 'Earthquake')] }
+const second: Manifest = { contractVersion: '3', oracle: { id: 'second', label: 'Second' }, contexts: [context('feed', 'Tremor')] }
 
 describe('ontology precedence in the served manifests', () => {
 
-  it('gives two contexts declaring the same type one label, layer default and look', () => {
-    const ontology = effectiveOntology([first, second], { version: '1.0.0', entities: [{ type: 'Quake', key: ['id'], plural: 'Seismic events', layer: { hidden: true } }] })
+  it('gives two contexts declaring the same type one label and layer default, and adds no look', () => {
+    const ontology = effectiveOntology([first, second], { version: '1.0.0', entities: [{ type: 'Quake', key: ['id'], plural: 'Seismic events', layer: { hidden: true }, layout: { charge: -60 } }] })
     const served = [first, second].map((manifest) => withOntology(manifest, ontology).contexts[0])
     served.forEach((ctx) => {
       expect(ctx.kinds?.node).toEqual([{ kind: 'Quake', label: 'Earthquake', plural: 'Seismic events', hidden: true }])
-      expect(ctx.encoding?.nodes?.at(-1)).toEqual({ match: { kind: 'Quake' }, color: '#e3b341' })
+      expect('encoding' in ctx).toBe(false)
     })
-  })
-
-  it('lists a context\'s own rule once when its type\'s look was taken from it', () => {
-    const ontology = effectiveOntology([first, second], { version: '1.0.0', entities: [] })
-    const [own, other] = [first, second].map((manifest) => withOntology(manifest, ontology).contexts[0])
-    expect(own.encoding?.nodes).toEqual([{ match: { kind: 'Quake' }, color: '#e3b341' }])
-    expect(other.encoding?.nodes).toEqual([{ match: { kind: 'Quake' }, color: '#ffffff' }, { match: { kind: 'Quake' }, color: '#e3b341' }])
   })
 
   it('leaves a context alone when the ontology has nothing on its kinds', () => {

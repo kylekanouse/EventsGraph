@@ -1,6 +1,9 @@
+import type { Gap } from '../../contract'
 import type { Answer, ControlListing, OperatorPort, TokenStore } from '../viewmodel/operator'
 
 const BASE: string = '/api/operator/controls'
+
+const GAPS: string = '/api/operator/gaps'
 
 const answer = async <T>(response: Response, read: (body: Record<string, unknown>) => T): Promise<Answer<T>> => {
   const body = await response.json().catch(() => ({})) as Record<string, unknown>
@@ -20,6 +23,11 @@ export const operatorHttp: OperatorPort = {
     try {
       const url = `${BASE}/${encodeURIComponent(oracle)}/${encodeURIComponent(context)}/${encodeURIComponent(control)}`
       return await answer(await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ params }) }), (body) => String(body.text ?? 'done'))
+    } catch (err) { return failed(err) }
+  },
+  gaps: async (token) => {
+    try {
+      return await answer(await fetch(GAPS, { headers: { authorization: `Bearer ${token}` } }), (body) => (body.gaps ?? []) as Gap[])
     } catch (err) { return failed(err) }
   },
 }

@@ -13,7 +13,6 @@ export const MCP_HANDLERS: Record<string, Handler> = {
   focus: (control, input) => control.focusNode(input),
   filter_kinds: (control, input) => control.filterKinds(input),
   describe_scene: (control, input) => control.describeScene(input),
-  run_read: (control, input) => control.runAction(input),
   query_world: (control, input) => control.queryWorld(input),
   run_intent: (control, input) => control.runIntent(input),
   get_details: (control, input) => control.describeEntity(input),

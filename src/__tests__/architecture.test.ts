@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import fs from 'fs'
 import path from 'path'
 import { buildImportGraph, crossings, isTestFile, packageOf, reachableFrom, specifiersOf } from './importGraph'
+import { buildRegistry } from '../server/sources'
+import { DEFAULT_THEME } from '../client/theme'
 
 const root = path.resolve(__dirname, '../..')
 const graph = buildImportGraph(root)
@@ -61,6 +63,11 @@ const RETIRED: Array<{ name: string, pattern: RegExp, reason: string, allowedIn?
   { name: 'built-in views', pattern: /BUILTIN_VIEWS|viewsFor|valueLabels|kindLayer|\bCATALOGUE\b/, reason: 'views come from manifests and overlays; assets from the served catalogue' },
   { name: 'in-code quakes', pattern: /QuakeHub|createQuakesOracle|httpQuakeApis|inprocess\/quakes/, reason: 'the earthquake world is configuration (src/server/sources/builtin/quakes.json)' },
   { name: 'ContractAdapter', pattern: /ContractAdapter|FromContract\b/, reason: 'the scene\'s types are the contract\'s' },
+  { name: 'first-use palettes', pattern: /OrdinalPalette|HULL_COLOURS|schemePaired/, reason: 'identity comes from a declared slot or a hash of the name, never arrival order' },
+  { name: 'domain activity colours', pattern: /activityColors/, reason: 'activities take their node\'s identity or their outcome\'s colour' },
+  { name: 'actions as a declaration', pattern: /\bRunActionRequest\b|\bRunActionAnswer\b|\brunAction\b|\bActionDescriptor\b|\bintentAction\b|run_action/, reason: 'contract 8: a context declares intents, run through runIntent and run_intent; older actions are translated at the port', allowedIn: ['src/server/agent/__tests__/control.test.ts', 'src/server/agent/__tests__/fixtures/mcp-tools-contract4.json'] },
+  { name: 'reserved provenance attrs', pattern: /PROVENANCE_ATTRS|provenanceAttrs|isReservedAttr|'_sources'/, reason: 'contract 8: provenance is a node field' },
+  { name: 'the profile path', pattern: /createProfileEncoding|legendFromEncoding|encodingKeys|semanticEncoding|ACTIVITY_SOUND_URL|bee_buzz/, reason: 'contract 7: expression comes from meaning; older profiles are translated and dropped at the port' },
 ]
 
 const imported = (from: string, to: string): string[] => crossings(graph, from, to)
@@ -212,13 +219,79 @@ describe('architecture: client layers', () => {
   // there mean a domain leaked in.
   it('generic client code names no data domain', () => {
     const DOMAIN = /\b(quakes?|earthquakes?|seism[a-z]*|usgs|emsc|tsunami|hypocent[a-z]*|bgp|ripe(stat)?|caida|autonomous systems?|routing|plate boundar[a-z]*|coastlines?|suppliers?|shipments?|replenish[a-z]*|stock-?outs?|supply network|warehouses?)\b/i
-    const generic = (file: string): boolean => !isTestFile(file) && (['src/client/app/space/', 'src/client/app/foundation/', 'src/client/engine/', 'src/client/viewmodel/'].some((dir) => file.startsWith(dir)) || file === 'src/client/app/derived.ts')
+    const generic = (file: string): boolean => !isTestFile(file) && (['src/client/app/space/', 'src/client/app/foundation/', 'src/client/engine/', 'src/client/viewmodel/', 'src/client/theme/', 'src/client/encoding/'].some((dir) => file.startsWith(dir)) || file === 'src/client/app/derived.ts')
     const found = graph.files.filter(generic).flatMap((file) => {
       const match = fs.readFileSync(path.join(root, file), 'utf8').match(DOMAIN)
       return match ? [`${file}: ${match[0]}`] : []
     })
     expect(graph.files.filter(generic).length).toBeGreaterThan(20)
     expect(found).toEqual([])
+  })
+})
+
+describe('architecture: one language', () => {
+
+  const THEME = 'src/client/theme/'
+
+  // Who realises roles: encoding for the scene, the HUD for the interface, and the composition root that wires them.
+  const THEME_READERS = ['src/client/encoding/', 'src/client/components/hud/', 'src/client/app/']
+
+  it('view models name roles and never read a theme, so a theme cannot change which meaning a role carries', () => {
+    expect(imported('src/client/viewmodel/', THEME)).toEqual([])
+  })
+
+  it('the engine draws the values it is given and never reads a theme', () => {
+    expect(imported('src/client/engine/', THEME)).toEqual([])
+  })
+
+  it('the theme imports nothing outside itself', () => {
+    const files = graph.files.filter((file) => file.startsWith(THEME) && !isTestFile(file))
+    expect(files.length).toBeGreaterThan(0)
+    expect(files.flatMap((file) => [
+      ...[...graph.imports.get(file) || []].filter((target) => !target.startsWith(THEME)).map((target) => `${file} -> ${target}`),
+      ...[...graph.packages.get(file) || []].map((pkg) => `${file} -> ${pkg}`),
+    ])).toEqual([])
+  })
+
+  it('only encoding, the HUD and the composition root read the theme', () => {
+    const readers = graph.files.filter((file) => !isTestFile(file) && !file.startsWith(THEME) && [...graph.imports.get(file) || []].some((target) => target.startsWith(THEME)))
+    expect(readers.filter((file) => !THEME_READERS.some((dir) => file.startsWith(dir)))).toEqual([])
+  })
+
+  const HEX = /#[0-9a-fA-F]{6}\b|0x[0-9a-fA-F]{6}\b/g
+
+  const SOUND = /\bsound"?\s*:/g
+
+  const count = (files: string[], pattern: RegExp): number =>
+    files.reduce((sum, file) => sum + (fs.readFileSync(path.join(root, file), 'utf8').match(pattern)?.length ?? 0), 0)
+
+  const walk = (dir: string): string[] => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((entry) => {
+    const rel = `${dir}/${entry.name}`
+    if (entry.isDirectory()) { return entry.name === '__tests__' ? [] : walk(rel) }
+    return /\.(ts|json)$/.test(entry.name) ? [rel] : []
+  })
+
+  // Ratchet: this count may fall and never rise. Lower the limit when a change lowers the count.
+  const CLIENT_COLOURS = 10
+
+  it('built-in sources choose no colours or sounds: a view names ground roles', () => {
+    const files = [...walk('src/server/sources/builtin'), ...walk('src/server/sources/inprocess')]
+    expect(files.length).toBeGreaterThan(5)
+    expect(count(files, HEX)).toBe(0)
+    expect(count(files, SOUND)).toBe(0)
+  })
+
+  it('the theme has a value for every ground role a built-in view names', () => {
+    const named = buildRegistry().listManifests().flatMap((manifest) => manifest.contexts.flatMap((context) => context.views ?? []))
+      .flatMap((view) => [...(view.foundation ?? []), ...(view.layers ?? [])].map((entry) => entry.style?.color).filter((c): c is string => !!c))
+    expect(named.length).toBeGreaterThan(5)
+    expect(named.filter((role) => !DEFAULT_THEME.has(role))).toEqual([])
+  })
+
+  it(`generic client code writes no new colour values; the theme holds them (at most ${CLIENT_COLOURS})`, () => {
+    const generic = graph.files.filter((file) => !isTestFile(file) && !file.startsWith(THEME)
+      && (['src/client/app/space/', 'src/client/app/foundation/', 'src/client/engine/', 'src/client/viewmodel/', 'src/client/encoding/', 'src/client/components/hud/'].some((dir) => file.startsWith(dir)) || file === 'src/client/app/derived.ts'))
+    expect(count(generic, HEX)).toBeLessThanOrEqual(CLIENT_COLOURS)
   })
 })
 

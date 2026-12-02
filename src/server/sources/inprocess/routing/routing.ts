@@ -1,4 +1,4 @@
-import { ActionResult, EncodingProfile, Link, ManifestContext, Node, Payload } from '../../../../contract'
+import { ActionResult, Link, ManifestContext, Node, Payload } from '../../../../contract'
 import { diffGraphs, isEmptyDelta } from '../../../../compose/translate/graph'
 import { Close, OracleAdapter, PayloadSink } from '../../OracleAdapter'
 import { defineOracle } from '../defineOracle'
@@ -177,7 +177,7 @@ const views = (focus: string): ManifestContext['views'] => [{
   unplaced: 'free',
   foundation: [{
     id: 'tiers', label: 'Tier floors', hint: 'by CAIDA customer-cone size', primitive: 'bands',
-    generate: { axis: 'y', values: tierOrder, labels: tierOrder.map((tier) => tier.toUpperCase()) }, style: { color: '#6e7681', opacity: 0.45 },
+    generate: { axis: 'y', values: tierOrder, labels: tierOrder.map((tier) => tier.toUpperCase()) }, style: { color: 'ground.band', opacity: 0.45 },
   }],
   layers: [
     ...NETWORK_LAYERS,
@@ -192,7 +192,7 @@ const views = (focus: string): ManifestContext['views'] => [{
   unplaced: 'free',
   foundation: [{
     id: 'hops', label: 'Hop rings', hint: 'direct and two hops', primitive: 'shells',
-    generate: { axis: 'radius', values: ['1', '2'], labels: ['direct', 'two hops'] }, style: { color: '#58a6ff', opacity: 0.4 },
+    generate: { axis: 'radius', values: ['1', '2'], labels: ['direct', 'two hops'] }, style: { color: 'ground.band', opacity: 0.4 },
   }],
   layers: [
     ...NETWORK_LAYERS,
@@ -202,32 +202,6 @@ const views = (focus: string): ManifestContext['views'] => [{
   navigation: { desktop: 'fly', headset: 'grab' },
 }]
 
-const encoding: EncodingProfile = {
-  nodes: [
-    {
-      match: { kind: 'Network' },
-      color: {
-        from: 'attrs.relation',
-        map: { focus: '#f0f6fc', provider: '#bc8cff', peer: '#58a6ff', customer: '#3fb950', adjacent: '#8b949e', indirect: '#2a7d3d' },
-        default: '#8b949e',
-        labels: { focus: 'Focus network', provider: 'Its providers', peer: 'Its peers', customer: 'Its customers', adjacent: 'Adjacent (RIPEstat only)', indirect: 'Customers of its customers' },
-      },
-      size: { from: 'attrs.cone', scale: 'log', domain: [1, 20000], range: [3, 16] },
-      emphasis: { from: 'attrs.cone', scale: 'log', domain: [1, 20000], range: [0.3, 4] },
-      charge: -60,
-    },
-    { match: { kind: 'Source' }, color: '#f0f6fc', size: 5, charge: -100 },
-  ],
-  links: [
-    { match: { kind: 'provides' }, color: '#2f81f7', distance: 100 },
-    { match: { kind: 'peers' }, color: '#6e7681', distance: 100 },
-    { match: { kind: 'adjacent' }, color: '#30363d', distance: 60 },
-  ],
-  activities: [
-    { match: { kind: 'RouteAnnounced' }, particle: { color: '#e3b341', width: 2, speed: 0.02 } },
-    { match: { kind: 'RouteWithdrawn' }, pulse: { color: '#ff7b72', scale: 2.5, decayMs: 2500 } },
-  ],
-}
 
 const text = (value: unknown): string | number | boolean | undefined =>
   typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? value : undefined
@@ -281,7 +255,6 @@ export const createRouting = (deps: RoutingDeps): OracleAdapter => {
       id: 'routing-live',
       label: `Around AS${focus}`,
       streamable: true,
-      encoding,
       fields: {
         node: [
           { key: 'asn', label: 'AS number', type: 'number', role: 'identifier' },
@@ -307,19 +280,19 @@ export const createRouting = (deps: RoutingDeps): OracleAdapter => {
         activity: [{ key: 'prefixes', label: 'Prefixes', type: 'number' }],
       },
       kinds: {
-        node: [{ kind: 'Network', label: 'Network', plural: 'Networks' }, { kind: 'Source', label: 'Source', hidden: true }],
+        node: [{ kind: 'Network', label: 'Network', plural: 'Networks', magnitude: { from: 'cone', scale: 'log', domain: [1, 20000] } }, { kind: 'Source', label: 'Source', hidden: true }],
         link: [
-          { kind: 'provides', label: 'provides transit to', inverseLabel: 'buys transit from' },
-          { kind: 'peers', label: 'peers with', inverseLabel: 'peers with' },
-          { kind: 'adjacent', label: 'adjacent to (RIPEstat)', inverseLabel: 'adjacent to (RIPEstat)' },
+          { kind: 'provides', label: 'provides transit to', inverseLabel: 'buys transit from', closeness: 'loose' },
+          { kind: 'peers', label: 'peers with', inverseLabel: 'peers with', closeness: 'loose' },
+          { kind: 'adjacent', label: 'adjacent to (RIPEstat)', inverseLabel: 'adjacent to (RIPEstat)', closeness: 'normal' },
         ],
-        activity: [{ kind: 'RouteAnnounced', label: 'Route announced' }, { kind: 'RouteWithdrawn', label: 'Route withdrawn' }],
+        activity: [{ kind: 'RouteAnnounced', label: 'Route announced' }, { kind: 'RouteWithdrawn', label: 'Route withdrawn', outcome: 'warning', direction: 'onset' }],
       },
       views: views(focus),
-      actions: [
-        { action: { id: 'describe', label: 'Details', target: 'node', match: { kind: 'Network' }, effect: 'read', result: 'details' }, run: describe },
-        { action: { id: 'openRipestat', label: 'Open at RIPEstat', target: 'node', match: { kind: 'Network' }, effect: 'navigate', url: 'https://stat.ripe.net/resource/AS{attrs.asn}' } },
-        { action: { id: 'openAsRank', label: 'Open at CAIDA AS Rank', target: 'node', match: { kind: 'Network' }, effect: 'navigate', url: 'https://asrank.caida.org/asns?asn={attrs.asn}' } },
+      intents: [
+        { intent: { intent: 'describe', label: 'Details', on: 'Network', effect: 'read', result: 'details' }, run: describe },
+        { intent: { intent: 'openRipestat', label: 'Open at RIPEstat', on: 'Network', effect: 'navigate', url: 'https://stat.ripe.net/resource/AS{attrs.asn}' } },
+        { intent: { intent: 'openAsRank', label: 'Open at CAIDA AS Rank', on: 'Network', effect: 'navigate', url: 'https://asrank.caida.org/asns?asn={attrs.asn}' } },
       ],
       open: (_params, sink) => hub.subscribe(sink),
     }],

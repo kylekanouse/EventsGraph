@@ -1,0 +1,21 @@
+{
+  "$description": "Events Graph synthesised sound theme: the numbers the sound lexicon is played with. Timbres are distinct families; the voice set's size and these values are provisional until listening tests.",
+  "voices": [
+    { "name": "plucked", "wave": "triangle", "partials": [[1, 1], [2, 0.3]], "attackMs": 4, "decayMs": 260, "filterHz": 3200 },
+    { "name": "struck", "wave": "sine", "partials": [[1, 1], [2.76, 0.4], [5.4, 0.15]], "attackMs": 2, "decayMs": 700, "filterHz": 6000 },
+    { "name": "blown", "wave": "sine", "partials": [[1, 1], [2, 0.12]], "attackMs": 60, "decayMs": 300, "filterHz": 2000 },
+    { "name": "bowed", "wave": "sawtooth", "partials": [[1, 1]], "attackMs": 90, "decayMs": 360, "filterHz": 1400 },
+    { "name": "reed", "wave": "square", "partials": [[1, 1]], "attackMs": 20, "decayMs": 240, "filterHz": 1800 },
+    { "name": "mallet", "wave": "sine", "partials": [[1, 1], [4, 0.25]], "attackMs": 3, "decayMs": 220, "filterHz": 4000 }
+  ],
+  "system": { "name": "system", "wave": "sine", "partials": [[1, 1], [3, 0.1]], "attackMs": 8, "decayMs": 180, "filterHz": 5000 },
+  "pitchHz": 523.25,
+  "systemPitchHz": 659.25,
+  "semitones": { "ok": 7, "warning": 5, "error": 1 },
+  "roughnessHz": 32,
+  "noteMs": { "notable": 130, "major": 170 },
+  "gapMs": 40,
+  "gain": { "notable": [0.22, 0.35], "major": [0.42, 0.6] },
+  "repeatMs": 10000,
+  "grain": { "pitchHz": 392, "noteMs": 60, "gain": 0.05 }
+}

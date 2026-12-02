@@ -1,0 +1,13 @@
+{
+  "contractVersion": "7",
+  "oracle": { "id": "current", "label": "A current source" },
+  "contexts": [{
+    "id": "topology", "label": "Topology", "streamable": true,
+    "fields": { "node": [{ "key": "status", "role": "health", "health": { "ok": "ok", "down": "critical" } }, { "key": "weight", "role": "magnitude", "domain": [1, 10] }] },
+    "kinds": {
+      "node": [{ "kind": "service", "label": "Service" }],
+      "link": [{ "kind": "calls", "closeness": "close" }],
+      "activity": [{ "kind": "error", "outcome": "error", "salience": "notable", "direction": "onset" }]
+    }
+  }]
+}

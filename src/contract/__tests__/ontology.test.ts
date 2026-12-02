@@ -12,9 +12,10 @@ const valid = {
       { key: 'lat', role: 'position' },
     ],
     layer: { label: 'Seismic events', hidden: false },
-    encoding: { color: '#e3b341', size: { from: 'attrs.magnitude', range: [2, 12] } },
+    layout: { charge: -60 },
+    nativeColours: false,
   }],
-  relations: [{ type: 'inRegion', from: 'Quake', to: 'Region', display: 'never', encoding: { color: '#30363d' } }],
+  relations: [{ type: 'inRegion', from: 'Quake', to: 'Region', display: 'never', layout: { distance: 30 } }],
   occurrences: [{ type: 'QuakeDetected', on: 'Quake', retain: { count: 100, ageSec: 86400 } }],
   intents: [
     { intent: 'nearby', on: 'Quake', label: 'Quakes nearby', effect: 'read', scope: 'viewer', result: 'facts', decomposition: 'all' },
@@ -24,13 +25,14 @@ const valid = {
 
 describe('the full ontology', () => {
 
-  it('takes merge rules, value labels, roles, type looks, relation display, retention and intents', () => {
+  it('takes merge rules, value labels, roles, layout, relation display, retention and intents', () => {
     expect(OntologySchema.safeParse(valid).success).toBe(true)
   })
 
-  it('refuses a type look that matches, a write intent without confirm, an intent twice, and an unknown merge rule', () => {
+  it('refuses a type look, a write intent without confirm, an intent twice, and an unknown merge rule', () => {
     const bad = [
-      { ...valid, entities: [{ ...valid.entities[0], encoding: { match: { kind: 'Quake' }, color: '#fff' } }] },
+      { ...valid, entities: [{ ...valid.entities[0], encoding: { color: '#fff' } }] },
+      { ...valid, entities: [{ ...valid.entities[0], layout: { charge: 5 } }] },
       { ...valid, intents: [{ intent: 'wipe', on: 'Quake', label: 'Wipe', effect: 'write' }] },
       { ...valid, intents: [valid.intents[0], valid.intents[0]] },
       { ...valid, entities: [{ ...valid.entities[0], properties: [{ key: 'magnitude', merge: 'mean' }] }] },

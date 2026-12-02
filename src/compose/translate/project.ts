@@ -1,5 +1,6 @@
-import { Activity, DEFAULT_LIMITS, Link, Node } from '../../contract'
+import { Activity, DEFAULT_LIMITS, Link, MAX_LINK_KINDS, Node, Provenance, linkKey, provenanceField } from '../../contract'
 import World, { MergedEntity, Props, Ref, Value } from '../World'
+import { provenances } from '../provenance'
 import { Evaluate, compileAll } from './expression'
 import { Occurrence } from './translate'
 
@@ -42,6 +43,24 @@ const isValue = (value: unknown): value is Value => typeof value === 'string' ||
 const viewOf = (entity: MergedEntity): Record<string, unknown> =>
   ({ ...entity.props, type: entity.type, key: entity.key, sources: entity.sources, bySource: entity.bySource, conflicts: entity.conflicts.map((c) => c.property), stub: entity.stub })
 
+// Kinds sorted by name, so which one leads does not depend on which source reported first.
+const linksOf = (world: World): Link[] => {
+  const byPair = new Map<string, { source: string, target: string, kinds: string[] }>()
+  world.relations().forEach((relation) => {
+    const key = linkKey(relation.from, relation.to)
+    const pair = byPair.get(key) ?? { source: relation.from, target: relation.to, kinds: [] }
+    pair.kinds.push(relation.type)
+    byPair.set(key, pair)
+  })
+  return [...byPair.values()].map(({ source, target, kinds }) => {
+    const sorted = [...new Set(kinds)].sort().slice(0, MAX_LINK_KINDS)
+    return { source, target, kind: sorted[0], ...(sorted.length > 1 ? { kinds: sorted } : {}) }
+  })
+}
+
+// A node's attrs within the contract's limit, in order.
+export const keepAttrs = (attrs: Props): Props => Object.fromEntries(Object.entries(attrs).slice(0, DEFAULT_LIMITS.maxAttrs))
+
 export interface CompiledProjection {
   graph(world: World): { nodes: Node[], links: Link[] }
   activity(world: World, occurrence: Occurrence, id: string, now: number): Activity | undefined
@@ -55,7 +74,7 @@ export interface CompiledProjection {
  *              activity per occurrence on entities the world holds. Occurrences on anything else are dropped.
  */
 
-export const compileProjection = (projection: Projection = {}): CompiledProjection => {
+export const compileProjection = (projection: Projection = {}, sourceName: (source: string) => string = (source) => source): CompiledProjection => {
   const labels: Record<string, Evaluate> = compileAll(projection.labels ?? {})
   const derived: Record<string, Evaluate> = compileAll(projection.attrs ?? {})
 
@@ -75,23 +94,31 @@ export const compileProjection = (projection: Projection = {}): CompiledProjecti
     return out
   }
 
-  const node = (world: World, entity: MergedEntity): Node => {
+  const node = (world: World, entity: MergedEntity, provenance: Provenance | undefined): Node => {
     const view = viewOf(entity)
     const attrs: Props = { ...entity.props, ...(aggregates.length ? aggregated(world, entity) : {}) }
     Object.entries(derived).forEach(([name, evaluate]) => {
       const value = evaluate(view)
       if (isValue(value)) { attrs[name] = value }
     })
-    const kept = Object.fromEntries(Object.entries(attrs).slice(0, DEFAULT_LIMITS.maxAttrs))
+    const kept = keepAttrs(attrs)
     const label = (labels[entity.type] ?? labels['*'])?.(view)
-    return { id: entity.id, kind: entity.type, label: typeof label === 'string' ? label.slice(0, DEFAULT_LIMITS.maxTextLength) : entity.key, ...(Object.keys(kept).length ? { attrs: kept } : {}) }
+    return {
+      id: entity.id, kind: entity.type, label: typeof label === 'string' ? label.slice(0, DEFAULT_LIMITS.maxTextLength) : entity.key,
+      ...(Object.keys(kept).length ? { attrs: kept } : {}),
+      ...(provenance ? { provenance: provenanceField(provenance) } : {}),
+    }
   }
 
   return {
-    graph: (world) => ({
-      nodes: world.entities().map((entity) => node(world, entity)),
-      links: world.relations().map((relation) => ({ source: relation.from, target: relation.to, kind: relation.type })),
-    }),
+    graph: (world) => {
+      const entities = world.entities()
+      const provenance = provenances(entities, (entity) => entity.sources.map(sourceName))
+      return {
+        nodes: entities.map((entity) => node(world, entity, provenance.get(entity.id))),
+        links: linksOf(world),
+      }
+    },
     activity: (world, occurrence, id, now) => {
       const one = 'key' in occurrence.on ? world.idOf(occurrence.on as Ref) : undefined
       const between = 'from' in occurrence.on ? { source: world.idOf(occurrence.on.from), target: world.idOf(occurrence.on.to) } : undefined

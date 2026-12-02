@@ -1,4 +1,5 @@
 import { z } from './zod'
+import { COORDINATES } from './semantics'
 
 const Key = z.string().min(1).max(100)
 
@@ -15,9 +16,11 @@ const AssetId = z.string().min(1).max(100).regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/,
 
 const Scalar = z.union([z.string().max(200), z.number(), z.boolean()])
 
-// Axes and selections name ontology properties: the keys of a node's attrs.
+// Axes and selections name ontology properties: the keys of a node's attrs. An axis may instead name a coordinate,
+// which reads whichever property each type declares for it, so one space serves sources that name it differently.
 export const AxisSpecSchema = z.object({
-  property: Key,
+  property: Key.optional(),
+  coordinate: z.enum(COORDINATES).optional(),
   scale: z.enum(['linear', 'log', 'time', 'ordinal']).optional(),
   // ordinal: the values in order; a value not listed is unplaced on this axis.
   order: z.array(z.string().max(200)).max(200).optional(),
@@ -27,7 +30,7 @@ export const AxisSpecSchema = z.object({
   constraint: z.enum(['pin', 'pull']).optional(),
   label: Label.optional(),
   unit: z.string().min(1).max(20).optional(),
-}).strict()
+}).strict().refine((axis) => (axis.property === undefined) !== (axis.coordinate === undefined), { message: 'an axis names a property or a coordinate' })
 
 // spherical: lat and lon in degrees; radius maps onto a fraction of the sphere's radius, 1 at the surface.
 // polar: a horizontal disc; radius in scene units from the centre, angle in degrees, height up. An unmapped angle is

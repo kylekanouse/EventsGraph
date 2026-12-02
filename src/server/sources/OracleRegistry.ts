@@ -1,4 +1,5 @@
-import { ActionCaller, Asset, Link, Manifest, ManifestContext, ManifestSchema, Node, Ontology, OpenFeedRequest, Payload, RunActionRequest, checkParams, retained } from '../../contract'
+import { ActionCaller, Asset, Gap, Link, Manifest, ManifestContext, Node, Ontology, OpenFeedRequest, Payload, SourceManifestSchema, checkParams, retained, RunIntentRequest } from '../../contract'
+import { Dropped, upgradeManifest } from './legacy'
 import { effectiveOntology } from '../../compose/ontology'
 import { PreparedAction, prepareAction } from './actions'
 import ControlGate, { ControlCaller } from './controls'
@@ -35,11 +36,18 @@ export default class OracleRegistry {
 
   private _reported: Set<string> = new Set()
 
+  // What each older manifest's profile set that contract 7 no longer reads, by oracle.
+  private _dropped: Map<string, Dropped[]> = new Map()
+
   private _operatorOntology: Ontology | undefined
 
-  constructor(views: ViewConfig = { overlays: {}, assets: catalogueOf() }, operatorOntology?: Ontology) {
+  private _systemOntology: Ontology | undefined
+
+  // systemOntology: what Events Graph declares about the types of the sources it ships, beneath the operator's.
+  constructor(views: ViewConfig = { overlays: {}, assets: catalogueOf() }, operatorOntology?: Ontology, systemOntology?: Ontology) {
     this._views = views
     this._operatorOntology = operatorOntology
+    this._systemOntology = systemOntology
   }
 
   // The asset catalogue views may name.
@@ -83,36 +91,57 @@ export default class OracleRegistry {
       .map((entry) => this._refresh(entry)))
   }
 
+  // A source's manifest checked against the version it declares and translated to the current one. What an older
+  // profile set is logged once per context and kept for the gap report.
+  private _checked(adapter: OracleAdapter): Manifest | undefined {
+    const raw = adapter.manifest()
+    if (!raw) { return undefined }
+    const checked = SourceManifestSchema.safeParse(raw)
+    if (!checked.success) {
+      const key = `${adapter.id}\u0000invalid`
+      if (!this._reported.has(key)) { this._reported.add(key); logger.error({ oracle: adapter.id, issues: checked.error.issues }, 'sources: invalid manifest left out') }
+      return undefined
+    }
+    const { manifest, dropped } = upgradeManifest(checked.data)
+    this._dropped.set(manifest.oracle.id, dropped)
+    dropped.forEach((entry) => {
+      const key = `${adapter.id}\u0000${entry.context}\u0000dropped`
+      if (this._reported.has(key)) { return }
+      this._reported.add(key)
+      logger.warn({ oracle: adapter.id, context: entry.context, dropped: dropped.filter((d) => d.context === entry.context).map((d) => `${d.channel} (${d.count})`) }, 'sources: an older manifest\'s encoding profile is not read; expression comes from meaning')
+    })
+    return manifest
+  }
+
   // Sources that cannot be reached, and manifests outside the contract, are left out. Each lists only the fields
   // its field policy lets through, and the views that survive merging.
   private _sourceManifests(): Manifest[] {
     return [...this._entries.values()].flatMap(({ adapter, policy }) => {
-      const manifest = adapter.manifest()
-      if (!manifest) { return [] }
-      const checked = ManifestSchema.safeParse(manifest)
-      if (!checked.success) {
-        logger.error({ oracle: adapter.id, issues: checked.error.issues }, 'sources: invalid manifest left out')
-        return []
-      }
-      return [withViews(effectiveManifest(checked.data, policy.fieldPolicy), this._views, (where, problems) => this._report(where, problems))]
+      const manifest = this._checked(adapter)
+      return manifest ? [withViews(effectiveManifest(manifest, policy.fieldPolicy), this._views, (where, problems) => this._report(where, problems))] : []
     })
+  }
+
+  // Presentation older manifests named that is no longer read, as gaps for the operator.
+  droppedGaps(): Gap[] {
+    return [...this._dropped].flatMap(([oracle, dropped]) => dropped.map((entry): Gap => ({ kind: 'dropped', of: 'presentation', oracle, ...entry })))
   }
 
   // One oracle's context with its field policy applied, read without listing every other oracle.
   servedContext(oracleId: string, contextId: string): ManifestContext | undefined {
     const entry = this._entries.get(oracleId.toLowerCase())
-    const checked = entry ? ManifestSchema.safeParse(entry.adapter.manifest()) : undefined
-    if (!entry || !checked?.success) { return undefined }
-    return effectiveManifest(checked.data, entry.policy.fieldPolicy).contexts.find((c) => c.id === contextId)
+    const manifest = entry ? this._checked(entry.adapter) : undefined
+    if (!entry || !manifest) { return undefined }
+    return effectiveManifest(manifest, entry.policy.fieldPolicy).contexts.find((c) => c.id === contextId)
   }
 
   // The deployment's ontology over every source, with the operator's on top.
-  ontology(): Ontology { return effectiveOntology(this._sourceManifests(), this._operatorOntology) }
+  ontology(): Ontology { return effectiveOntology(this._sourceManifests(), this._operatorOntology, this._systemOntology) }
 
   // What viewers read: each source's manifest with the effective ontology's labels, layer defaults and looks.
   listManifests(): Manifest[] {
     const manifests = this._sourceManifests()
-    const ontology = effectiveOntology(manifests, this._operatorOntology)
+    const ontology = effectiveOntology(manifests, this._operatorOntology, this._systemOntology)
     return manifests.map((manifest) => withOntology(manifest, ontology))
   }
 
@@ -125,12 +154,12 @@ export default class OracleRegistry {
   withheld(): Record<string, Record<string, Withheld>> {
     const out: Record<string, Record<string, Withheld>> = {}
     this._entries.forEach(({ adapter, policy }) => {
-      const checked = ManifestSchema.safeParse(adapter.manifest())
-      if (!checked.success) { return }
-      checked.data.contexts.forEach((context) => {
+      const manifest = this._checked(adapter)
+      if (!manifest) { return }
+      manifest.contexts.forEach((context) => {
         const withheld = withheldFields(context.fields, policy.fieldPolicy)
         if (withheld.node + withheld.link + withheld.activity === 0) { return }
-        out[checked.data.oracle.id] = { ...out[checked.data.oracle.id], [context.id]: withheld }
+        out[manifest.oracle.id] = { ...out[manifest.oracle.id], [context.id]: withheld }
       })
     })
     return out
@@ -161,7 +190,7 @@ export default class OracleRegistry {
   // The session's ActionRunner port: resolves the oracle and its served context, then hands over to the broker.
   async prepareAction(
     context: { oracleId: string, contextId: string },
-    request: RunActionRequest,
+    request: RunIntentRequest,
     target: Node | Link | undefined,
     caller: { session: string, by: ActionCaller },
   ): Promise<PreparedAction> {

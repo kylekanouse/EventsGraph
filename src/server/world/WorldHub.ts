@@ -1,4 +1,4 @@
-import { ActionCaller, ActionDescriptor, Activity, DetailsDocument, DetailsSection, EntityType, FieldRef, Intent, Link, Node, Payload, Resolver, ServiceResolver } from '../../contract'
+import { ActionCaller, Activity, DetailsDocument, DetailsSection, EntityType, FieldRef, Intent, Link, Node, Payload, Resolver, ServiceResolver } from '../../contract'
 import World, { Contribution, EntityFact, MergedEntity, Props } from '../../compose/World'
 import { deliverable } from '../../compose/IdentityTable'
 import { mergeRulesOf } from '../../compose/ontology'
@@ -99,18 +99,14 @@ export const HEALTH_FIELDS: FieldRef[] = [
   { key: 'evicted', label: 'Entities over the cap', type: 'number', role: 'detail' },
 ]
 
-// An intent as the action a viewer runs: details for a details intent, otherwise a line saying what was found.
-export const intentAction = (intent: Intent): ActionDescriptor => ({
-  id: intent.intent, label: intent.label, ...(intent.description ? { description: intent.description } : {}),
-  target: 'node', match: { kind: intent.on }, effect: 'read', result: intent.result === 'details' ? 'details' : 'message',
-  ...(intent.params ? { params: intent.params } : {}),
-})
-
 export const OVERLAY_PREFIX: string = 'overlay:'
 
 export const RESULTS_PREFIX: string = 'results:'
 
 const slot = (fact: { type: string, key: string }): string => `${fact.type}\u0000${fact.key}`
+
+// The input a World source name stands for: what a viewer asked for alone, or every viewer, is still that input.
+const inputOf = (source: string): string => source.startsWith(OVERLAY_PREFIX) ? source.slice(OVERLAY_PREFIX.length) : source.startsWith(RESULTS_PREFIX) ? source.slice(RESULTS_PREFIX.length) : source
 
 const ids = (graph: Graph): Set<string> => new Set(graph.nodes.map((node) => node.id))
 
@@ -173,7 +169,7 @@ export default class WorldHub {
 
   constructor(options: WorldHubOptions) {
     this._options = options
-    this._projection = compileProjection(options.projection)
+    this._projection = compileProjection(options.projection, inputOf)
     this._services = options.resolvers.flatMap((resolver) => resolver.kind === 'service'
       ? [{ resolver, key: compile(resolver.answer.key), ...(resolver.answer.misfit ? { misfit: compile(resolver.answer.misfit) } : {}) }] : [])
     this._world = this._newWorld()
@@ -244,7 +240,7 @@ export default class WorldHub {
   private _byInput(contributions: ReadonlyMap<string, Contribution>): Map<string, EntityFact[]> {
     const out = new Map<string, EntityFact[]>()
     contributions.forEach((contribution, source) => {
-      const input = source.startsWith(OVERLAY_PREFIX) ? source.slice(OVERLAY_PREFIX.length) : source.startsWith(RESULTS_PREFIX) ? source.slice(RESULTS_PREFIX.length) : source
+      const input = inputOf(source)
       out.set(input, [...(out.get(input) ?? []), ...contribution.entities])
     })
     return out

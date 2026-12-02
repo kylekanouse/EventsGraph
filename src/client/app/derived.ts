@@ -4,6 +4,9 @@ import { matches } from '../viewmodel/Layers'
 import { rgb } from './foundation/generate'
 import { place } from './space/systems'
 import { SpaceSpec } from '../../contract'
+import { DEFAULT_THEME } from '../theme'
+import { identityRole } from '../viewmodel/expression/roles'
+import { identitySlotOf } from '../encoding/identity'
 
 interface Entity {
   id?: string
@@ -21,13 +24,11 @@ const DEFAULT_OPACITY: number = 0.45
 
 const HULL_PADDING: number = 8
 
-const HULL_COLOURS: string[] = ['#e3b341', '#58a6ff', '#f778ba', '#3fb950', '#bc8cff', '#ff7b72', '#39c5cf', '#d29922']
-
 // From the surface straight down to where the node sits; only where depth is a radius below a surface.
 const dropLine = (space: SpaceSpec, node: Entity): number[] => {
   if (space.system !== 'spherical' || !space.radius) { return [] }
   const at = place(space, node.attrs)?.constrain
-  const top = place(space, { ...node.attrs, [space.radius.property]: undefined })?.constrain
+  const top = place({ ...space, radius: undefined }, node.attrs)?.constrain
   if (!at || !top || at.x === undefined || at.y === undefined || at.z === undefined || top.x === undefined || top.y === undefined || top.z === undefined) { return [] }
   return [top.x, top.y, top.z, at.x, at.y, at.z]
 }
@@ -71,8 +72,9 @@ const hulls = (layer: LayerSpec & { opacity: number }, nodes: Entity[], position
   })
   const named = [...groups.entries()].filter(([, points]) => points.length >= 2).sort(([a], [b]) => a.localeCompare(b))
   const opacity = (layer.style?.opacity ?? DEFAULT_OPACITY) * layer.opacity
-  return named.flatMap(([name, points], i): ReferenceItem[] => {
-    const colour = layer.style?.color ?? HULL_COLOURS[i % HULL_COLOURS.length]
+  return named.flatMap(([name, points]): ReferenceItem[] => {
+    // The group value's identity, so a group keeps its colour whatever else is shown.
+    const colour = layer.style?.color ?? DEFAULT_THEME.hex(identityRole(identitySlotOf(name)))
     const { loop, label } = outlineOf(points)
     const segments = loop.slice(1).flatMap((p, j) => [...loop[j], ...p])
     return [

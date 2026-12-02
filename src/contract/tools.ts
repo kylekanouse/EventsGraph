@@ -260,27 +260,16 @@ const build = (): ToolSpec[] => {
           params: Params.optional().describe('Parameters, per the action\'s parameters'),
         }),
       },
-      mcp: {
-        name: 'run_action',
-        description: 'Runs an action a context declares (list_oracles shows them) on a node, a link or the scene, and returns its answer. Only reads the operator allows run; a delta answer is applied to the viewer\'s scene',
-        input: z.object({
-          action: z.string().max(100).describe('Action id from the context\'s actions'),
-          node: z.string().max(256).optional().describe('Node id, for a node action'),
-          link: z.object({ source: z.string().max(256), target: z.string().max(256) }).optional().describe('Link ends, for a link action'),
-          params: Params.optional().describe('Parameters, per the action\'s params schema'),
-          feed: Feed,
-          session: Session,
-        }),
-      },
     },
     {
       id: 'run_intent', title: 'Run a read intent', risk: 'consequential', runsIn: 'server',
       mcp: {
         name: 'run_intent',
-        description: 'Runs a read intent (such as Nearby) on an entity: on every source that can, or the one that holds it. Answers with each source\'s outcome, naming any that failed; what they find joins the viewer\'s overlay. Only reads the operator allows run',
+        description: 'Runs a read intent a context declares (list_sources shows them) on a node, a link or the whole scene, and returns its answer. A composite\'s intent runs on every source that can, or the one that holds the entity, and names any that failed; what is found joins the viewer\'s view. Only reads the operator allows run',
         input: z.object({
-          intent: z.string().max(100).describe('Intent id, from the context\'s actions'),
-          node: z.string().max(256).describe('Entity id'),
+          intent: z.string().max(100).describe('Intent id, from the context\'s intents'),
+          node: z.string().max(256).optional().describe('Node id, for an intent on a node'),
+          link: z.object({ source: z.string().max(256), target: z.string().max(256) }).optional().describe('Link ends, for an intent on a link'),
           params: Params.optional().describe('Parameters, per the intent\'s params schema'),
           feed: Feed,
           session: Session,

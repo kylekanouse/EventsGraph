@@ -101,6 +101,18 @@ describe('Layers', () => {
     expect(layers.state.specs.some((spec) => spec.id === 'orphan')).toBe(false)
   })
 
+  it('shows a link of several kinds while any of its kinds is shown, and counts it under each', () => {
+    const layers = new Layers()
+    layers.configure({ ...SETUP, linkKinds: [{ kind: 'inRegion', label: 'in' }, { kind: 'near', label: 'near' }] })
+    const link = { kind: 'inRegion', kinds: ['inRegion', 'near'] }
+    layers.setVisible(relationLayer('inRegion'), false)
+    expect(layers.visibleLink(link)).toBe(true)
+    layers.setVisible(relationLayer('near'), false)
+    expect(layers.visibleLink(link)).toBe(false)
+    const counts = layers.rows({ nodes: [], links: [link, { kind: 'near' }], kindLabel: String }).filter((row) => row.links).map((row) => [row.id, row.count])
+    expect(counts).toEqual([[relationLayer('inRegion'), 1], [relationLayer('near'), 2]])
+  })
+
   it('starts a relation the ontology displays never as a hidden layer', () => {
     const layers = new Layers()
     layers.configure({ ...SETUP, linkKinds: [{ kind: 'inRegion', label: 'in', hidden: true }] })

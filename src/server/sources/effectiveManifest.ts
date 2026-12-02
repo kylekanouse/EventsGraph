@@ -82,16 +82,13 @@ export const withViews = (manifest: Manifest, config: ViewConfig, report: ViewRe
   }
 }
 
-const canonical = (value: unknown): string => JSON.stringify(value, (_key, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => x.localeCompare(y))) : v)
-
 const defined = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T
 
 /**
  * withOntology
  *
  * @description Each context as the ontology sees it, which outranks the source: its kinds take their types' labels,
- *              plurals and starting visibility, relations and occurrences theirs, and its encoding ends with each
- *              type's look, so the same type reads and looks the same in every context.
+ *              plurals and starting visibility, and relations and occurrences theirs.
  */
 
 export const withOntology = (manifest: Manifest, ontology: Ontology): Manifest => ({
@@ -114,13 +111,6 @@ export const withOntology = (manifest: Manifest, ontology: Ontology): Manifest =
       const declared = context.kinds?.activity?.find((k) => k.kind === type.type)
       return defined({ ...declared, kind: type.type, label: type.label ?? declared?.label, outcome: type.outcome ?? declared?.outcome, retain: type.retain ?? declared?.retain })
     })
-    // A type's look is often this context's own rule, taken from it; appending it again would list it twice.
-    const own = new Set([...(context.encoding?.nodes ?? []), ...(context.encoding?.links ?? [])].map((rule) => canonical(rule)))
-    const nodeRules = nodeTypes.flatMap((type) => type.encoding ? [{ match: { kind: type.type }, ...type.encoding }] : []).filter((rule) => !own.has(canonical(rule)))
-    const linkRules = relationTypes.flatMap((type) => type.encoding ? [{ match: { kind: type.type }, ...type.encoding }] : []).filter((rule) => !own.has(canonical(rule)))
-    const encoding = nodeRules.length || linkRules.length
-      ? { ...context.encoding, nodes: [...(context.encoding?.nodes ?? []), ...nodeRules], links: [...(context.encoding?.links ?? []), ...linkRules] }
-      : context.encoding
-    return { ...context, kinds: defined({ ...context.kinds, node: node.length ? node : context.kinds?.node, link: link.length ? link : context.kinds?.link, activity: activity.length ? activity : context.kinds?.activity }), ...(encoding ? { encoding } : {}) }
+    return { ...context, kinds: defined({ ...context.kinds, node: node.length ? node : context.kinds?.node, link: link.length ? link : context.kinds?.link, activity: activity.length ? activity : context.kinds?.activity }) }
   }),
 })
