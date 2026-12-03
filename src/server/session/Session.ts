@@ -1,5 +1,5 @@
 import {
-  ActionCaller, ActionResult, CONTRACT_VERSION, FeedHealth, Link, Message, Node, OpenFeedAnswer, OpenFeedRequest, Payload, RunIntentAnswer, RunIntentRequest,
+  ACTION_DEADLINE_MS, ActionCaller, ActionResult, CONTRACT_VERSION, FeedHealth, Link, Message, Node, OpenFeedAnswer, OpenFeedRequest, Payload, RunIntentAnswer, RunIntentRequest,
 } from '../../contract'
 import { logger } from '../platform/logger'
 import FeedSubscription, { ContextRef } from './FeedSubscription'
@@ -23,7 +23,7 @@ export type { ActionCaller }
 // the operator's policy and the source's declaration, and refuses by throwing; nothing runs until `run`.
 export interface ActionRunner {
   prepareAction(context: ContextRef, request: RunIntentRequest, target: Node | Link | undefined, caller: { session: string, by: ActionCaller }):
-    Promise<{ effect: 'read' | 'write', run(): Promise<ActionResult> }>
+    Promise<{ effect: 'read' | 'write', run(signal?: AbortSignal): Promise<ActionResult> }>
 }
 
 export const ACTION_LIMITS = { inFlight: 4, writesInFlight: 1, perSecond: 5 }
@@ -72,6 +72,7 @@ export interface SessionOptions {
   ask?: AskPage
   graphLimits?: GraphLimits
   healthIntervalMs?: number
+  actionDeadlineMs?: number
 }
 
 /**
@@ -222,10 +223,21 @@ export default class Session {
     if (prepared.effect === 'write' && this._writesInFlight >= ACTION_LIMITS.writesInFlight) { refuse('another write is still running'); return }
 
     spent.inFlight++
-    if (prepared.effect === 'write') { this._writesInFlight++ }
+    const controller = new AbortController()
+    const running = prepared.run(controller.signal)
+    // A write's slot is held until the source has really finished, even after the deadline has answered the page.
+    if (prepared.effect === 'write') {
+      this._writesInFlight++
+      void running.catch(() => {}).finally(() => { this._writesInFlight-- })
+    }
+    const ms = this._options.actionDeadlineMs ?? ACTION_DEADLINE_MS
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { controller.abort(); reject(new Error(`the source did not answer within ${Math.ceil(ms / 1000)} s`)) }, ms)
+    })
     let outcome: 'ok' | 'failed' = 'failed'
     try {
-      const result = await prepared.run()
+      const result = await Promise.race([running, deadline])
       if (result.type === 'delta') {
         const applied = this._deliver(sub, { type: 'delta', delta: result.delta, ...(result.at ? { at: result.at } : {}) })
         if (!applied.ok) { refuse(`the source's answer broke the graph rules: ${applied.reason}`); return }
@@ -239,8 +251,8 @@ export default class Session {
     } catch (err) {
       refuse((err as Error).message)
     } finally {
+      clearTimeout(timer)
       spent.inFlight--
-      if (prepared.effect === 'write') { this._writesInFlight-- }
       this._emit({ type: 'IntentRun', feed: sub.feed, intent: request.intent, effect: prepared.effect, outcome, ms: Date.now() - started })
     }
   }

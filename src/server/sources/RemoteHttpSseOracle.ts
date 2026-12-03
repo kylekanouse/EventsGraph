@@ -1,7 +1,7 @@
 import { Link, ManifestContext, Node, SourceManifestSchema, SourceManifest, Intent } from '../../contract'
 import { logger } from '../platform/logger'
 import { RemoteSourceConfig } from './config'
-import { Close, OracleAdapter, PayloadSink } from './OracleAdapter'
+import { Close, OracleAdapter, PayloadSink, Subscriber } from './OracleAdapter'
 import { SseParser } from './sse'
 
 const MAX_RECONNECT_DELAY_MS: number = 10000
@@ -108,13 +108,14 @@ export default class RemoteHttpSseOracle implements OracleAdapter {
   // POST {baseUrl}/eventsgraph/v2/contexts/{context}/actions/{intent}: the source protocol keeps its path, so a source
   // on any version answers. The path is built from configuration and ids
   // only, never from a URL a browser supplied.
-  async run(context: ManifestContext, intent: Intent, target: Node | Link | undefined, params: Record<string, unknown>): Promise<unknown> {
+  async run(context: ManifestContext, intent: Intent, target: Node | Link | undefined, params: Record<string, unknown>, subscriber?: Subscriber): Promise<unknown> {
     const ref = target === undefined ? { scene: true } : 'id' in target ? { node: target.id } : { link: { source: target.source, target: target.target } }
     const response = await this._fetch(`/eventsgraph/v2/contexts/${encodeURIComponent(context.id)}/actions/${encodeURIComponent(intent.intent)}`, {
       method: 'POST',
-      headers: this._headers({ 'Content-Type': 'application/json', Accept: 'application/json' }),
+      // Who asked, so a source may answer an assistant more briefly or refuse an agent; never which session or feed.
+      headers: this._headers({ 'Content-Type': 'application/json', Accept: 'application/json', ...(subscriber?.by ? { 'EventsGraph-Caller': subscriber.by } : {}) }),
       body: JSON.stringify({ target: ref, params }),
-    })
+    }, subscriber?.signal)
     if (!response.ok) { throw new Error(`${intent.intent} answered ${response.status}`) }
     return JSON.parse(await readText(response, this.config.maxMessageBytes))
   }

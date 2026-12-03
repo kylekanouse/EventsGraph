@@ -4,7 +4,7 @@ import OracleRegistry from '../sources/OracleRegistry'
 import { FeaturedContexts } from '../sources/featured'
 import { Lessons } from '../lessons/repository'
 import requestLogger from '../platform/requestLogger'
-import { CONTRACT_VERSION } from '../../contract'
+import { CONTRACT_VERSION, Gap, Manifest } from '../../contract'
 import { curationGaps, gapsOf } from '../../compose/gaps'
 
 const digest = (text: string): Buffer => createHash('sha256').update(text).digest()
@@ -17,17 +17,38 @@ const operatorOnly = (token: string | undefined) => (req: Request, res: Response
   next()
 }
 
+/**
+ * healthz
+ *
+ * @description Whether the server is up and how many sources it can read, for a probe. Mounted outside /api, so
+ *              it spends none of the API's rate limit; it names no source, since it needs no token.
+ */
+
+export const healthz = (registry: OracleRegistry) => (_req: Request, res: Response): void => {
+  res.json({ ok: true, contract: CONTRACT_VERSION, sources: registry.readiness() })
+}
+
 // The HTTP API under /api: the contract version the server speaks to viewers, the manifests of every oracle that can
 // be reached, how many declared fields the server withholds from viewers, the effective ontology over them all, and
 // the asset catalogue their views name. These sit beside the manifests because a manifest is the source's own.
-// /api/featured lists the contexts the request menu highlights, and /api/lessons the lessons viewers may follow. Under
-// /api/operator, the operator's controls, and the gaps: what the served manifests leave viewers to guess.
+// /api/featured lists the contexts the request menu highlights, and /api/lessons the lessons viewers may follow;
+// /api/bootstrap gives all three in one body, which is what a page reads as it starts. Under /api/operator, the
+// operator's controls, the gaps (what the served manifests leave viewers to guess), and re-reading every source's
+// manifest.
 export const createApiRouter = (registry: OracleRegistry, operatorToken?: string, featured: FeaturedContexts = new FeaturedContexts([]), lessons: Lessons = new Lessons([])): Router => {
   const router = express.Router()
   router.use(requestLogger)
+  const oraclesBody = (oracles: Manifest[]) => ({ contractVersion: CONTRACT_VERSION, oracles, withheld: registry.withheld(), ontology: registry.ontology(), assets: registry.assets() })
+  const gaps = async (): Promise<Gap[]> => {
+    const manifests = await registry.manifests()
+    return [...gapsOf(manifests), ...registry.droppedGaps(), ...curationGaps(manifests, registry.ontology())]
+  }
   router.get('/oracles', async (_req: Request, res: Response) => {
+    res.json(oraclesBody(await registry.manifests()))
+  })
+  router.get('/bootstrap', async (_req: Request, res: Response) => {
     const oracles = await registry.manifests()
-    res.json({ contractVersion: CONTRACT_VERSION, oracles, withheld: registry.withheld(), ontology: registry.ontology(), assets: registry.assets() })
+    res.json({ ...oraclesBody(oracles), featured: featured.served(oracles), lessons: lessons.served(oracles) })
   })
   router.get('/featured', async (_req: Request, res: Response) => {
     res.json({ featured: featured.served(await registry.manifests()) })
@@ -40,8 +61,11 @@ export const createApiRouter = (registry: OracleRegistry, operatorToken?: string
     res.json({ controls: registry.listControls() })
   })
   router.get('/operator/gaps', async (_req: Request, res: Response) => {
-    const manifests = await registry.manifests()
-    res.json({ gaps: [...gapsOf(manifests), ...registry.droppedGaps(), ...curationGaps(manifests, registry.ontology())] })
+    res.json({ gaps: await gaps() })
+  })
+  router.post('/operator/refresh', async (_req: Request, res: Response) => {
+    await registry.refreshAll()
+    res.json({ ok: true, sources: registry.readiness(), gaps: await gaps() })
   })
   router.post('/operator/controls/:oracle/:context/:control', async (req: Request, res: Response) => {
     try {

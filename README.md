@@ -18,6 +18,10 @@ Open <http://localhost:3000> and pick a source, then one of its contexts, from t
 contexts the server features, is the first source and is shown before any choice.
 `npm start` builds the client and serves everything from the server instead.
 
+`GET /healthz` answers whether the server is up and how many sources it can read, outside the API's rate limit, for
+a probe. With `EVENTSGRAPH_OPERATOR_TOKEN` set, the operator menu's *Re-read sources* (or
+`POST /api/operator/refresh`) reads every source's manifest again without a restart.
+
 The server listens on `127.0.0.1` only. To reach it from a headset or another device on the LAN, set
 `EVENTSGRAPH_HOST=0.0.0.0` (or the machine's LAN address) in `src/server/.env` and use `npm start`; the server then
 warns at startup that it is reachable from the network.
@@ -239,7 +243,8 @@ manifests knows every channel a profile could set, so none is dropped unreported
 - The operator's status-bar menu runs controls with no parameters or one enumerated parameter; others need the HTTP
   API.
 - A viewer's *Quakes nearby* answers last until their feed closes; nothing clears them sooner.
-- The operator's view overlays, assets and ontology are read once at startup; changing them needs a restart.
+- The operator's view overlays, assets, ontology and `sources.json` are read once at startup; changing them needs a
+  restart. Only sources' own manifests can be re-read while running.
 - Intents run reads only; write intents wait for their gate.
 - A composite's members can only attach occurrences to their own nodes; a log that names another source's entities
   belongs in a translated source with that source as an input.

@@ -12,6 +12,8 @@ export interface Subscriber {
   feed: string
   // Who asked, when the subscriber is running an action.
   by?: ActionCaller
+  // Aborted when the session's deadline for an action passes.
+  signal?: AbortSignal
 }
 
 export const subscriberKey = (subscriber: Subscriber): string => `${subscriber.session}/${subscriber.feed}`

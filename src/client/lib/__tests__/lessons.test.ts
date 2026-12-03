@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchLessons } from '../lessons'
+import { forgetStartup } from '../bootstrap'
 
 const answer = (status: number, body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status })))
 
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => { vi.unstubAllGlobals(); forgetStartup() })
 
 describe('fetchLessons', () => {
 
@@ -16,6 +17,7 @@ describe('fetchLessons', () => {
   it('offers no lessons when an older server answers 404, or none answers', async () => {
     answer(404, { ok: false })
     expect(await fetchLessons()).toEqual([])
+    forgetStartup()
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
     expect(await fetchLessons()).toEqual([])
   })

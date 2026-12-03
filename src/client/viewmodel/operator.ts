@@ -21,6 +21,8 @@ export interface OperatorPort {
   list(token: string): Promise<Answer<ControlListing[]>>
   run(token: string, oracle: string, context: string, control: string, params: Record<string, unknown>): Promise<Answer<string>>
   gaps(token: string): Promise<Answer<Gap[]>>
+  // Reads every source's manifest again and answers with the gaps afterwards.
+  refresh(token: string): Promise<Answer<{ ready: number, total: number, gaps: Gap[] }>>
 }
 
 export interface TokenStore {
@@ -135,5 +137,16 @@ export default class OperatorConsole {
     const answer = await this._port.run(token, choice.oracle, choice.context, choice.control, choice.params)
     if (!answer.ok && answer.status === 401) { this.signOut() }
     this._patch({ busy: false, note: answer.ok ? { kind: 'info', text: answer.value } : { kind: 'error', text: answer.reason } })
+  }
+
+  async refresh(): Promise<void> {
+    const token = this._tokens.load()
+    if (!token) { this.signOut(); return }
+    this._patch({ busy: true, note: undefined })
+    const answer = await this._port.refresh(token)
+    if (!answer.ok && answer.status === 401) { this.signOut() }
+    if (!answer.ok) { this._patch({ busy: false, note: { kind: 'error', text: answer.reason } }); return }
+    const { ready, total, gaps } = answer.value
+    this._patch({ busy: false, gaps, note: { kind: 'info', text: `Read ${ready} of ${total} sources` } })
   }
 }

@@ -6,13 +6,14 @@ import { FeaturedEntry, OpenFeedRequest, Manifest } from '../../../../../contrac
 
 const { manifests, featured } = vi.hoisted(() => ({ manifests: { calls: 0, responses: [] as Manifest[][] }, featured: { entries: [] as FeaturedEntry[] } }))
 
-vi.mock('../../../../lib/manifests', () => ({
-  fetchManifests: async (): Promise<Manifest[]> => {
+vi.mock('../../../../lib/manifests', () => {
+  const next = async (): Promise<Manifest[]> => {
     const response = manifests.responses[Math.min(manifests.calls, manifests.responses.length - 1)]
     manifests.calls++
     return response
-  },
-}))
+  }
+  return { fetchManifests: next, startupManifests: next }
+})
 
 vi.mock('../../../../lib/featured', () => ({ fetchFeatured: async (): Promise<FeaturedEntry[]> => featured.entries }))
 

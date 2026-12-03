@@ -1,10 +1,10 @@
 import { Socket } from 'socket.io-client'
-import { FeedEnded, FeedHealth, FeedRejected, Manifest, Message, OpenFeedAnswer, OpenFeedRequest, RunIntentAnswer, RunIntentRequest } from '../../contract'
-import { Oracles, fetchManifests, fetchOracles } from '../lib/manifests'
+import { ACTION_DEADLINE_MS, FeedEnded, FeedHealth, FeedRejected, Manifest, Message, OpenFeedAnswer, OpenFeedRequest, RunIntentAnswer, RunIntentRequest } from '../../contract'
+import { Oracles, fetchManifests, fetchOracles, startupOracles } from '../lib/manifests'
 
 const OPEN_TIMEOUT_MS: number = 10000
 
-const ACTION_TIMEOUT_MS: number = 20000
+const ACTION_TIMEOUT_MS: number = ACTION_DEADLINE_MS + 5000
 
 /**
  * FeedClient
@@ -114,6 +114,8 @@ export default class FeedClient {
   fetchManifests(): Promise<Manifest[]> { return fetchManifests() }
 
   fetchOracles(): Promise<Oracles> { return fetchOracles() }
+
+  startupOracles(): Promise<Oracles> { return startupOracles() }
 
   dispose(): void {
     this.close()

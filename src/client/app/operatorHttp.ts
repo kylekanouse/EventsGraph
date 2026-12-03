@@ -5,6 +5,8 @@ const BASE: string = '/api/operator/controls'
 
 const GAPS: string = '/api/operator/gaps'
 
+const REFRESH: string = '/api/operator/refresh'
+
 const answer = async <T>(response: Response, read: (body: Record<string, unknown>) => T): Promise<Answer<T>> => {
   const body = await response.json().catch(() => ({})) as Record<string, unknown>
   if (!response.ok || body.ok === false) { return { ok: false, status: response.status, reason: typeof body.reason === 'string' ? body.reason : `the server answered ${response.status}` } }
@@ -28,6 +30,14 @@ export const operatorHttp: OperatorPort = {
   gaps: async (token) => {
     try {
       return await answer(await fetch(GAPS, { headers: { authorization: `Bearer ${token}` } }), (body) => (body.gaps ?? []) as Gap[])
+    } catch (err) { return failed(err) }
+  },
+  refresh: async (token) => {
+    try {
+      return await answer(await fetch(REFRESH, { method: 'POST', headers: { authorization: `Bearer ${token}` } }), (body) => {
+        const sources = (body.sources ?? {}) as { ready?: number, total?: number }
+        return { ready: sources.ready ?? 0, total: sources.total ?? 0, gaps: (body.gaps ?? []) as Gap[] }
+      })
     } catch (err) { return failed(err) }
   },
 }

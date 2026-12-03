@@ -469,9 +469,9 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     if (algorithm.get().marked) { drawMarks() }
   })
 
-  const readOracles = async (): Promise<void> => {
+  const readOracles = async (startup: boolean = false): Promise<void> => {
     let assets: Asset[]
-    ;({ manifests, withheld, ontology, assets } = await feeds.fetchOracles())
+    ;({ manifests, withheld, ontology, assets } = await (startup ? feeds.startupOracles() : feeds.fetchOracles()))
     catalogue = new Map(assets.map((asset) => [asset.id, asset]))
   }
 
@@ -856,7 +856,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   }) : undefined
   // The assistant offers sources before any feed is open, when nothing else has read them yet.
   if (assistant && !manifests.length) {
-    readOracles().catch((err) => console.warn('EventsGraph | could not read the oracle manifests', err))
+    readOracles(true).catch((err) => console.warn('EventsGraph | could not read the oracle manifests', err))
   }
 
   // ?room=<name>&name=<display name> joins a room once the scene exists.

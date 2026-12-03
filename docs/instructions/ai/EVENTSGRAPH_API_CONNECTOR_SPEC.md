@@ -483,6 +483,16 @@ were added. A remote source's messages carry its own declared version in their e
 | `POST /eventsgraph/v2/contexts/{contextId}/actions/{intentId}` | For a context that declares read intents (or, before version 8, actions); the path keeps its name for every version: body `{ target: { node } \| { link: { source, target } } \| { scene: true }, params }`, answer `{ type: 'details', details }`, `{ type: 'delta', delta, at? }` or `{ type: 'message', text }`. Same auth, timeout and size limit as a query |
 | `GET /eventsgraph/v2/health` | `{ "ok": true }`. Events Graph does not call it; it is for the operator's monitoring |
 
+**Reads have one deadline.** The server waits at most 30 s for an intent's answer (`ACTION_DEADLINE_MS` in
+`src/contract/actions.ts`), then aborts the request, answers the viewer that the source did not answer, and audits the
+run as failed with reason `timed out`. A source's `timeoutMs` still governs queries and connections; for an intent it
+can only make the wait shorter. The viewer waits 5 s longer than the server, so the server always answers first.
+Long work belongs in a query or a feed.
+
+**Who asked.** An intent request carries `EventsGraph-Caller: viewer | agent | assistant`. A source may ignore it, or
+use it to answer an assistant more briefly or refuse an agent; the body is unchanged. Events Graph never sends a
+session or feed id, which would let a source link one viewer's requests together.
+
 The source side uses server-sent events rather than WebSockets because the flow is one-way, SSE is plain HTTP with a
 server in every language, and `Last-Event-ID` gives resume without extra protocol.
 
@@ -700,8 +710,13 @@ viewers cannot run them. The operator runs them over HTTP when `EVENTSGRAPH_OPER
 GET  /api/operator/controls                             → { controls: [{ oracle, context, controls: [{ id, label, description?, params? }] }] }
 POST /api/operator/controls/<oracle>/<context>/<id>     body { params } → { ok: true, text } | { ok: false, reason }
 GET  /api/operator/gaps                                 → { gaps: Gap[] }
+POST /api/operator/refresh                              → { ok: true, sources: { ready, total }, gaps: Gap[] }
      Authorization: Bearer <EVENTSGRAPH_OPERATOR_TOKEN>
 ```
+
+`refresh` reads every source's manifest again, so a source's new or changed contexts are served without a restart,
+and answers with the gaps afterwards; the operator menu's *Re-read sources* calls it. Feeds already open keep the
+declarations they were opened with.
 
 **Gaps** are what the served manifests leave viewers to guess, for the operator to close (`Gap` in
 `src/contract/gaps.ts`): a field said by key alone, whose meaning and prominence the viewer infers
@@ -867,8 +882,9 @@ The session then applies the graph rules (§4.5) before anything reaches the vie
 through, dropped or refused as the feed's health (§7).
 
 **Served manifests.** `GET /api/oracles` serves each context with its `fields` narrowed to the field policy, so a
-viewer expects only the attrs that can reach it. A context that declares no list is served the policy's list. A
-source with a policy that allows nothing is served empty lists.
+viewer expects only the attrs that can reach it. A policy narrows a declaration and never makes one: a context that
+declares no list is served none, and the feed boundary still filters its attrs by the policy. A source with a policy
+that allows nothing is served empty lists for the lists it declares.
 
 ### 5.6 Browser composition
 
@@ -1258,6 +1274,14 @@ lesson whose context is not served, whose params its schema refuses, or which ru
 declare is left out, with one log line. Lessons are viewer protocol, not part of the contract: a viewer that gets 404
 from an older server offers none. Step text is shown as text, and a step's intents run through the same session
 budgets and audit line as any other.
+
+`GET /api/bootstrap` answers what `/api/oracles`, `/api/featured` and `/api/lessons` answer, in one body
+(`{ contractVersion, oracles, withheld, ontology, assets, featured, lessons }`). A viewer reads it once as it starts;
+later re-reads, such as for a context a source added since, go to `/api/oracles`. Every route under `/api` shares
+one rate limit (100 requests per 15 minutes per address).
+
+`GET /healthz`, outside `/api` and its rate limit, answers `{ ok: true, contract: '8', sources: { ready, total } }`
+for a probe: how many sources have a manifest the server could read. It names no source, since it needs no token.
 
 ## 8. Agent control over MCP
 

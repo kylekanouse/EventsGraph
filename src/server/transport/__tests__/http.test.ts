@@ -4,7 +4,9 @@ import express from 'express'
 import { afterEach, describe, expect, it } from 'vitest'
 import OracleRegistry from '../../sources/OracleRegistry'
 import { defineOracle } from '../../sources/inprocess/defineOracle'
-import { createApiRouter } from '../http'
+import fs from 'fs'
+import path from 'path'
+import { createApiRouter, healthz } from '../http'
 import { Ontology } from '../../../contract'
 
 let server: Server | undefined
@@ -23,6 +25,7 @@ const serve = async (token: string | undefined, ontology?: Ontology): Promise<{ 
   }))
   const app = express()
   app.use(express.json())
+  app.get('/healthz', healthz(registry))
   app.use('/api', createApiRouter(registry, token))
   server = app.listen(0)
   await new Promise((resolve) => server?.once('listening', resolve))
@@ -42,7 +45,35 @@ describe('the oracles listing', () => {
   })
 })
 
+describe('readiness and start-up', () => {
+
+  it('answers a probe with the contract and how many sources are read, naming none', async () => {
+    const { base } = await serve(undefined)
+    const body = await (await fetch(`${base.replace(/\/api$/, '')}/healthz`)).json()
+    expect(body).toEqual({ ok: true, contract: '8', sources: { ready: 1, total: 1 } })
+  })
+
+  it('is mounted on the app, outside the rate-limited /api', () => {
+    const index = fs.readFileSync(path.resolve(__dirname, '../../index.ts'), 'utf8')
+    expect(index).toContain("app.get('/healthz', healthz(registry))")
+  })
+
+  it('gives a starting page the oracles, featured contexts and lessons in one body', async () => {
+    const { base } = await serve(undefined)
+    const oracles = await (await fetch(`${base}/oracles`)).json()
+    const body = await (await fetch(`${base}/bootstrap`)).json()
+    expect(body).toEqual({ ...oracles, featured: [], lessons: [] })
+  })
+})
+
 describe('operator controls over HTTP', () => {
+
+  it('re-read every source for the operator, answering with the gaps afterwards', async () => {
+    const { base } = await serve('secret')
+    expect((await fetch(`${base}/operator/refresh`, { method: 'POST' })).status).toBe(401)
+    const body = await (await fetch(`${base}/operator/refresh`, { method: 'POST', headers: { authorization: 'Bearer secret' } })).json()
+    expect(body).toEqual({ ok: true, sources: { ready: 1, total: 1 }, gaps: [] })
+  })
 
   it('are off without a configured token', async () => {
     const { base, connected } = await serve(undefined)

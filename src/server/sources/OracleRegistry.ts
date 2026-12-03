@@ -79,6 +79,12 @@ export default class OracleRegistry {
     await entry.adapter.refresh()
   }
 
+  // How many sources have a manifest the server could read, of all those registered.
+  readiness(): { ready: number, total: number } {
+    const entries = [...this._entries.values()]
+    return { ready: entries.filter((entry) => entry.adapter.manifest() !== undefined).length, total: entries.length }
+  }
+
   refreshAll(): Promise<void> {
     return Promise.all([...this._entries.values()].map((entry) => this._refresh(entry))).then(() => undefined)
   }

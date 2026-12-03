@@ -102,6 +102,10 @@ export type ActionResult = z.infer<typeof ActionResultSchema>
 // Who asked for an intent to run: the viewer, an agent acting on the viewer's scene, or the viewer's in-app assistant.
 export type ActionCaller = 'viewer' | 'agent' | 'assistant'
 
+// How long the server waits for a read's answer before it aborts the call and answers that the source did not; a
+// source's own timeout can only shorten it. The page waits a little longer, so the server always answers first.
+export const ACTION_DEADLINE_MS: number = 30000
+
 export type RunIntentAnswer =
   | { ok: true, result: { type: 'details', details: DetailsDocument } | { type: 'delta', changed: number } | { type: 'message', text: string } }
   | { ok: false, reason: string }

@@ -3,7 +3,7 @@ import { Box, Stack, Typography, FormControl, InputLabel, Select, MenuItem, Sele
 import { FeaturedEntry, OpenFeedRequest, ManifestContext } from "../../../../contract"
 import IControlProps from "../../../domain/IControlsProps"
 import GeneratedRequestControls from './GeneratedRequestControls'
-import { ContractMismatch, fetchManifests } from '../../../lib/manifests'
+import { ContractMismatch, fetchManifests, startupManifests } from '../../../lib/manifests'
 import { fetchFeatured } from '../../../lib/featured'
 import FocusManager from '../../../lib/FocusManager'
 
@@ -56,7 +56,7 @@ export default class RequestControls extends React.Component<IRequestControlsPro
   }
 
   componentDidMount(): void {
-    void this._loadOptions()
+    void this._loadOptions(true)
     void fetchFeatured().then((featured) => this.setState({ featured }))
   }
 
@@ -81,8 +81,8 @@ export default class RequestControls extends React.Component<IRequestControlsPro
   }
 
   // Resolves with the options read, since the state holding them may not have updated yet.
-  private _loadOptions(): Promise<ContextOption[]> {
-    return fetchManifests().then((manifests) => {
+  private _loadOptions(startup: boolean = false): Promise<ContextOption[]> {
+    return (startup ? startupManifests() : fetchManifests()).then((manifests) => {
       const options = manifests.flatMap((manifest) => manifest.contexts.map((context) => ({
         value: optionValue(manifest.oracle.id, context.id),
         oracleId: manifest.oracle.id,

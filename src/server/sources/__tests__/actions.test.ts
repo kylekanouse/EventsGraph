@@ -157,6 +157,23 @@ describe('adapters running intents', () => {
     expect(JSON.parse(init.body as string)).toEqual({ target: { node: 'svc' }, params: { n: 1 } })
   })
 
+  it('tells a remote source who asked, never which session or feed, and drops the request when the deadline aborts it', async () => {
+    const fetch = vi.fn(async (_url: string, init: RequestInit) => new Promise<Response>((resolve, reject) => {
+      if ((init.headers as Record<string, string>)['EventsGraph-Caller'] !== 'assistant') { resolve(new Response(JSON.stringify({ type: 'message', text: 'ok' }))); return }
+      init.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+    }))
+    const oracle = new RemoteHttpSseOracle(RemoteSourceConfigSchema.parse({ id: 'r', adapter: 'http-sse', baseUrl: 'http://127.0.0.1:9/' }), { fetch: fetch as never, env: {} })
+    const context = { id: 'c', label: 'C', streamable: true, params: { type: 'object' as const, properties: {} } }
+    await oracle.run(context, sneaky, { id: 'svc' }, {}, { session: 'secret-session', feed: 'secret-feed', by: 'agent' })
+    const headers = (fetch.mock.calls[0][1] as RequestInit).headers as Record<string, string>
+    expect(headers['EventsGraph-Caller']).toBe('agent')
+    expect(JSON.stringify(headers)).not.toMatch(/secret/)
+    const controller = new AbortController()
+    const asked = oracle.run(context, sneaky, { id: 'svc' }, {}, { session: 's', feed: 'f', by: 'assistant', signal: controller.signal })
+    controller.abort()
+    await expect(asked).rejects.toThrow('aborted')
+  })
+
   it('runs an older source\'s declared actions as the intents they are', async () => {
     const run = vi.fn(async () => ({ type: 'message', text: 'done' }))
     const registry = new OracleRegistry()
@@ -171,5 +188,47 @@ describe('adapters running intents', () => {
     const answer = await new Promise<RunIntentAnswer>((resolve) => { void session.runIntent({ feed: sub?.feed as string, intent: 'ping', target: { node: 'svc' }, params: {} }, registry, resolve) })
     expect(answer).toEqual({ ok: true, result: { type: 'message', text: 'done' } })
     expect((run.mock.calls[0] as unknown[])[1]).toMatchObject({ intent: 'ping', on: 'service' })
+  })
+})
+
+describe('the read deadline', () => {
+
+  const manifest: Manifest = {
+    contractVersion: CONTRACT_VERSION,
+    oracle: { id: 'slow', label: 'Slow' },
+    contexts: [{ id: 'c', label: 'C', streamable: true, params: { type: 'object', properties: {} }, intents: [{ intent: 'ping', label: 'Ping', target: 'node', effect: 'read', result: 'delta' }] }],
+  }
+
+  const slow = async (run: OracleAdapter['run']) => {
+    const registry = new OracleRegistry()
+    registry.register({ id: 'slow', manifest: () => manifest, open: (_c, _p, sink) => { sink({ type: 'snapshot', graph }); return () => {} }, run })
+    const session = new Session('s', { actionDeadlineMs: 30 })
+    const events: SessionEvent[] = []
+    session.on((event) => events.push(event))
+    const sub = await session.open({ oracle: 'slow', context: 'c', params: {} }, registry)
+    const ask = () => new Promise<RunIntentAnswer>((resolve) => { void session.runIntent({ feed: sub?.feed as string, intent: 'ping', target: { node: 'svc' }, params: {} }, registry, resolve) })
+    return { session, sub, events, ask }
+  }
+
+  it('answers that the source did not answer, aborts the call, and audits it as timed out', async () => {
+    const info = vi.spyOn(logger, 'info')
+    let signal: AbortSignal | undefined
+    const { events, ask } = await slow((_c, _i, _t, _p, subscriber) => { signal = subscriber?.signal; return new Promise(() => {}) })
+    expect(await ask()).toEqual({ ok: false, reason: 'the source did not answer within 1 s' })
+    expect(signal?.aborted).toBe(true)
+    expect(events.find((e) => e.type === 'IntentRun')).toMatchObject({ intent: 'ping', outcome: 'failed' })
+    info.mockRestore()
+  })
+
+  it('records the broker\'s outcome as timed out once the call ends after the deadline', async () => {
+    const info = vi.spyOn(logger, 'info')
+    let finish: (value: unknown) => void = () => {}
+    const { ask, sub } = await slow(() => new Promise((resolve) => { finish = resolve }))
+    await ask()
+    finish({ type: 'delta', delta: { upsertNodes: [{ id: 'late' }] } })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(info.mock.calls.map(([line]) => line as Record<string, unknown>).find((line) => line.audit === 'action')).toMatchObject({ outcome: 'failed', reason: 'timed out' })
+    expect(sub?.graph.node('late')).toBeUndefined()
+    info.mockRestore()
   })
 })

@@ -8,6 +8,18 @@ conventions.
 
 ### Changed
 
+- **One deadline for reads.** The server waits at most 30 s for an intent's answer (`ACTION_DEADLINE_MS`), then
+  aborts the source's request, answers the viewer that the source did not answer, and audits the run as `timed out`;
+  the viewer waits 5 s longer, so page and audit log agree. Before, the viewer gave up after 20 s while the server
+  could wait up to a source's `timeoutMs`. A source that answered an intent slowly but within its own timeout now
+  has 30 s; long work belongs in a query or a feed. MCP intents are aborted the same way.
+- **Remote sources learn who asked.** An intent request carries `EventsGraph-Caller: viewer | agent | assistant`; the
+  body is unchanged, so a source can ignore it.
+- **The page starts with one request.** `GET /api/bootstrap` gives the oracles, featured contexts and lessons in one
+  body; later re-reads still use `/api/oracles`.
+- **The spec says what a field policy serves.** A context that declares no field list is served none.
+
+
 - **Curation's gaps report what would close them.** A field policy narrows a context's declared fields and no longer
   stands in for a declaration, so a context that declares none gains no inferred field gaps and no ontology
   properties from the policy. A dropped profile channel says what replaces it (`instead`). Types one context shows in
@@ -53,6 +65,10 @@ conventions.
 
 ### Added
 
+- **`GET /healthz`**, outside `/api` and its rate limit: whether the server is up and how many sources it can read,
+  naming none.
+- **Re-read sources.** `POST /api/operator/refresh` and the operator menu's *Re-read sources* read every source's
+  manifest again without a restart and answer with the gaps afterwards; open feeds keep what they opened with.
 - **Demo: Mathematics.** A new in-process oracle with one context per structure, each a pure domain model run by
   a player per viewer: the run sends a snapshot and plays as it opens, and `play`, `pause`, `step`, `back`,
   `restart` and `speed` are scene intents that move only the asking viewer's run. *Times tables on a circle* draws

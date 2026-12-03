@@ -9,7 +9,7 @@ import { logger } from '../platform/logger'
 import { McpContextConfig, McpSourceConfig } from './config'
 import { paramsFromInputSchema } from './mcpMapping'
 import { diffGraphs, graphFromJson, isEmptyDelta } from '../../compose/translate/graph'
-import { Close, OracleAdapter, PayloadSink } from './OracleAdapter'
+import { Close, OracleAdapter, PayloadSink, Subscriber } from './OracleAdapter'
 
 const MAX_TOOL_PAGES: number = 20
 
@@ -219,12 +219,12 @@ export default class McpOracle implements OracleAdapter {
   }
 
   // Tool names and mappings come from the configuration only; the answer is checked by the intent broker.
-  async run(context: ManifestContext, intent: Intent, target: Node | Link | undefined, params: Record<string, unknown>): Promise<unknown> {
+  async run(context: ManifestContext, intent: Intent, target: Node | Link | undefined, params: Record<string, unknown>, subscriber?: Subscriber): Promise<unknown> {
     const config = this.config.contexts.find((candidate) => candidate.id === context.id)?.actionTools?.[intent.intent]
     if (!config) { throw new Error(`${this.id} has no tool for ${intent.intent}`) }
     const args = config.arguments ? search({ target: target ?? null, params }, config.arguments) : params
     if (!args || typeof args !== 'object' || Array.isArray(args)) { throw new Error(`the arguments for ${intent.intent} are not an object`) }
-    const answer = await this._callTool(config.tool, args as Record<string, unknown>)
+    const answer = await this._callTool(config.tool, args as Record<string, unknown>, subscriber?.signal)
     if (config.result?.details) { return { type: 'details', details: search(answer, config.result.details) } }
     if (config.result?.nodes) {
       const links = config.result.links ? search(answer, config.result.links) : undefined

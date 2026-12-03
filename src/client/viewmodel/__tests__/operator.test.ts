@@ -16,6 +16,7 @@ const memoryTokens = (initial?: string): TokenStore & { token?: string } => {
 
 const port = (good: string, calls: string[] = []): OperatorPort => ({
   gaps: async () => ({ ok: true, value: [{ kind: 'inferred', of: 'outcome', oracle: 'demo', context: 'main', occurrence: 'Ping' }] }),
+  refresh: async (token) => token === good ? { ok: true, value: { ready: 2, total: 3, gaps: [] } } : { ok: false, status: 401, reason: 'operator token required' },
   list: async (token): Promise<Answer<ControlListing[]>> => token === good ? { ok: true, value: LISTING } : { ok: false, status: 401, reason: 'operator token required' },
   run: async (token, oracle, context, control, params): Promise<Answer<string>> => {
     calls.push(`${oracle}/${context}/${control} ${JSON.stringify(params)}`)
@@ -79,6 +80,13 @@ describe('OperatorConsole', () => {
     expect(describeGap({ kind: 'shared', of: 'identity', oracle: 'o', context: 'c', slot: 3, types: ['Pump', 'Valve'], free: [], proposal: [] }))
       .toBe('o/c: Pump, Valve share identity colour 3; every slot is taken in this context')
     expect(describeGap({ kind: 'wrapped', of: 'identity', type: 'Pump', declared: 9, drawn: 1 })).toBe('Pump: identity 9 is past the palette\'s 8 slots, so it draws as 1')
+  })
+
+  it('re-reads the sources, saying how many it could read, and shows the gaps afterwards', async () => {
+    const operator = new OperatorConsole(port('secret'), memoryTokens(), true)
+    await operator.signIn('secret')
+    await operator.refresh()
+    expect(operator.state).toMatchObject({ gaps: [], note: { kind: 'info', text: 'Read 2 of 3 sources' } })
   })
 
   it('signs in again from a token kept earlier in the session', async () => {

@@ -9,7 +9,7 @@ import { applyUrlPolicy } from '../../compose/policy/urlPolicy'
 
 export interface PreparedAction {
   effect: 'read' | 'write'
-  run(): Promise<ActionResult>
+  run(signal?: AbortSignal): Promise<ActionResult>
 }
 
 export interface ActionCall {
@@ -116,14 +116,15 @@ export const prepareAction = (call: ActionCall): PreparedAction => {
   const { intent, effect, params } = checked
   return {
     effect,
-    run: async (): Promise<ActionResult> => {
+    run: async (signal?: AbortSignal): Promise<ActionResult> => {
       try {
-        const raw = await (call.adapter.run as NonNullable<OracleAdapter['run']>)(call.context, intent, call.target, params, { session: call.caller.session, feed: call.request.feed, by: call.caller.by })
+        const raw = await (call.adapter.run as NonNullable<OracleAdapter['run']>)(call.context, intent, call.target, params, { session: call.caller.session, feed: call.request.feed, by: call.caller.by, ...(signal ? { signal } : {}) })
+        if (signal?.aborted) { throw new Error('timed out') }
         const result = checkResult(raw, intent, call)
         audit(call, effect, 'ok', started)
         return result
       } catch (err) {
-        audit(call, effect, 'failed', started, (err as Error).message)
+        audit(call, effect, 'failed', started, signal?.aborted ? 'timed out' : (err as Error).message)
         throw err
       }
     },

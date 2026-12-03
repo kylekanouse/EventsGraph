@@ -16,7 +16,7 @@ import { loadSourcesConfig } from './sources/config'
 import { featuredFor } from './sources/featured'
 import { loadLessons } from './lessons/repository'
 import { loadOperatorOntology } from './sources/ontology'
-import { createApiRouter } from './transport/http'
+import { createApiRouter, healthz } from './transport/http'
 import SceneControl from './agent/SceneControl'
 import { startControlServer } from './agent/ControlServer'
 import ModelProxy from './assistant/ModelProxy'
@@ -94,6 +94,7 @@ app.get('/', (req:Request, res:Response) => {
     res.sendFile('/dist/index.html')
 })
 
+app.get('/healthz', healthz(registry))
 app.use('/api', createApiRouter(registry, process.env.EVENTSGRAPH_OPERATOR_TOKEN || undefined, featuredFor(sources), loadLessons()))
 
 app.get('*', function(req, res) {
