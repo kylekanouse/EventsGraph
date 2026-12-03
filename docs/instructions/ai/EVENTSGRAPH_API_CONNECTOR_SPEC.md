@@ -292,7 +292,7 @@ and says so.
 - **Role and show** answer two questions. `role` says what a field means: `health`, `group` (entities sharing the
   value belong together), `position` (the value places the entity in a space), `identifier`, or `magnitude` (the
   type's one measure, normalised to 0..1 by `scale` and `domain`; without a domain the value is taken as already
-  normalised). `show` says how prominent it is: `primary` (shown in the summary), `secondary`, `detail`, or `hidden`
+  normalised, and a domain given high to low inverts, so its low end draws largest). `show` says how prominent it is: `primary` (shown in the summary), `secondary`, `detail`, or `hidden`
   (left out of the panels). A disclosure value in `role` is read as `show`.
 - **Coordinates.** A position field may say which coordinate it is, so a space can use it whatever the field is
   called (§6.1). Latitude and longitude are degrees; a value out of range places nothing. `value` is a place on a
@@ -366,7 +366,9 @@ declare an ontology:
   system ontology, then field by field by the operator's ontology, which can also add types. Its version is the
   operator's, or `0.0.0`. It is served with the manifests (§7).
 - **Identity.** A type's identity slot places it in the theme's identity palette: the declared slot, else a stable
-  hash of the type's name, never arrival order. A node's own `color` is drawn instead only where its type has
+  hash of the type's name, never arrival order. The palette has 8 slots; a declared slot above 8 wraps (9 draws as
+  1) and is listed on the operator's gaps. The schema accepts 1 to 64, so a palette with more slots needs no change
+  to operators' files. A node's own `color` is drawn instead only where its type has
   `nativeColours`, for things known by colour (transit lines, parties).
 - **Layout.** The operator's ontology may fix a type's repulsion (`layout: { charge }`, zero or below) or a relation's
   rest length (`layout: { distance }`), which win over the ones drawn size and closeness give. An operator ontology
@@ -558,7 +560,7 @@ tools and resources named in its configuration as contexts.
 | Field | Meaning | Default |
 | :-- | :-- | :-- |
 | `transport` | `{ "type": "stdio", command, args?, cwd?, passEnv? }` or `{ "type": "http", url, authTokenEnv? }`. A stdio server gets a minimal environment plus only the variables in `passEnv` | — |
-| `contexts[]` | Each names a `tool` or a `resource`, with optional `label`, `mapping`, `subscribe` (resources only), `fields`, `kinds`, `actions` and `actionTools`. Its `actions` are written as before version 8 and served as intents; an `encoding` is ignored | — |
+| `contexts[]` | Each names a `tool` or a `resource`, with optional `label`, `mapping`, `subscribe` (resources only), `fields`, `kinds`, `views`, `actions` and `actionTools`. Its `views` are served as the context's own; the operator's view overlays (§6.1) apply to them as to every source's. Its `actions` are written as before version 8 and served as intents; an `encoding` is ignored | — |
 | `timeoutMs` | Connect and request timeout | 10000 |
 | `maxMessageBytes` | Largest answer | 1 MiB |
 | `minReadIntervalMs` | A subscribed resource is re-read at most this often; updates during a read cause one more read, not one each | 250 |
@@ -707,7 +709,8 @@ GET  /api/operator/gaps                                 → { gaps: Gap[] }
 which the viewer takes as ok (`{ kind: 'inferred', of: 'outcome', oracle, context, occurrence }`). They
 are read from the manifests as viewers receive them, after the operator's ontology and the field policy. An older
 manifest's profile channels, which contract 7 no longer reads, are listed too, with how many rules set each
-(`{ kind: 'dropped', of: 'presentation', oracle, context, channel, count }`). Across the deployment's ontology
+(`{ kind: 'dropped', of: 'presentation', oracle, context, channel, count, instead }`), where `instead` says what in
+the current contract says what that channel said. Across the deployment's ontology
 (`curationGaps` in `src/compose/gaps.ts`):
 
 - a facet the operator requires for a type (`facets.require`) that the type's declared fields cannot earn, with the
@@ -716,7 +719,11 @@ manifest's profile channels, which contract 7 no longer reads, are listed too, w
 - a role the viewer reads from one field (health, magnitude, a position naming a coordinate) that several of a type's
   fields carry, with no `facets.pair` saying which (`{ kind: 'unpaired', of: 'role', type, role, properties }`);
 - types one context shows in the same identity colour (`{ kind: 'shared', of: 'identity', oracle, context, slot,
-  types }`).
+  types, free, proposal }`): `free` lists the slots no type in the context holds and no type elsewhere declares, and
+  `proposal` gives each type but one a free slot to declare as its `identity`, keeping a type whose slot is declared.
+  The proposal is never applied: a slot follows only from a type's declaration or its name;
+- a type declaring an identity slot past the palette's 8 (`{ kind: 'wrapped', of: 'identity', type, declared, drawn
+  }`).
 
 Params are checked against the control's schema (§4.7). One control runs at a time across the server, and every
 attempt writes one audit line (`audit: 'control'`) with the oracle, context, control, parameter keys and outcome.
@@ -1091,8 +1098,8 @@ Contract 7 retires it, so one meaning looks and sounds the same from every sourc
 
 A source declaring `'7'` with an `encoding` is refused. An older manifest's profile is translated at the port: a size
 rule that sizes one kind from one field becomes that kind's `magnitude`; every other channel is dropped, logged once
-per context, and listed on the operator's gaps (`{ kind: 'dropped', of: 'presentation', oracle, context, channel,
-count }`). An operator's configuration that still names an `encoding` for a composite, translated or MCP context is
+per context, and listed on the operator's gaps with what replaces it (`{ kind: 'dropped', of: 'presentation',
+oracle, context, channel, count, instead }`). An operator's configuration that still names an `encoding` for a composite, translated or MCP context is
 treated the same way.
 
 ### 6.4 Interaction

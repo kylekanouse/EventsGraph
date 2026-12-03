@@ -4,6 +4,7 @@ export interface Dropped {
   context: string
   channel: string
   count: number
+  instead: string
 }
 
 type Rules = Array<Record<string, unknown>>
@@ -13,6 +14,21 @@ export const PROFILE_CHANNELS: Record<keyof EncodingProfile, string[]> = {
   nodes: ['size', 'color', 'charge', 'emphasis', 'icon'],
   links: ['color', 'distance', 'width'],
   activities: ['particle', 'pulse', 'sound'],
+}
+
+// What says, in the current contract, what each channel said (spec §4.6; colour §11; sound §5.4; form §4, §5).
+export const SUCCESSORS: Record<string, string> = {
+  'nodes.size': 'a magnitude on the node kind, one field per kind',
+  'nodes.color': 'an identity slot on the entity type, or fill from a nominal property; nativeColours for things known by colour',
+  'nodes.charge': 'layout.charge on the entity type in the ontology',
+  'nodes.emphasis': 'a health field or a magnitude: the nodes most at risk or largest keep their labels',
+  'nodes.icon': 'the node\'s own icon field',
+  'links.color': 'an identity slot on the relation type',
+  'links.distance': 'closeness on the relation type, or layout.distance in the ontology',
+  'links.width': 'nothing yet: link width is not drawn',
+  'activities.particle': 'outcome, salience and magnitude on the activity kind',
+  'activities.pulse': 'salience on the activity kind: notable and major activities pulse',
+  'activities.sound': 'outcome, salience and direction on the activity kind; cues come from the sound lexicon',
 }
 
 // A size rule for one kind alone, from one field, says which field is that kind's measure.
@@ -45,7 +61,7 @@ const upgradeContext = (source: SourceContext): { context: ManifestContext, drop
   const translated = new Set<unknown>(sizeRules.filter((rule) => measures.has(kindMeasure(rule as Record<string, unknown>)?.kind ?? '')))
   const dropped = (Object.keys(PROFILE_CHANNELS) as Array<keyof EncodingProfile>).flatMap((list) => PROFILE_CHANNELS[list].flatMap((channel): Dropped[] => {
     const count = ((encoding[list] ?? []) as Rules).filter((rule) => rule[channel] !== undefined && !(channel === 'size' && translated.has(rule))).length
-    return count ? [{ context: context.id, channel: `${list}.${channel}`, count }] : []
+    return count ? [{ context: context.id, channel: `${list}.${channel}`, count, instead: SUCCESSORS[`${list}.${channel}`] }] : []
   }))
   const kinds = context.kinds?.node ?? []
   const nodeKinds = [

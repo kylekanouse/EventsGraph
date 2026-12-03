@@ -8,7 +8,9 @@ import { identitySlotOf } from '../client/encoding/identity'
 import { meaningEncoding } from '../client/encoding/meaningEncoding'
 import { GRAMMAR } from '../client/viewmodel/expression/grammar'
 import { buildRegistry } from '../server/sources'
-import { FACETS, NOMINAL_SLOTS, SLOT_OPERATOR, Salience, entityType, facetsOf, relationType } from '../contract'
+import { CONTRACT_VERSION, FACETS, Manifest, NOMINAL_SLOTS, SLOT_OPERATOR, Salience, entityType, facetsOf, relationType } from '../contract'
+import { curationGaps } from '../compose/gaps'
+import { effectiveOntology } from '../compose/ontology'
 
 // The pattern's laws as checks (IDIOMATIC_ARCHITECTURE.md §15). Where a law fails today, the known violators are
 // listed; the list may only shrink.
@@ -121,6 +123,27 @@ describe('law: stability of identity', () => {
   it('is a function of the name alone when nothing is declared', () => {
     expect(identitySlotOf('Anything')).toBe(identitySlotOf('Anything'))
     expect(identitySlotOf('Anything', 4)).toBe(4)
+  })
+
+  // A shared-slot gap proposes slots for the operator to declare; computing it moves no type.
+  it('holds under curation gaps: other types in the context, and the gap\'s proposal, move no type\'s slot', () => {
+    const names = Array.from({ length: 40 }, (_, i) => `T${i}`)
+    const manifest = (kinds: string[]): Manifest => ({ contractVersion: CONTRACT_VERSION, oracle: { id: 'o', label: 'O' }, contexts: [{ id: 'c', label: 'C', streamable: true, params: { type: 'object', properties: {} }, kinds: { node: kinds.map((kind) => ({ kind })) } }] })
+    const drawn = (manifests: Manifest[]): Record<string, number> => {
+      const ontology = effectiveOntology(manifests)
+      return Object.fromEntries(manifests[0].contexts[0].kinds?.node?.map((k) => [k.kind, identitySlotOf(k.kind, entityType(ontology, k.kind)?.identity)]) ?? [])
+    }
+    const [a, b] = names.flatMap((x, i) => names.slice(i + 1).map((y) => [x, y])).find(([x, y]) => identitySlotOf(x) === identitySlotOf(y)) as string[]
+    const alone = drawn([manifest([a])])
+    const crowded = [manifest([a, b])]
+    const before = drawn(crowded)
+    const ontology = effectiveOntology(crowded)
+    const snapshot = JSON.stringify(ontology)
+    const gaps = curationGaps(crowded, ontology)
+    expect(gaps.some((gap) => gap.kind === 'shared' && gap.proposal.length > 0)).toBe(true)
+    expect(JSON.stringify(ontology)).toBe(snapshot)
+    expect(drawn(crowded)).toEqual(before)
+    expect(before[a]).toBe(alone[a])
   })
 })
 

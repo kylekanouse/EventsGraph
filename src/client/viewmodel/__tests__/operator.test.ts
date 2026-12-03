@@ -71,6 +71,16 @@ describe('OperatorConsole', () => {
     expect(operator.state.gaps).toEqual([])
   })
 
+  it('says what replaces a dropped channel, which slots to declare, and where a declared slot wraps', () => {
+    expect(describeGap({ kind: 'dropped', of: 'presentation', oracle: 'old', context: 'live', channel: 'links.color', count: 2, instead: 'an identity slot on the relation type' }))
+      .toBe('old/live: its manifest\'s links.color (2 rules) is no longer read; instead, an identity slot on the relation type')
+    expect(describeGap({ kind: 'shared', of: 'identity', oracle: 'o', context: 'c', slot: 3, types: ['Pump', 'Valve'], free: [1, 2], proposal: [{ type: 'Valve', identity: 1 }] }))
+      .toBe('o/c: Pump, Valve share identity colour 3; declare Valve identity 1')
+    expect(describeGap({ kind: 'shared', of: 'identity', oracle: 'o', context: 'c', slot: 3, types: ['Pump', 'Valve'], free: [], proposal: [] }))
+      .toBe('o/c: Pump, Valve share identity colour 3; every slot is taken in this context')
+    expect(describeGap({ kind: 'wrapped', of: 'identity', type: 'Pump', declared: 9, drawn: 1 })).toBe('Pump: identity 9 is past the palette\'s 8 slots, so it draws as 1')
+  })
+
   it('signs in again from a token kept earlier in the session', async () => {
     const operator = new OperatorConsole(port('secret'), memoryTokens('secret'), false)
     await operator.resume()

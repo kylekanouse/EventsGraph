@@ -27,7 +27,8 @@ const hasRole = (fields: ReadonlyArray<FieldDescriptor>, role: string, coordinat
  *
  * @description What the ontology leaves open across the deployment: required facets a type cannot earn from its
  *              declared fields, with the contexts whose types could supply the missing role; roles several fields
- *              of a type share with no pairing; and types one context shows in the same identity colour.
+ *              of a type share with no pairing; types one context shows in the same identity colour, with slots
+ *              the operator could declare to tell them apart; and declared slots past the palette's size.
  */
 
 export const curationGaps = (manifests: ReadonlyArray<Manifest>, ontology: Ontology): Gap[] => {
@@ -44,15 +45,33 @@ export const curationGaps = (manifests: ReadonlyArray<Manifest>, ontology: Ontol
   }))
   const unpaired = (ontology.entities ?? []).flatMap((type) => [...byRole(type.properties ?? [])].flatMap(([role, properties]): Gap[] =>
     properties.length > 1 && !(type.facets?.pair && Object.keys(type.facets.pair).includes(role.split(' ')[0])) ? [{ kind: 'unpaired', of: 'role', type: type.type, role, properties }] : []))
+  const declared = (type: string): number | undefined => entityType(ontology, type)?.identity
+  const declaredElsewhere = (here: string[]): number[] => (ontology.entities ?? [])
+    .filter((type) => type.identity !== undefined && !here.includes(type.type))
+    .map((type) => identitySlot(type.type, IDENTITY_SLOTS, type.identity))
   const shared = manifests.flatMap((manifest) => manifest.contexts.flatMap((context): Gap[] => {
+    const types = (implicitOntology(context).entities ?? []).map(({ type }) => type)
     const slots = new Map<number, string[]>()
-    ;(implicitOntology(context).entities ?? []).forEach(({ type }) => {
-      const slot = identitySlot(type, IDENTITY_SLOTS, entityType(ontology, type)?.identity)
+    types.forEach((type) => {
+      const slot = identitySlot(type, IDENTITY_SLOTS, declared(type))
       slots.set(slot, [...(slots.get(slot) ?? []), type])
     })
-    return [...slots].filter(([, types]) => types.length > 1).map(([slot, types]) => ({ kind: 'shared', of: 'identity', oracle: manifest.oracle.id, context: context.id, slot, types }))
+    const taken = new Set([...slots.keys(), ...declaredElsewhere(types)])
+    const free = Array.from({ length: IDENTITY_SLOTS }, (_, i) => i + 1).filter((slot) => !taken.has(slot))
+    const pool = [...free]
+    return [...slots].filter(([, group]) => group.length > 1).sort(([a], [b]) => a - b).map(([slot, group]): Gap => {
+      // A type whose slot the operator declared keeps it; among the rest, the first by name keeps the shared slot.
+      const ordered = [...group].sort((a, b) => Number(declared(b) !== undefined) - Number(declared(a) !== undefined) || (a < b ? -1 : a > b ? 1 : 0))
+      const proposal = ordered.slice(1).flatMap((type) => {
+        const identity = pool.shift()
+        return identity === undefined ? [] : [{ type, identity }]
+      })
+      return { kind: 'shared', of: 'identity', oracle: manifest.oracle.id, context: context.id, slot, types: group, free, proposal }
+    })
   }))
-  return [...missing, ...unpaired, ...shared]
+  const wrapped = [...(ontology.entities ?? []), ...(ontology.relations ?? [])].flatMap((type): Gap[] =>
+    type.identity !== undefined && type.identity > IDENTITY_SLOTS ? [{ kind: 'wrapped', of: 'identity', type: type.type, declared: type.identity, drawn: identitySlot(type.type, IDENTITY_SLOTS, type.identity) }] : [])
+  return [...missing, ...unpaired, ...shared, ...wrapped]
 }
 
 /**

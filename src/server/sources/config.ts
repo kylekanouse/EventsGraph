@@ -54,6 +54,7 @@ const McpContextSchema = z.object({
   // What the fields and kinds mean, said by the operator since an MCP server cannot say it.
   fields: ManifestContextSchema.shape.fields,
   kinds: ManifestContextSchema.shape.kinds,
+  views: ManifestContextSchema.shape.views,
   // What may be asked of the context's entities, served as intents.
   actions: z.array(LegacyActionSchema).max(50).optional(),
   // The tool each action that runs on the server calls. `arguments` is evaluated over { target, params }; `result`
@@ -66,7 +67,7 @@ const McpContextSchema = z.object({
 }).strict()
   .refine((c) => (c.tool === undefined) !== (c.resource === undefined), 'a context names either a tool or a resource')
   .refine((c) => !c.subscribe || c.resource !== undefined, 'only a resource can be subscribed to')
-  .refine((c) => SourceContextSchema.safeParse({ id: c.id, label: '', streamable: false, fields: c.fields, kinds: c.kinds, actions: c.actions }).success, 'fields, kinds or actions break the manifest rules')
+  .refine((c) => SourceContextSchema.safeParse({ id: c.id, label: '', streamable: false, fields: c.fields, kinds: c.kinds, views: c.views, actions: c.actions }).success, 'fields, kinds, views or actions break the manifest rules')
   .refine((c) => (c.actions || []).every((action) => action.effect === 'navigate' || c.actionTools?.[action.id] !== undefined), 'every action that runs on the server needs an actionTools entry')
 
 const McpTransportSchema = z.discriminatedUnion('type', [

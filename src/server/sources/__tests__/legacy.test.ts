@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { ActivityRuleSchema, CONTRACT_VERSION, EncodingProfile, LinkRuleSchema, NodeRuleSchema, SourceManifest, SourceManifestSchema } from '../../../contract'
-import { PROFILE_CHANNELS, upgradeManifest } from '../legacy'
+import { PROFILE_CHANNELS, SUCCESSORS, upgradeManifest } from '../legacy'
 import { upgradeOntology } from '../ontology'
 
 const older = (encoding: EncodingProfile, version: SourceManifest['contractVersion'] = '6'): SourceManifest => ({
@@ -41,7 +41,13 @@ describe('the legacy manifest translator', () => {
       { context: 'live', channel: 'links.distance', count: 1 },
       { context: 'live', channel: 'activities.pulse', count: 1 },
       { context: 'live', channel: 'activities.sound', count: 1 },
-    ])
+    ].map((entry) => ({ ...entry, instead: SUCCESSORS[entry.channel] })))
+  })
+
+  it('says what replaces every channel a profile could set', () => {
+    const channels = Object.entries(PROFILE_CHANNELS).flatMap(([list, names]) => names.map((name) => `${list}.${name}`))
+    expect(channels.filter((channel) => !SUCCESSORS[channel])).toEqual([])
+    expect(Object.keys(SUCCESSORS).sort()).toEqual([...channels].sort())
   })
 
   it('leaves a kind\'s declared measure alone, and a manifest without a profile as it was but for its version', () => {

@@ -5,6 +5,8 @@ import { defineOracle } from '../inprocess/defineOracle'
 import { OracleAdapter, PayloadSink } from '../OracleAdapter'
 import OracleRegistry from '../OracleRegistry'
 import { PAYLOAD_FIXTURES } from '../../../compose/__tests__/payloadFixtures'
+import { gapsOf } from '../../../compose/gaps'
+import { implicitOntology } from '../../../compose/ontology'
 
 const PARAMS: ParamsSchema = { type: 'object', properties: { n: { type: 'integer', minimum: 1, maximum: 5, default: 1 } } }
 
@@ -177,13 +179,26 @@ describe('OracleRegistry', () => {
     registry.register(adapter('trusted'))
 
     const contexts = (id: string) => registry.listManifests().find((m) => m.oracle.id === id)?.contexts.map((c) => c.fields)
-    expect(contexts('policed')).toEqual([{ node: ['status', 'weight'], link: [], activity: [] }, { node: ['status', 'weight'], link: [], activity: [] }])
+    expect(contexts('policed')).toEqual([{ node: ['status', 'weight'], activity: [] }, {}])
     expect(contexts('empty')).toEqual([{ node: [], activity: [] }, {}])
     expect(contexts('trusted')).toEqual([{ node: ['status', 'weight', 'owner'], activity: ['latencyMs'] }, undefined])
     expect(registry.withheld()).toEqual({
       policed: { declared: { node: 1, link: 0, activity: 1 } },
       empty: { declared: { node: 3, link: 0, activity: 1 } },
     })
+  })
+
+  it('never turns the field policy into a declaration, so it adds no gaps and no properties', () => {
+    const manifest: Manifest = {
+      contractVersion: CONTRACT_VERSION,
+      oracle: { id: 'quiet', label: 'Quiet' },
+      contexts: [{ id: 'live', label: 'Live', streamable: true, params: PARAMS, fields: { node: [{ key: 'status', label: 'Status' }] }, kinds: { node: [{ kind: 'host' }] } }],
+    }
+    registry.register({ id: 'quiet', manifest: () => manifest, open: () => () => {} }, { ...DEFAULT_POLICY, fieldPolicy: { node: ['status', 'owner'], activity: ['latencyMs', 'bytes'] } })
+    const served = registry.listManifests().filter((m) => m.oracle.id === 'quiet')
+    expect(served[0].contexts[0].fields).toEqual({ node: [{ key: 'status', label: 'Status' }] })
+    expect(gapsOf(served)).toEqual([])
+    expect(implicitOntology(served[0].contexts[0]).entities?.[0].properties?.map((p) => p.key)).toEqual(['status'])
   })
 
   it('keeps descriptors for the fields that pass, and filters backlog attrs on a snapshot', async () => {

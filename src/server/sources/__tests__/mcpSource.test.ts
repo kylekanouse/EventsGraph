@@ -146,6 +146,20 @@ describe('McpOracle over stdio, against the example MCP server', () => {
     expect(manifest.contexts[1].params.required).toEqual(['region'])
   })
 
+  it('serves an MCP context\'s own views, and the operator\'s overlay over them', async () => {
+    const contexts = CONTEXTS.map((c) => c.id === 'hosts' ? { ...c, fields: { node: [{ key: 'load', label: 'Load', role: 'magnitude' }] }, views: [{ id: 'busy', label: 'Busy hosts', space: { system: 'cartesian' } }] } : c)
+    const viewed = new McpOracle(stdioConfig({ contexts }))
+    try {
+      expect(await viewed.refresh()).toBe(true)
+      const registry = new OracleRegistry({ overlays: { 'example-mcp/hosts': { views: [{ id: 'quiet', label: 'Quiet hosts', space: { system: 'cartesian' } }] } }, assets: [] })
+      registry.register(viewed, policyFor(viewed.config))
+      const hosts = registry.listManifests()[0].contexts.find((c) => c.id === 'hosts')
+      expect(hosts?.views?.map((v) => v.id)).toEqual(['busy', 'quiet'])
+    } finally {
+      await viewed.close()
+    }
+  })
+
   it('turns a tool that answers in the contract into a snapshot and completion, with no mapping', async () => {
     const messages: Payload[] = []
     await open(oracle)({ oracle: 'example-mcp', context: 'topology', params: { services: 4 } }, (m) => messages.push(m))

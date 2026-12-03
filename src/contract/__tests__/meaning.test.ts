@@ -14,6 +14,12 @@ describe('identitySlot', () => {
     expect(identitySlot('Supplier', 8)).toBe(identitySlot('Supplier', 8))
   })
 
+  it('wraps a declared slot past the palette: 9 draws as 1', () => {
+    expect(identitySlot('Any', 8, 9)).toBe(1)
+    expect(identitySlot('Any', 8, 16)).toBe(8)
+    expect(identitySlot('Any', 8, 64)).toBe(8)
+  })
+
   it('takes a declared slot, wrapped into the palette', () => {
     expect(identitySlot('Anything', 8, 3)).toBe(3)
     expect(identitySlot('Anything', 8, 10)).toBe(2)
@@ -41,6 +47,14 @@ describe('magnitudeOf', () => {
     expect(magnitudeOf({ throughput: '100' }, field)).toBeCloseTo(0.5)
     expect(magnitudeOf({}, field)).toBeUndefined()
     expect(magnitudeOf({ throughput: 1 }, undefined)).toBeUndefined()
+  })
+
+  it('inverts for a domain given high to low: the low end draws largest', () => {
+    const reversed = FieldDescriptorSchema.parse({ key: 'depth', role: 'magnitude', domain: [700, 0] })
+    expect(magnitudeOf({ depth: 0 }, reversed)).toBe(1)
+    expect(magnitudeOf({ depth: 700 }, reversed)).toBe(0)
+    expect(magnitudeOf({ depth: 175 }, reversed)).toBeCloseTo(0.75)
+    expect(magnitudeOf({ depth: 900 }, reversed)).toBe(0)
   })
 
   it('finds a type\'s magnitude among its fields', () => {

@@ -155,6 +155,7 @@ export default class McpOracle implements OracleAdapter {
       id: context.id,
       ...(context.fields ? { fields: context.fields } : {}),
       ...(context.kinds ? { kinds: context.kinds } : {}),
+      ...(context.views?.length ? { views: context.views } : {}),
       ...(context.actions?.length ? { intents: context.actions.map(intentOf) } : {}),
     }
 

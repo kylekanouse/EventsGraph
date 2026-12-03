@@ -52,9 +52,32 @@ describe('curationGaps', () => {
     const names = Array.from({ length: 40 }, (_, i) => `T${i}`)
     const [a, b] = names.flatMap((x, i) => names.slice(i + 1).map((y) => [x, y])).find(([x, y]) => identitySlot(x, IDENTITY_SLOTS) === identitySlot(y, IDENTITY_SLOTS)) as string[]
     const manifests = [manifest([context('c', [a, b], undefined)])]
-    expect(curationGaps(manifests, effectiveOntology(manifests))).toEqual([{ kind: 'shared', of: 'identity', oracle: 'demo', context: 'c', slot: identitySlot(a, IDENTITY_SLOTS), types: [a, b] }])
+    const slot = identitySlot(a, IDENTITY_SLOTS)
+    const free = Array.from({ length: IDENTITY_SLOTS }, (_, i) => i + 1).filter((s) => s !== slot)
+    const [, moves] = [a, b].sort()
+    expect(curationGaps(manifests, effectiveOntology(manifests))).toEqual([{ kind: 'shared', of: 'identity', oracle: 'demo', context: 'c', slot, types: [a, b], free, proposal: [{ type: moves, identity: free[0] }] }])
     const declared = effectiveOntology(manifests, { version: '1.0.0', entities: [{ type: b, key: ['id'], identity: (identitySlot(a, IDENTITY_SLOTS) % IDENTITY_SLOTS) + 1 }] })
     expect(curationGaps(manifests, declared)).toEqual([])
+  })
+
+  it('proposes moving the type whose slot nobody declared, into a slot no type elsewhere declares', () => {
+    const names = Array.from({ length: 40 }, (_, i) => `T${i}`)
+    const [a, b] = names.flatMap((x, i) => names.slice(i + 1).map((y) => [x, y])).find(([x, y]) => identitySlot(x, IDENTITY_SLOTS) === identitySlot(y, IDENTITY_SLOTS)) as string[]
+    const slot = identitySlot(a, IDENTITY_SLOTS)
+    const [first, second] = [a, b].sort()
+    const elsewhere = slot === 1 ? 2 : 1
+    const manifests = [manifest([context('c', [a, b], undefined), context('d', ['Other'], undefined)])]
+    const ontology = effectiveOntology(manifests, { version: '1.0.0', entities: [{ type: second, key: ['id'], identity: slot }, { type: 'Other', key: ['id'], identity: elsewhere }] })
+    const gap = curationGaps(manifests, ontology).find((g) => g.kind === 'shared')
+    expect(gap).toMatchObject({ types: [a, b] })
+    expect(gap?.kind === 'shared' && gap.free).not.toContain(elsewhere)
+    expect(gap?.kind === 'shared' && gap.proposal).toEqual([{ type: first, identity: gap?.kind === 'shared' ? gap.free[0] : 0 }])
+  })
+
+  it('reports a declared slot past the palette as the slot it draws in', () => {
+    const manifests = [manifest([context('c', ['Pump'], undefined)])]
+    const ontology = effectiveOntology(manifests, { version: '1.0.0', entities: [{ type: 'Pump', key: ['id'], identity: IDENTITY_SLOTS + 1 }] })
+    expect(curationGaps(manifests, ontology)).toEqual([{ kind: 'wrapped', of: 'identity', type: 'Pump', declared: IDENTITY_SLOTS + 1, drawn: 1 }])
   })
 
   it('withholds a facet the operator names, whatever its ingredients', () => {

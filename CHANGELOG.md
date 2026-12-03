@@ -8,6 +8,14 @@ conventions.
 
 ### Changed
 
+- **Curation's gaps report what would close them.** A field policy narrows a context's declared fields and no longer
+  stands in for a declaration, so a context that declares none gains no inferred field gaps and no ontology
+  properties from the policy. A dropped profile channel says what replaces it (`instead`). Types one context shows in
+  the same identity colour come with the free slots and a proposed slot for each type but one, never applied; a
+  declared identity slot past the palette's 8 is reported as a `wrapped` gap. The spec states the palette's size, the
+  wrapping and that a domain given high to low inverts.
+- **Views for MCP contexts.** An MCP source's context in `sources.json` may declare `views`, served as its own; the
+  operator's view overlays apply to it as to every source.
 - **The assistant reads each read's parameters.** The context it is shown gives one example call for every read that
   takes parameters, built from the read's schema, and `list_sources` returns each read's parameters. A read missing a
   required parameter, or given one of the wrong type, is refused before the viewer is asked to approve it, and the

@@ -14,8 +14,8 @@ export type Withheld = Record<typeof ENTITIES[number], number>
  *
  * @description The manifest as a viewer will see it: each context's field lists narrowed to what the operator's
  *              field policy lets through, descriptors kept for the fields that pass. Without a policy, a context's
- *              declared fields are its policy, so nothing changes. A context that declares no list gets the
- *              policy's list.
+ *              declared fields are its policy, so nothing changes. A policy narrows a declaration and never makes
+ *              one: a context that declares no list still declares none, and the feed boundary filters its attrs.
  */
 
 export const effectiveFields = (declared: ManifestContext['fields'], policy: FieldPolicy | undefined): ManifestContext['fields'] => {
@@ -24,8 +24,7 @@ export const effectiveFields = (declared: ManifestContext['fields'], policy: Fie
   ENTITIES.forEach((entity) => {
     const allowed = policy[entity] || []
     const list: FieldRef[] | undefined = declared?.[entity]
-    const effective = list ? list.filter((ref) => allowed.includes(fieldKey(ref))) : (policy[entity] ? [...allowed] : undefined)
-    if (effective) { out[entity] = effective }
+    if (list) { out[entity] = list.filter((ref) => allowed.includes(fieldKey(ref))) }
   })
   return out
 }

@@ -1,4 +1,4 @@
-import type { Gap } from '../../contract'
+import { Gap, IDENTITY_SLOTS } from '../../contract'
 import { Store, createStore } from './store'
 
 // A control as the server lists it; params is the JSON Schema its arguments must meet.
@@ -67,11 +67,15 @@ export const describeGap = (gap: Gap): string => {
     return `${gap.type}: ${gap.facet} is required but no field says ${gap.role}${from ? `; ${from} could supply it` : ''}`
   }
   if (gap.of === 'role') { return `${gap.type}: ${gap.properties.join(', ')} all say ${gap.role}; pair one, or viewers take the first` }
+  if (gap.kind === 'wrapped') { return `${gap.type}: identity ${gap.declared} is past the palette's ${IDENTITY_SLOTS} slots, so it draws as ${gap.drawn}` }
   const where = `${gap.oracle}/${gap.context}`
-  if (gap.of === 'identity') { return `${where}: ${gap.types.join(', ')} share identity colour ${gap.slot}; give one a slot of its own` }
+  if (gap.of === 'identity') {
+    const proposal = gap.proposal.map((entry) => `${entry.type} identity ${entry.identity}`).join(', ')
+    return `${where}: ${gap.types.join(', ')} share identity colour ${gap.slot}; ${proposal ? `declare ${proposal}` : 'every slot is taken in this context'}`
+  }
   if (gap.of === 'field') { return `${where}: ${gap.entity} field ${gap.property} has no description, so viewers guess what it means` }
   if (gap.of === 'outcome') { return `${where}: ${gap.occurrence} declares no outcome, so viewers take it as ok` }
-  return `${where}: its manifest's ${gap.channel} (${gap.count} ${gap.count === 1 ? 'rule' : 'rules'}) is no longer read; expression comes from meaning`
+  return `${where}: its manifest's ${gap.channel} (${gap.count} ${gap.count === 1 ? 'rule' : 'rules'}) is no longer read; instead, ${gap.instead}`
 }
 
 /**
