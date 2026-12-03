@@ -317,7 +317,7 @@ manifests knows every channel a profile could set, so none is dropped unreported
 - The assistant has no headset panel yet. Its only cloud provider is OpenRouter; its sign-in and calls have been
   checked against OpenRouter's documentation and with an invalid key, not with a real account.
 - Undoing an assistant's view change restores the selection, layers and view, not the camera; Home cannot be undone.
-- The assistant's live evaluation passed 100 of 100 runs (ten request types, ten each) with `gemma4:26b` on Ollama
+- The assistant's live evaluation passed 110 of 110 runs (eleven request types, ten each) with `gemma4:26b` on Ollama
   0.40.19, thinking off, over a synthetic scene on one machine; it says nothing about other models or versions. That
   model sometimes ends an answer with a leaked control token, which the panel removes.
 - Looking for LM Studio logs a refused connection in the browser console when it is not running.
