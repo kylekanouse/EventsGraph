@@ -44,8 +44,9 @@ a model you bring:
   closes if you ask. Questions and scene text, including data you added yourself, go to OpenRouter and the model's
   provider.
 
-View changes can be undone from their chips; reads and opening a context wait for your approval. Each answer has a
-trace of its model and tool calls. `npm run eval:assistant` runs the live evaluation against a local Ollama; it is
+View changes can be undone from their chips; reads and opening a context wait for your approval, and a read missing
+a parameter it needs is turned back before it reaches you. An answer stops early if the model repeats a call that was
+turned back, and says what was. Each answer has a trace of its model and tool calls. `npm run eval:assistant` runs the live evaluation against a local Ollama; it is
 not part of CI, and its options are at the top of `scripts/assistant-eval.mjs`.
 
 ## Sources

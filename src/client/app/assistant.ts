@@ -89,7 +89,7 @@ const catalogueOf = (deps: AssistantDeps): ContextCatalogue => {
     kinds: (context?.kinds?.node ?? []).map((k) => ({ kind: k.kind, label: meaning.kindLabel(k.kind), plural: meaning.kindLabel(k.kind, true) })),
     relations: (context?.kinds?.link ?? []).map((k) => ({ kind: k.kind, label: k.label ?? k.kind })),
     events: (context?.kinds?.activity ?? []).map((k) => ({ kind: k.kind, label: k.label ?? k.kind })),
-    actions: (context?.intents ?? []).filter((intent) => intent.effect === 'read' && intent.intent !== 'describe').map((intent) => ({ id: intent.intent, label: intent.label, target: intent.target ?? 'node', ...(intent.description ? { description: intent.description } : {}) })),
+    actions: (context?.intents ?? []).filter((intent) => intent.effect === 'read' && intent.intent !== 'describe').map((intent) => ({ id: intent.intent, label: intent.label, target: intent.target ?? 'node', ...(intent.description ? { description: intent.description } : {}), ...(intent.params ? { params: intent.params } : {}) })),
     views: deps.views().options.map(({ id, label }) => ({ id, label })),
     sources: deps.manifests().flatMap((manifest) => manifest.contexts.map((c) => ({ oracle: manifest.oracle.id, context: c.id, label: `${manifest.oracle.label}: ${c.label}` }))),
   }

@@ -1266,7 +1266,8 @@ control on". With one such session, tools act on it; with several, they need its
 
 The tools are described once, in `src/contract/tools.ts`, which the in-app assistant also reads. Each tool has a risk
 level: `read` (no effect), `view` (changes only the viewer's view) or `consequential` (loads data, calls a source, or
-adds to the viewer's overlay).
+adds to the viewer's overlay). A tool's descriptions name only tools offered to the same audience: an agent is
+pointed to `list_oracles`, the assistant to `list_sources`.
 
 | Tool | Does |
 | :-- | :-- |

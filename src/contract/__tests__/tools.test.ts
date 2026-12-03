@@ -49,6 +49,17 @@ describe('the tool contract', () => {
     expect(tools().filter((spec) => spec.risk === 'view').every((spec) => spec.runsIn === 'page')).toBe(true)
   })
 
+  it('names in its descriptions only tools of the same audience', () => {
+    const texts = (value: unknown): string[] => typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(texts) : []
+    for (const audience of ['assistant', 'mcp'] as const) {
+      const names = toolsFor(audience).map((spec) => spec[audience].name)
+      const named = toolsFor(audience).flatMap((spec) => [spec[audience].description, ...texts(toolSchema(spec[audience].input))]
+        .flatMap((text) => text.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])
+        .map((name) => `${spec[audience].name}: ${name}`))
+      expect(named.filter((entry) => !names.includes(entry.split(': ')[1])), audience).toEqual([])
+    }
+  })
+
   it('takes assistant entities as handles', () => {
     const focus = toolsFor('assistant').find((spec) => spec.id === 'focus')?.assistant.input
     expect(focus?.safeParse({ node: 'n12' }).success).toBe(true)

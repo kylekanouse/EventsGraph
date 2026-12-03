@@ -8,6 +8,11 @@ conventions.
 
 ### Changed
 
+- **The assistant reads each read's parameters.** The context it is shown gives one example call for every read that
+  takes parameters, built from the read's schema, and `list_sources` returns each read's parameters. A read missing a
+  required parameter, or given one of the wrong type, is refused before the viewer is asked to approve it, and the
+  refusal shows where the value goes. A turn ends when the model repeats a call that was refused, and a turn stopped
+  by its budget lists what was refused. The MCP tool `run_intent` points agents to `list_oracles`.
 - **The request menu in two steps.** A viewer chooses a source, then one of its contexts, so neither list runs
   past the panel; a source with one context chooses it, and each menu is at most half the window tall.
 - **Contract 8: provenance is a node field.** Who reports a node, whether fewer sources report it than its type,

@@ -146,7 +146,7 @@ export const assistantTools = (deps: AssistantToolDeps): ToolExecutor => {
           oracle: manifest.oracle.id, label: clean(manifest.oracle.label, 200),
           contexts: manifest.contexts.map((context) => ({
             context: context.id, label: clean(context.label, 200), params: context.params,
-            reads: (context.intents ?? []).filter((intent) => intent.effect === 'read' && intent.intent !== 'describe').map((intent) => ({ id: intent.intent, label: clean(intent.label, 100), target: intent.target ?? 'node' })),
+            reads: (context.intents ?? []).filter((intent) => intent.effect === 'read' && intent.intent !== 'describe').map((intent) => ({ id: intent.intent, label: clean(intent.label, 100), target: intent.target ?? 'node', ...(intent.params ? { params: intent.params } : {}) })),
           })),
         })), 'listed the sources')
       case 'focus': {

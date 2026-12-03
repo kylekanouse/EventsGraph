@@ -232,3 +232,52 @@ describe('Conversation checks', () => {
     expect(JSON.parse(requests[2].messages.at(-1)?.content as string).reason).toBe('expand does not apply to n2; it offers no reads')
   })
 })
+
+describe('Conversation refusals', () => {
+
+  const withSearch = () => ({ ...catalogue(), actions: [...catalogue().actions, { id: 'search', label: 'Search', target: 'scene' as const, params: { type: 'object' as const, properties: { query: { type: 'string' as const }, limit: { type: 'integer' as const, default: 10 } }, required: ['query'] } }] })
+
+  const reasonOf = (request: { messages: Array<{ content: unknown }> }): string => JSON.parse(request.messages.at(-1)?.content as string).reason
+
+  it('refuses a read missing a required parameter before asking the viewer, saying where the value goes', async () => {
+    const { conversation, runs, requests } = setup([call('run_read', { action: 'search' }, 'r1'), call('run_read', { action: 'search', params: { query: 'pump' } }, 'r2'), text('ok')], undefined, { catalogue: withSearch })
+    const asked = conversation.ask('Search for pump')
+    await waitFor(() => conversation.state.approval !== undefined)
+    expect(conversation.state.approval?.callId).toBe('r2')
+    expect(reasonOf(requests[1])).toBe('query is required. Call run_read with params: {"query":"<string>","limit":10}')
+    conversation.approve('r2')
+    await asked
+    expect(runs.map((r) => r.args.params)).toEqual([{ query: 'pump', limit: 10 }])
+  })
+
+  it('names the expected type when a parameter has the wrong one', async () => {
+    const { conversation, requests } = setup([call('run_read', { action: 'search', params: { query: 'x', limit: 'many' } }), text('ok')], undefined, { catalogue: withSearch })
+    await conversation.ask('Search')
+    expect(reasonOf(requests[1])).toBe('limit must be a number. Call run_read with params: {"query":"<string>","limit":10}')
+  })
+
+  it('ends the turn when the same call is refused twice, naming the refusal', async () => {
+    const { conversation, runs } = setup([call('run_read', { action: 'search', params: { limit: 5 } }, 'r1'), call('run_read', { params: { limit: 5 }, action: 'search' }, 'r2'), text('never')], undefined, { catalogue: withSearch })
+    await conversation.ask('Search')
+    expect(runs).toEqual([])
+    expect(last(conversation)).toMatchObject({ status: 'failed', reason: 'Stopped: the model repeated a call that was refused. Refused: run_read: query is required. Call run_read with params: {"query":"<string>","limit":10}.' })
+  })
+
+  it('lists the distinct refusals when a budget stops the turn', async () => {
+    const script = [call('focus', {}, 'f0'), ...Array.from({ length: 6 }, (_, i) => call('describe_scene', { kind: `k${i}` }, `d${i}`))]
+    const { conversation } = setup(script)
+    await conversation.ask('Loop')
+    expect(last(conversation)?.reason).toMatch(/^Stopped: the answer needed more than 6 model calls\. Refused: focus: give a node or link handle; describe_scene: no kind k0; the kinds are service, database; describe_scene: no kind k1/)
+  })
+
+  it('does not count a declined call as a refusal', async () => {
+    const { conversation } = setup([call('run_read', { action: 'expand', node: 'n1' }, 'a1'), call('run_read', { action: 'expand', node: 'n1' }, 'a2'), text('fine')])
+    const asked = conversation.ask('Expand')
+    await waitFor(() => conversation.state.approval?.callId === 'a1')
+    conversation.decline('a1')
+    await waitFor(() => conversation.state.approval?.callId === 'a2')
+    conversation.decline('a2')
+    await asked
+    expect(last(conversation)?.status).toBe('answered')
+  })
+})

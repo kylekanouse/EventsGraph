@@ -1,4 +1,6 @@
 import type { ToolSpec } from '../../../contract/tools'
+import { EMPTY_PARAMS_SCHEMA, checkParams } from '../../../contract/params'
+import { exampleParams } from './prompt'
 import { EntityRef } from '../refs'
 import type HandleTable from './handles'
 import type { ContextCatalogue, SceneFacts } from './ports'
@@ -87,6 +89,10 @@ export const checkToolCall = (spec: ToolSpec, raw: unknown, handles: HandleTable
         const offered = scene.readsOf(ref)
         return { ok: false, reason: `${action.id} does not apply to ${handle}; ${offered.length ? `it offers ${list(offered)}` : 'it offers no reads'}` }
       }
+      const schema = action.params ?? EMPTY_PARAMS_SCHEMA
+      const params = checkParams(schema, (args.params as Record<string, unknown> | undefined) ?? {})
+      if (!params.ok) { return { ok: false, reason: `${params.reason}. Call run_read with params: ${exampleParams(schema, undefined, [params.param])}` } }
+      args.params = params.params
       break
     }
     case 'open_context': {

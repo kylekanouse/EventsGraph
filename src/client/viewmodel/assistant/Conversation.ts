@@ -108,6 +108,13 @@ const HISTORY_TOKENS: number = 12000
 
 class Cancelled extends Error {}
 
+const DECLINED: string = 'The viewer declined. Do not ask again for the same thing in this answer.'
+
+const REFUSAL_CHARS: number = 200
+
+// Keys sorted at every level, so the same call is recognised whatever order the model wrote its arguments in.
+const stableJson = (value: unknown): string => JSON.stringify(value ?? {}, (_, v: unknown) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : v)
+
 const EMPTY: AssistantState = { turns: [], busy: false, undoable: [], thinking: false, usage: { inputTokens: 0, outputTokens: 0 }, openRequests: 0 }
 
 const resultText = (outcome: ToolOutcome): string => {
@@ -336,11 +343,17 @@ export default class Conversation {
 
     const port = this._port as ModelPort
     const results: string[] = []
+    const refusals = new Map<string, string>()
+    const stop = (why: string): Error => {
+      const listed = [...new Set(refusals.values())]
+      return new Error(`Stopped: ${why}.${listed.length ? ` Refused: ${listed.join('; ')}.` : ''}`)
+    }
+    const notRun = (rest: ModelToolCall[], why: string): void => rest.forEach((call) => this._messages.push({ role: 'tool', callId: call.callId, name: call.name, content: JSON.stringify({ ok: false, reason: `not run: ${why}` }) }))
 
     for (;;) {
       if (signal.aborted) { throw new Cancelled() }
       const over = this._budget.modelCall()
-      if (over) { throw new Error(`Stopped: ${over}.`) }
+      if (over) { throw stop(over) }
 
       const { text, calls } = await this._call(id, port, system, thinking, signal)
       this._messages.push({ role: 'assistant', content: text, ...(calls.length ? { toolCalls: calls } : {}) })
@@ -354,12 +367,20 @@ export default class Conversation {
       for (const [at, call] of calls.entries()) {
         const over = this._budget.toolCall()
         if (over) {
-          calls.slice(at).forEach((rest) => this._messages.push({ role: 'tool', callId: rest.callId, name: rest.name, content: JSON.stringify({ ok: false, reason: `not run: ${over}` }) }))
-          throw new Error(`Stopped: ${over}.`)
+          notRun(calls.slice(at), over)
+          throw stop(over)
         }
         const outcome = await this._toolCall(id, call, signal)
         if (outcome.ok) { results.push(outcome.summary) }
         this._messages.push({ role: 'tool', callId: call.callId, name: call.name, content: resultText(outcome) })
+        if (!outcome.ok && outcome.reason !== DECLINED) {
+          const key = `${call.name}\n${stableJson(call.arguments)}\n${outcome.reason}`
+          if (refusals.has(key)) {
+            notRun(calls.slice(at + 1), 'the same call was refused twice')
+            throw stop('the model repeated a call that was refused')
+          }
+          refusals.set(key, `${call.name}: ${outcome.reason.slice(0, REFUSAL_CHARS)}`)
+        }
         if (outcome.ok && outcome.endsConversation) { ends = outcome.summary }
       }
       if (ends) {
@@ -442,7 +463,7 @@ export default class Conversation {
       if (approval === 'skip') {
         this._patchCall(id, call.callId, { status: 'declined', outcome: 'The viewer declined' })
         this._trace(id, 'ToolCallDeclined', { callId: call.callId })
-        return { ok: false, reason: 'The viewer declined. Do not ask again for the same thing in this answer.' }
+        return { ok: false, reason: DECLINED }
       }
       this._policy.record(spec.id, approval)
       this._trace(id, 'ToolCallApproved', { callId: call.callId, always: approval === 'always' })

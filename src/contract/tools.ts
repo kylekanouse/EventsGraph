@@ -277,7 +277,7 @@ const build = (): ToolSpec[] => {
       id: 'run_intent', title: 'Run a read intent', risk: 'consequential', runsIn: 'server',
       mcp: {
         name: 'run_intent',
-        description: 'Runs a read intent a context declares (list_sources shows them) on a node, a link or the whole scene, and returns its answer. A composite\'s intent runs on every source that can, or the one that holds the entity, and names any that failed; what is found joins the viewer\'s view. Only reads the operator allows run',
+        description: 'Runs a read intent a context declares (list_oracles shows them) on a node, a link or the whole scene, and returns its answer. A composite\'s intent runs on every source that can, or the one that holds the entity, and names any that failed; what is found joins the viewer\'s view. Only reads the operator allows run',
         input: z.object({
           intent: z.string().max(100).describe('Intent id, from the context\'s intents'),
           node: z.string().max(256).optional().describe('Node id, for an intent on a node'),

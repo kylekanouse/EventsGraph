@@ -1,4 +1,5 @@
 import type { ToolSpec } from '../../../contract/tools'
+import type { ParamsSchema } from '../../../contract/params'
 import type { ModelCapabilities, ModelEvent, ModelRequest } from '../../../contract/assistant'
 import type { EntityDetails, Overview } from '../EntityDetails'
 import type { LegendSection } from '../legend'
@@ -76,6 +77,7 @@ export interface CatalogueAction {
   label: string
   target: 'node' | 'link' | 'scene'
   description?: string
+  params?: ParamsSchema
 }
 
 export interface CatalogueSource {

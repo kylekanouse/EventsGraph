@@ -1,4 +1,5 @@
-import type { ContextCatalogue } from './ports'
+import type { ParamProperty, ParamsSchema } from '../../../contract/params'
+import type { CatalogueAction, ContextCatalogue } from './ports'
 import { clean } from '../sceneCommands'
 
 // Byte-stable, so a model's prompt cache keeps it; generic words only.
@@ -20,6 +21,42 @@ export const SYSTEM_PROMPT: string = [
 
 const line = (label: string, items: string[]): string => items.length ? `${label}: ${items.join('; ')}` : ''
 
+const EXAMPLE_CHARS: number = 300
+
+// Placeholders other than strings are left unquoted, so the model sees the type it must send.
+const exampleValue = (property: ParamProperty): string => {
+  const value = property.default !== undefined ? property.default : property.type === 'array' ? (property.items?.enum?.length ? [property.items.enum[0]] : undefined) : property.enum?.[0]
+  const json = value === undefined ? undefined : JSON.stringify(value)
+  if (json !== undefined && json.length <= 80) { return json }
+  return property.type === 'array' ? '["<string>"]' : property.type === 'string' ? '"<string>"' : `<${property.type}>`
+}
+
+const exampleObject = (schema: ParamsSchema, names: string[]): string => `{${names.map((name) => `${JSON.stringify(name)}:${exampleValue(schema.properties[name])}`).join(',')}}`
+
+// Every required parameter (and any in `also`), then optional ones in declared order while the object fits the budget.
+export const exampleParams = (schema: ParamsSchema, budget: number = EXAMPLE_CHARS, also: string[] = []): string => {
+  const names = Object.keys(schema.properties)
+  let chosen = names.filter((name) => schema.required?.includes(name) || also.includes(name))
+  for (const name of names.filter((n) => !chosen.includes(n))) {
+    const next = names.filter((n) => n === name || chosen.includes(n))
+    if (exampleObject(schema, next).length > budget) { break }
+    chosen = next
+  }
+  return exampleObject(schema, chosen)
+}
+
+// A pure function of the schema, so the prompt stays byte-stable while the context is open.
+export const exampleCall = (action: CatalogueAction): string | undefined => {
+  if (!action.params || !Object.keys(action.params.properties).length) { return undefined }
+  const head = `run_read {"action":${JSON.stringify(action.id)}${action.target === 'scene' ? '' : `,"${action.target}":"<handle>"`},"params":`
+  return `${head}${exampleParams(action.params, EXAMPLE_CHARS - head.length - 1)}}`
+}
+
+const readLine = (action: CatalogueAction): string => {
+  const example = exampleCall(action)
+  return `${action.id}: ${clean(action.label, 80)}, on ${action.target}${action.description ? ` (${clean(action.description, 160)})` : ''}${example ? `. Call: ${example}` : ''}`
+}
+
 // The open context's vocabulary: it changes only when the context does, so it stays in the cached prefix.
 export const catalogueBlock = (catalogue: ContextCatalogue): string => [
   '<context>',
@@ -27,7 +64,7 @@ export const catalogueBlock = (catalogue: ContextCatalogue): string => [
   line('Kinds of node (kind = label)', catalogue.kinds.map((k) => `${k.kind} = ${clean(k.label, 80)}`)),
   line('Relations', catalogue.relations.map((r) => `${r.kind} = ${clean(r.label, 80)}`)),
   line('Kinds of event (kind = label)', catalogue.events.map((e) => `${e.kind} = ${clean(e.label, 80)}`)),
-  line('Read actions (id: label, target)', catalogue.actions.map((a) => `${a.id}: ${clean(a.label, 80)}, on ${a.target}${a.description ? ` (${clean(a.description, 160)})` : ''}`)),
+  line('Read actions (id: label, target)', catalogue.actions.map(readLine)),
   line('Views (id = label)', catalogue.views.map((v) => `${v.id} = ${clean(v.label, 80)}`)),
   line('Contexts that can be opened with open_context', catalogue.sources.map((s) => `oracle ${s.oracle}, context ${s.context} (${clean(s.label, 80)})`)),
   '</context>',

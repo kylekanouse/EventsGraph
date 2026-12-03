@@ -26,7 +26,7 @@ export type ParamsSchema = z.infer<typeof ParamsSchemaSchema>
 
 export const EMPTY_PARAMS_SCHEMA: ParamsSchema = { type: 'object', properties: {} }
 
-export type ParamsCheck = { ok: true, params: Record<string, unknown> } | { ok: false, reason: string }
+export type ParamsCheck = { ok: true, params: Record<string, unknown> } | { ok: false, reason: string, param: string }
 
 const checkValue = (name: string, property: ParamProperty, value: unknown): string | undefined => {
 
@@ -62,11 +62,11 @@ export const checkParams = (schema: ParamsSchema, params: Record<string, unknown
   for (const [name, property] of Object.entries(schema.properties)) {
     const value = (params[name] === undefined || params[name] === '') ? property.default : params[name]
     if (value === undefined) {
-      if (schema.required?.includes(name)) { return { ok: false, reason: `${name} is required` } }
+      if (schema.required?.includes(name)) { return { ok: false, reason: `${name} is required`, param: name } }
       continue
     }
     const problem = checkValue(name, property, value)
-    if (problem) { return { ok: false, reason: problem } }
+    if (problem) { return { ok: false, reason: problem, param: name } }
     out[name] = value
   }
 

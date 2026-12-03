@@ -238,7 +238,7 @@ describe('checkParams', () => {
   })
 
   it('refuses missing, mistyped and out-of-range values', () => {
-    expect(checkParams(schema, {})).toEqual({ ok: false, reason: 'region is required' })
+    expect(checkParams(schema, {})).toEqual({ ok: false, reason: 'region is required', param: 'region' })
     expect(checkParams(schema, { region: 'west' }).ok).toBe(false)
     expect(checkParams(schema, { region: 'north', count: 2.5 }).ok).toBe(false)
     expect(checkParams(schema, { region: 'north', count: 9 }).ok).toBe(false)
