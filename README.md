@@ -169,6 +169,7 @@ the graph contract (version 8), the source protocols, how data becomes the scene
 | `src/server/transport/` | The Socket.IO viewer protocol and the HTTP API |
 | `src/server/agent/`, `src/server/room/` | Agent control over MCP, its tools registered from the tool contract; rooms and presence |
 | `src/server/assistant/` | The model proxy: carries viewers' model calls to the model the operator configured |
+| `src/server/check/` | `check-source`: a remote source checked through the registry, boundary, session graph rules and intent broker |
 | `src/client/app/` | The composition root: builds the scene, feed, view models and bridges, and opens feeds |
 | `src/client/theme/` | Themes in the W3C Design Tokens format: a value for each colour role the viewer names, identity and ground included, checked against the colour partition; and the synthesised voice set the sound lexicon is played with. Read by encoding, the HUD and the composition root only |
 | `src/client/viewmodel/expression/` | The grammar: each meaning's cues by channel, dimension and colour role, as data; the sound lexicon; what a node's facet band holds; the colour roles and identity slots |
@@ -191,7 +192,12 @@ npx tsc -p tsconfig.server.json --noEmit   # server, contract and architecture t
 npx tsc -p tsconfig.json --noEmit          # client and its tests
 npm run lint
 npm run build
+npm run check-source -- http://127.0.0.1:8070   # a remote source, checked by the server's own code
 ```
+
+`check-source` exits 0 when the source conforms, 1 when anything was refused, and 2 when it could not be reached (spec,
+§5.1). The port contract is also published as JSON Schema under `public/contract/v8/`, served at `/contract/v8/`;
+after changing a published schema, run `npm run build:contract-schemas`, or the tests fail.
 
 CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the structure honest. It fails if:
 

@@ -9,6 +9,8 @@ import { Close, OracleAdapter, PayloadSink, Subscriber } from './OracleAdapter'
 export interface BoundaryEvent {
   type: 'received' | 'invalid' | 'rateLimited'
   at: number
+  // Why a payload was refused or changed.
+  reason?: string
 }
 
 export type BoundaryReport = (event: BoundaryEvent) => void
@@ -85,7 +87,7 @@ export const openThroughBoundary = async (
 
     const checked = checkPayload(raw, policy.limits, fields)
     if (!checked.ok) {
-      report({ type: 'invalid', at: Date.now() })
+      report({ type: 'invalid', at: Date.now(), reason: checked.issues.slice(0, 3).join('; ') })
       logger.warn({ oracle: oracleId, context: context.id, issues: checked.issues }, 'source: payload outside the contract dropped')
       // Without its snapshot a feed has nothing to build on, so an invalid one ends the feed at once.
       if ((raw as { type?: unknown } | undefined)?.type === 'snapshot') {
@@ -110,7 +112,7 @@ export const openThroughBoundary = async (
 
     const { payload, stripped } = checked
     if (stripped) {
-      report({ type: 'invalid', at: Date.now() })
+      report({ type: 'invalid', at: Date.now(), reason: 'a node url that is not http(s) was removed' })
       if (!strippedLogged) { logger.warn({ oracle: oracleId, context: context.id, stripped }, 'source: node url that is not http(s) removed') }
       strippedLogged = true
     }

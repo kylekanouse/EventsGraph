@@ -85,6 +85,12 @@ export const RunIntentRequestSchema = z.object({
   by: z.literal('assistant').optional(),
 }).strict()
 
+// What Events Graph posts to a remote source's intent endpoint; it never says which session or feed asked.
+export const SourceIntentRequestSchema = z.object({
+  target: ActionTargetSchema,
+  params: z.record(z.string(), z.unknown()),
+}).strict()
+
 // What a source answers: checked by the broker before anything reaches the session or a viewer.
 export const ActionResultSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('details'), details: DetailsDocumentSchema }).strict(),
@@ -98,6 +104,7 @@ export type DetailsDocument = z.infer<typeof DetailsDocumentSchema>
 export type ActionTarget = z.infer<typeof ActionTargetSchema>
 export type RunIntentRequest = z.infer<typeof RunIntentRequestSchema>
 export type ActionResult = z.infer<typeof ActionResultSchema>
+export type SourceIntentRequest = z.infer<typeof SourceIntentRequestSchema>
 
 // Who asked for an intent to run: the viewer, an agent acting on the viewer's scene, or the viewer's in-app assistant.
 export type ActionCaller = 'viewer' | 'agent' | 'assistant'

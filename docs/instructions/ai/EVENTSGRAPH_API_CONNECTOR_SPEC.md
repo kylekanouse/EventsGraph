@@ -428,6 +428,10 @@ type Intent = {
   `{attrs.<key>}`. Values are percent-encoded, so an attribute cannot change the host or the scheme.
 - **`read`** runs on the source and answers `details` (a document for the inspector), `delta` (applied to the scene
   like any feed delta, with the next `seq`) or `message` (a line of text).
+- **A long read** in a streamable context answers at once with `message`, saying the work has started, and sends what
+  it finds later as deltas on its open feeds of that context. The feed stays the one asynchronous channel; there is no
+  pending result. The intent request names no session or feed (§5.1), so the source cannot tell which feed asked:
+  what it sends later reaches every open feed of the context it sends on, and is shared, not the asker's alone.
 - **`describe`** is a reserved id: a read of `details` on a node or link, which the inspector asks for when it opens.
 - **`write`** is declared but Events Graph does not run writes yet.
 - **Details document:** at most 12 sections, each `{ title, fields: [{ label, value, unit? }] }` (at most 50),
@@ -494,11 +498,26 @@ were added. A remote source's messages carry its own declared version in their e
 `src/contract/actions.ts`), then aborts the request, answers the viewer that the source did not answer, and audits the
 run as failed with reason `timed out`. A source's `timeoutMs` still governs queries and connections; for an intent it
 can only make the wait shorter. The viewer waits 5 s longer than the server, so the server always answers first.
-Long work belongs in a query or a feed.
+Long work belongs in a query or a feed, or in a long read that answers at once and sends its result on the feed
+(§4.6).
 
 **Who asked.** An intent request carries `EventsGraph-Caller: viewer | agent | assistant`. A source may ignore it, or
 use it to answer an assistant more briefly or refuse an agent; the body is unchanged. Events Graph never sends a
 session or feed id, which would let a source link one viewer's requests together.
+
+**The published contract.** A running Events Graph serves the port contract as JSON Schema (draft 2020-12) at
+`/contract/v8/`: `manifest.schema.json`, `source-message.schema.json`, `intent-request.schema.json`,
+`intent-result.schema.json` and `details-document.schema.json`, generated from `src/contract` by `npm run
+build:contract-schemas` and kept in step with it by a test. They describe what a source may send. Rules across fields,
+such as which contract version may declare intents, and the graph rules (§4.5) are not expressible there.
+
+**`check-source`.** `npm run check-source -- <baseUrl> [--token-env NAME] [--seconds 5] [--json]` checks a remote
+source with the server's own code: the manifest through the adapter and the version upgrade, each context opened with
+its default parameters through the feed boundary and the graph rules and followed for the given seconds, each read
+run through the intent broker on the first entity it applies to, with default parameters, and the gaps the operator
+would see. A context whose required parameters have no default, and a read with no entity it applies to, are skipped
+and named. It exits 0 when the source conforms, 1 when anything was refused (each with its reason), and 2 when the
+manifest could not be fetched.
 
 The source side uses server-sent events rather than WebSockets because the flow is one-way, SSE is plain HTTP with a
 server in every language, and `Last-Event-ID` gives resume without extra protocol.
@@ -1443,3 +1462,4 @@ A viewer receives each with `"contractVersion": "6"`, its feed id and the next `
 - [ ] Say what fields mean (`role`: health, magnitude, position with a coordinate, group) and what kinds mean
       (closeness, outcome, salience, direction): Events Graph draws and sounds them; there is no profile (§6.3).
 - [ ] Check it against the reference examples: `examples/remote-source/` or `examples/mcp-source/`.
+- [ ] For a remote source, run `npm run check-source -- <baseUrl>` until it says `conforms` (§5.1).

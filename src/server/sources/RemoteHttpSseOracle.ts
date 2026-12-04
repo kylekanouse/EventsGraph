@@ -1,4 +1,4 @@
-import { Link, ManifestContext, Node, SourceManifestSchema, SourceManifest, Intent } from '../../contract'
+import { Link, ManifestContext, Node, SourceManifestSchema, SourceManifest, Intent, SourceIntentRequest } from '../../contract'
 import { logger } from '../platform/logger'
 import { RemoteSourceConfig } from './config'
 import { Close, OracleAdapter, PayloadSink, Subscriber } from './OracleAdapter'
@@ -109,12 +109,12 @@ export default class RemoteHttpSseOracle implements OracleAdapter {
   // on any version answers. The path is built from configuration and ids
   // only, never from a URL a browser supplied.
   async run(context: ManifestContext, intent: Intent, target: Node | Link | undefined, params: Record<string, unknown>, subscriber?: Subscriber): Promise<unknown> {
-    const ref = target === undefined ? { scene: true } : 'id' in target ? { node: target.id } : { link: { source: target.source, target: target.target } }
+    const ref: SourceIntentRequest['target'] = target === undefined ? { scene: true } : 'id' in target ? { node: target.id } : { link: { source: target.source, target: target.target } }
     const response = await this._fetch(`/eventsgraph/v2/contexts/${encodeURIComponent(context.id)}/actions/${encodeURIComponent(intent.intent)}`, {
       method: 'POST',
       // Who asked, so a source may answer an assistant more briefly or refuse an agent; never which session or feed.
       headers: this._headers({ 'Content-Type': 'application/json', Accept: 'application/json', ...(subscriber?.by ? { 'EventsGraph-Caller': subscriber.by } : {}) }),
-      body: JSON.stringify({ target: ref, params }),
+      body: JSON.stringify({ target: ref, params } satisfies SourceIntentRequest),
     }, subscriber?.signal)
     if (!response.ok) { throw new Error(`${intent.intent} answered ${response.status}`) }
     return JSON.parse(await readText(response, this.config.maxMessageBytes))

@@ -72,6 +72,13 @@ conventions.
 
 ### Added
 
+- **The port contract as JSON Schema**, at `/contract/v8/` on a running server and in `public/contract/v8/`: the
+  manifest, source messages, the intent request and its result, and the details document. `npm run
+  build:contract-schemas` regenerates them, and a test fails when they fall behind the contract.
+- **`npm run check-source -- <baseUrl>`** checks a remote source with the server's own adapter, boundary, graph rules
+  and intent broker, and reports each refusal with its reason; exit 0 conforms, 1 refused, 2 unreachable.
+- **Long reads documented.** In a streamable context, a long read answers at once with a message and sends its result
+  on the feed (spec §4.6).
 - **Read answers stay in the event log.** The text a read answers, whether the viewer, the assistant or a lesson
   asked, is listed in the events dock and in the entity's recent activity after its note has gone, within the same
   500 entries.

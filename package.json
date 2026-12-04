@@ -19,6 +19,8 @@
     "build:foundation": "node scripts/build-foundation.mjs",
     "build:reference": "node scripts/build-reference.mjs",
     "build:demo-places": "node scripts/build-demo-places.mjs",
+    "build:contract-schemas": "node scripts/build-contract-schemas.mjs",
+    "check-source": "node scripts/check-source.mjs",
     "eval:assistant": "node scripts/assistant-eval.mjs",
     "eval:assistant-math": "node scripts/assistant-math-eval.mjs"
   },
