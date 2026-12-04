@@ -3,6 +3,7 @@ import { Box, Button, Link, Typography } from '@mui/material'
 import { Viewer } from '../../app/Viewer'
 import { EntityDetails } from '../../viewmodel/EntityDetails'
 import { LogEntry } from '../../viewmodel/EventLog'
+import { isNodeRef } from '../../viewmodel/refs'
 import { clockTime, formatValue } from '../../viewmodel/format'
 import { ActivitySummary } from './SelectionView'
 import { FieldRow, SectionTitle } from './parts'
@@ -24,6 +25,10 @@ const describeEntry = (entry: LogEntry, title: (id: string) => string, semantics
     case 'added': return `added ${entry.label ?? entry.node}`
     case 'removed': return `removed ${entry.label ?? entry.node}`
     case 'changed': return entry.changes.map((c) => `${c.key.replace(/^attrs\./, '')} ${formatValue(c.from)} → ${formatValue(c.to)}`).join(', ')
+    case 'message': {
+      const on = !entry.target ? '' : isNodeRef(entry.target) ? ` on ${title(entry.target.node)}` : ` on ${title(entry.target.link.source)} → ${title(entry.target.link.target)}`
+      return `${entry.label}${on}: ${entry.text}${entry.by === 'viewer' ? '' : ` (asked by the ${entry.by})`}`
+    }
   }
 }
 

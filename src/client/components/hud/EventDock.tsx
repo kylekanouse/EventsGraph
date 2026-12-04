@@ -6,19 +6,12 @@ import PauseIcon from '@mui/icons-material/Pause'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import { Viewer } from '../../app/Viewer'
 import { useStore } from '../hooks/useStore'
-import { LogEntry } from '../../viewmodel/EventLog'
-import { EntityRef } from '../../viewmodel/refs'
+import { LogEntry, entryRef } from '../../viewmodel/EventLog'
 import { clockTime } from '../../viewmodel/format'
 import { describeEntry } from './DetailsView'
 import { VisuallyHidden } from './parts'
 
 const ROW = 24, HEIGHT = 200
-
-const refOf = (entry: LogEntry): EntityRef => {
-  if (entry.type !== 'activity') { return { node: entry.node } }
-  const a = entry.activity
-  return a.node !== undefined ? { node: a.node } : { link: { source: a.source as string, target: a.target as string } }
-}
 
 /**
  * EventDock
@@ -92,7 +85,7 @@ const EventDock = ({ viewer, open, onOpen, errorsOnly, onErrorsOnly }: { viewer:
               const error = entry.type === 'activity' && entry.error
               const cue = cueOf(entry, first + i)
               return (
-                <Box key={entry.n} onClick={() => viewer.selection.select(refOf(entry))} sx={{ position: 'absolute', top: (first + i) * ROW, left: 0, right: 0, height: ROW, display: 'flex', alignItems: 'center', gap: 1.5, px: 1.5, cursor: 'pointer', fontSize: 12, fontFamily: 'monospace', color: error ? 'error.main' : 'text.primary', '&:hover': { bgcolor: 'action.hover' }, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                <Box key={entry.n} onClick={() => { const ref = entryRef(entry); if (ref) { viewer.selection.select(ref) } }} sx={{ position: 'absolute', top: (first + i) * ROW, left: 0, right: 0, height: ROW, display: 'flex', alignItems: 'center', gap: 1.5, px: 1.5, cursor: 'pointer', fontSize: 12, fontFamily: 'monospace', color: error ? 'error.main' : 'text.primary', '&:hover': { bgcolor: 'action.hover' }, whiteSpace: 'nowrap', overflow: 'hidden' }}>
                   <span style={{ opacity: 0.7 }}>{clockTime(entry.at)}</span>
                   <span>{error ? '◆ ' : ''}{cue.arrow}{describeEntry(entry, title, semantics)}{cue.answers !== undefined ? ` (answers ${clockTime(cue.answers)})` : ''}</span>
                   {cue.waiting && entry.type === 'activity' && (

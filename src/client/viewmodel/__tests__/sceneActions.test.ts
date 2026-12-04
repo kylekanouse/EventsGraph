@@ -17,10 +17,12 @@ const INTENTS: Intent[] = [
 
 describe('scene actions', () => {
 
-  it('offer the context\'s scene reads in declaration order: a button with no params, a menu for one enumeration', () => {
+  it('offer every scene read in declaration order: a button with no params, a menu for one enumeration, a form for others', () => {
     expect(sceneActions(INTENTS)).toEqual([
       { id: 'zeta', label: 'Go' },
       { id: 'alpha', label: 'Rate', param: { name: 'rate', title: 'Per second', options: [1, 5] } },
+      { id: 'free', label: 'Free text', params: INTENTS[3].params },
+      { id: 'two', label: 'Two', params: INTENTS[4].params },
     ])
     expect(sceneActions(undefined)).toEqual([])
   })
@@ -35,12 +37,14 @@ describe('scene actions', () => {
     expect(await refused.runScene('f1', 'zeta', {})).toEqual({ ok: false, reason: 'Open this context in this feed first.' })
   })
 
-  it('appear on the headset\'s Layers page, one row per value of an enumerated one', () => {
+  it('appear on the headset\'s Layers page, one row per value of an enumerated one, and others to open on desktop', () => {
     const rows = layerRows([], NO_VIEWS, [], undefined, sceneActions(INTENTS))
     expect(rows.map((row) => [row.label, row.value, row.command])).toEqual([
       ['Scene: Go', 'run', { kind: 'scene', intent: 'zeta', params: {} }],
       ['Scene: Rate', 'Per second 1', { kind: 'scene', intent: 'alpha', params: { rate: 1 } }],
       ['Scene: Rate', 'Per second 5', { kind: 'scene', intent: 'alpha', params: { rate: 5 } }],
+      ['Scene: Free text', 'open on desktop', undefined],
+      ['Scene: Two', 'open on desktop', undefined],
     ])
   })
 })

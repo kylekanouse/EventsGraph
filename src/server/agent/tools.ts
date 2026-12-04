@@ -19,6 +19,7 @@ export const MCP_HANDLERS: Record<string, Handler> = {
   find: (control, input) => control.find(input),
   recent_events: (control, input) => control.recentEvents(input),
   choose_view: (control, input) => control.chooseView(input),
+  set_layers: (control, input) => control.setLayers(input),
   home: (control, input) => control.home(input),
 }
 

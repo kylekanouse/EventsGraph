@@ -1,5 +1,6 @@
 import { Activity, Node, Ontology, retained } from '../../contract'
 import { Scheduler, Store, createStore, createThrottle, realScheduler } from './store'
+import { EntityRef, refKey } from './refs'
 
 export interface FieldChange {
   key: string
@@ -25,6 +26,10 @@ export type LogEntry =
   | { n: number, at: number, type: 'activity', activity: Activity, error: boolean }
   | { n: number, at: number, type: 'added' | 'removed', node: string, label?: string }
   | { n: number, at: number, type: 'changed', node: string, label?: string, changes: FieldChange[] }
+  // A read's text answer, kept after its note has gone; no target means the read was on the whole scene.
+  | { n: number, at: number, type: 'message', intent: string, label: string, target?: EntityRef, text: string, by: MessageBy }
+
+export type MessageBy = 'viewer' | 'assistant' | 'lesson'
 
 export interface EventLogState {
   // Newest last.
@@ -114,6 +119,17 @@ interface EntityStats {
 
 const entityKeys = (activity: Activity): string[] =>
   activity.node !== undefined ? ['node:' + activity.node] : ['node:' + activity.source, 'node:' + activity.target, `link:${activity.source}→${activity.target}`]
+
+const entryKeys = (entry: LogEntry): string[] =>
+  entry.type === 'activity' ? entityKeys(entry.activity) : entry.type === 'message' ? (entry.target ? [refKey(entry.target)] : []) : ['node:' + entry.node]
+
+// The entity an entry is about, if it is about one.
+export const entryRef = (entry: LogEntry): EntityRef | undefined => {
+  if (entry.type === 'message') { return entry.target }
+  if (entry.type !== 'activity') { return { node: entry.node } }
+  const a = entry.activity
+  return a.node !== undefined ? { node: a.node } : { link: { source: a.source as string, target: a.target as string } }
+}
 
 /**
  * EventLog
@@ -250,6 +266,10 @@ export default class EventLog {
     this._push({ n: ++this._n, at: this._scheduler.now(), type: 'changed', node, label, changes })
   }
 
+  message(message: { intent: string, label: string, target?: EntityRef, text: string, by: MessageBy }): void {
+    this._push({ n: ++this._n, at: this._scheduler.now(), type: 'message', ...message })
+  }
+
   // `key` is a refKey: 'node:<id>' or 'link:<source>→<target>'.
   entity(key: string): EntityActivity {
     const stats = this._entities.get(key), second = this._second()
@@ -286,7 +306,7 @@ export default class EventLog {
       if (query.type && entry.type !== query.type) { continue }
       if (query.kind !== undefined && (entry.type !== 'activity' || entry.activity.kind !== query.kind)) { continue }
       if (query.errors && (entry.type !== 'activity' || !entry.error)) { continue }
-      if (query.key && !(entry.type === 'activity' ? entityKeys(entry.activity).includes(query.key) : 'node:' + entry.node === query.key)) { continue }
+      if (query.key && !entryKeys(entry).includes(query.key)) { continue }
       matched++
       if (entry.type === 'activity') { byKind[entry.activity.kind] = (byKind[entry.activity.kind] ?? 0) + 1 }
       if (rows.length < query.limit) { rows.push(entry) }
@@ -299,8 +319,7 @@ export default class EventLog {
     const out: LogEntry[] = []
     for (let i = this._ring.length - 1; i >= 0 && out.length < limit; i--) {
       const entry = this._ring[i]
-      const touches = entry.type === 'activity' ? entityKeys(entry.activity).includes(key) : 'node:' + entry.node === key
-      if (touches) { out.push(entry) }
+      if (entryKeys(entry).includes(key)) { out.push(entry) }
     }
     return out
   }

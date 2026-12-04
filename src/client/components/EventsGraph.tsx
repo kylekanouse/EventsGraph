@@ -20,11 +20,11 @@ const EventsGraph = ({ socket }: { socket: Socket }) => {
 
   const graphRef = useRef<HTMLDivElement | null>(null)
   const [viewer, setViewer] = useState<ComposedViewer | null>(null)
-  const [agentRequest, setAgentRequest] = useState<OpenFeedRequest | undefined>()
+  const [shownRequest, setShownRequest] = useState<OpenFeedRequest | undefined>()
 
   useEffect(() => {
     if (!graphRef.current) { return }
-    setViewer(compose({ element: graphRef.current, socket, onAgentRequest: setAgentRequest }))
+    setViewer(compose({ element: graphRef.current, socket, onShowRequest: setShownRequest }))
   }, [])
 
   const open = (request: OpenFeedRequest): Promise<OpenFeedAnswer> => viewer?.open(request) ?? Promise.resolve(notReady)
@@ -35,7 +35,7 @@ const EventsGraph = ({ socket }: { socket: Socket }) => {
         <div className='events-graph-app' data-mode='scene-focus'>
           <div className="eventsgraph-graph-wrapper" >
             <HudPaused.Provider value={viewer?.immersive ?? NEVER_PAUSED}>
-              <HUD onRequestControlsUpdate={open} room={viewer?.room} selectedRequest={agentRequest} viewer={viewer ?? undefined}></HUD>
+              <HUD onRequestControlsUpdate={open} room={viewer?.room} selectedRequest={shownRequest} viewer={viewer ?? undefined}></HUD>
             </HudPaused.Provider>
             <div className="graph" ref={graphRef}></div>
           </div>

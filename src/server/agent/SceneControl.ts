@@ -181,6 +181,11 @@ export default class SceneControl {
     return { session: session.id, ...await this._ask(session, { command: 'chooseView', view: input.view }) }
   }
 
+  async setLayers(input: { session?: string, show?: string[], hide?: string[], solo?: string }): Promise<Record<string, unknown>> {
+    const session = this._resolve(input.session)
+    return { session: session.id, ...await this._ask(session, { command: 'setLayers', show: input.show ?? [], hide: input.hide ?? [], ...(input.solo !== undefined ? { solo: input.solo } : {}) }) }
+  }
+
   async home(input: { session?: string }): Promise<Record<string, unknown>> {
     const session = this._resolve(input.session)
     return { session: session.id, ...await this._ask(session, { command: 'home' }) }

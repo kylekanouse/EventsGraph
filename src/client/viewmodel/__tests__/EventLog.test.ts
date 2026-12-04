@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import EventLog, { LOG_SIZE } from '../EventLog'
+import EventLog, { LOG_SIZE, entryRef } from '../EventLog'
 import { Scheduler } from '../store'
+import { compactEvents } from '../sceneCommands'
+import { refKey } from '../refs'
 
 const clock = () => {
   let now = 1_000_000
@@ -48,6 +50,27 @@ describe('EventLog', () => {
     expect(log.query({ errors: true, limit: 10 }).rows.map((e) => e.n)).toEqual([3])
     expect(log.query({ type: 'changed', limit: 10 }).rows.map((e) => e.n)).toEqual([4])
     expect(log.query({ kind: 'nothing', limit: 10 })).toMatchObject({ matched: 0, rows: [], kinds: { request: 2, Error: 1 } })
+  })
+
+  it('keeps the text a read answered, on its entity or the scene, within the same LOG_SIZE entries', () => {
+    const { scheduler } = clock()
+    const log = new EventLog({ scheduler })
+    log.message({ intent: 'nearby', label: 'Quakes nearby', target: { node: 'q1' }, text: '3 found', by: 'viewer' })
+    log.message({ intent: 'speed', label: 'Speed', text: 'Speed set to 5', by: 'assistant' })
+    log.message({ intent: 'trace', label: 'Trace', target: { link: { source: 'gw', target: 'svc' } }, text: 'ok', by: 'lesson' })
+    expect(log.query({ type: 'message', limit: 10 }).rows.map((e) => e.n)).toEqual([3, 2, 1])
+    expect(log.recent('node:q1').map((e) => e.n)).toEqual([1])
+    expect(log.query({ key: 'link:gw→svc', limit: 10 }).rows.map((e) => e.n)).toEqual([3])
+    expect(log.query({ kind: 'nearby', limit: 10 }).matched).toBe(0)
+    const rows = log.query({ limit: 10 }).rows
+    expect(rows.map(entryRef)).toEqual([{ link: { source: 'gw', target: 'svc' } }, undefined, { node: 'q1' }])
+    expect(compactEvents(log.query({ limit: 10 }), undefined, scheduler.now(), (ref) => refKey(ref)).entries).toMatchObject([
+      { type: 'message', read: 'trace', entity: 'link:gw→svc', text: 'ok', by: 'lesson' },
+      { type: 'message', read: 'speed', text: 'Speed set to 5', by: 'assistant' },
+      { type: 'message', read: 'nearby', entity: 'node:q1', text: '3 found', by: 'viewer' },
+    ])
+    for (let i = 0; i < LOG_SIZE; i++) { log.activity(request(i)) }
+    expect(log.query({ type: 'message', limit: 10 }).matched).toBe(0)
   })
 
   it('keeps only what an occurrence type retains: the newest of its count, none past its age', () => {

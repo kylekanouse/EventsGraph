@@ -55,8 +55,11 @@ export default class RequestControls extends React.Component<IRequestControlsPro
     this.state = { selected: '', source: '', options: [], formKey: 0, featured: [] }
   }
 
+  private _startup: Promise<ContextOption[]> | undefined
+
   componentDidMount(): void {
-    void this._loadOptions(true)
+    this._startup = this._loadOptions(true)
+    if (this.props.selected) { void this._select(this.props.selected) }
     void fetchFeatured().then((featured) => this.setState({ featured }))
   }
 
@@ -68,7 +71,8 @@ export default class RequestControls extends React.Component<IRequestControlsPro
   // read once more before giving up; then the menu shows no context rather than a wrong one.
   private async _select(request: OpenFeedRequest): Promise<void> {
     const value = optionValue(request.oracle, request.context)
-    let options = this.state.options
+    let options = this.state.options.length || !this._startup ? this.state.options : await this._startup
+    if (request !== this.props.selected) { return }
     if (!options.some((option) => option.value === value)) {
       options = await this._loadOptions()
       if (request !== this.props.selected) { return }

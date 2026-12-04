@@ -456,6 +456,13 @@ type ParamsSchema = {
 }
 ```
 
+An intent's `params` (§4.6) is the same subset; the viewer builds the same form from it for a read (§6.4).
+
+**Links.** `?open=<oracle>/<context>&p=<JSON>` in the page's URL, with the JSON URL-encoded, shows that context in the
+request menu with its form filled in from `p`. It never opens the context: the person reads the form and chooses
+*Get Graph*, and the server checks the parameters as it checks any request, so a link can ask for nothing a person
+could not type. A `p` that is not a JSON object is ignored, and the form starts from its defaults.
+
 ## 5. Providing data
 
 There are four ways to provide data. All four go through the same feed boundary (§5.5).
@@ -1129,13 +1136,20 @@ treated the same way.
   link. A click on empty space, <kbd>Esc</kbd> in the HUD, or ✕ clears the selection.
 - **Details** (double-click, <kbd>Enter</kbd>, or *Details*) widens the panel to the full record: every field and
   connection, recent activity and field changes, the record as received, and the node's `url` if it is http(s).
+- **Reads.** The panel lists the reads the context declares on the selected node or link as buttons, and navigate
+  intents as links. A read that declares `params` opens a form below the buttons, built from its schema as the
+  request menu's is (§4.7); *Ask* checks the values with the same rules the server applies and sends them, and a
+  refusal, the viewer's or the server's, stays on the form. A details answer shows below the buttons; any other answer
+  becomes a note.
 - **Next / previous** (‹ › in the panel) step through visible nodes by title.
 - **Isolate** keeps the selected entity and its neighbours bright and dims the rest.
 - **Filter by kind** (the kind rows of the legend in the panel's Overview) hides nodes of a kind, with their links and
   activities, including nodes that arrive later.
 - **Legend.** The Overview's legend is generated from the grammar (§6.2).
 - **Events.** The dock along the bottom lists activities and graph changes as they arrive, newest first, with an
-  errors-only filter and pause.
+  errors-only filter and pause. The text a read answers is listed too, with what it was asked of and, when the
+  assistant or a lesson asked, who; it counts against the same 500 entries. A read on a node or link also shows in
+  that entity's recent activity.
 - **Moving.** A context without a view flies: drag to look, arrow or WASD keys to move. A view can orbit instead:
   drag to turn about a target, right-drag to pan, the wheel to zoom; selecting a node turns the orbit to it. A view
   opens at a home pose that fits its space. The lock beside *Home* switches the current view between orbiting and
@@ -1149,13 +1163,15 @@ treated the same way.
   with *Prev*, a page turner, *Close* and *Next*. The panel stands 1 to 3 m away (never under 0.75 m), between 35°
   below and 10° above the horizon, inside the central field of view, and turns only about the vertical axis to face
   the viewer; it moves with the viewer's rig and updates its values in place. Choosing a row in *Links* selects that
-  entity; a row in *Actions* runs the action or opens its link. The trigger on empty space closes it. Hovering a node
+  entity; a row in *Actions* runs the action or opens its link, and one whose read takes parameters says *open on
+  desktop*. The trigger on empty space closes it. Hovering a node
   shows a small tag beside it. Find is desktop only.
-- **Scene actions.** The Overview's *Scene* section lists the open context's reads on the whole scene, in the order it
-  declares them: a button for one with no parameters, a menu for one whose only parameter is an enumeration. Others
-  are left to the assistant and agents. The answer shows as a note. Nothing is read from an intent's id, so the
-  mathematics contexts' playback is simply these controls. The headset's Layers page lists the same actions, one row
-  per value of an enumerated one.
+- **Scene actions.** The Overview's *Scene* section lists every read the open context declares on the whole scene, in
+  the order it declares them: a button for one with no parameters, a menu for one whose only parameter is an
+  enumeration, and a button that opens a form, as the panel's reads do, for one with other parameters. The answer
+  shows as a note. Nothing is read from an intent's id, so the mathematics contexts' playback is simply these
+  controls. The headset's Layers page lists the same actions, one row per value of an enumerated one, and *open on
+  desktop* for one that needs a form.
 - **Travel.** When the viewer changes the view, each body the new space places moves from where it is to its new place
   over 900 ms, eased, instead of jumping; once it arrives, the camera turns to the selected node, so the viewer keeps
   hold of it. Data arriving, and a view chosen as a context opens, place bodies at once, so movement comes only from
@@ -1311,8 +1327,9 @@ pointed to `list_oracles`, the assistant to `list_sources`.
 | `describe_scene` | `{ kind?, limit? }`. Node and link counts, counts by kind, the selected node, the filter, the open feeds, the view and the views to choose from, health counts, the entities in the worst state, and a list of nodes |
 | `describe_entity` | `{ node? \| link? }`, a node id or exact label, or link ends. What the details panel shows: fields with labels and units, connections, recent activity and the read intents it offers |
 | `find` | `{ query, limit? }`. Nodes whose label or id matches, ranked as the HUD's Find box ranks them |
-| `recent_events` | `{ node? \| link?, kind?, entry?, errors?, seconds?, limit? }`. What the viewer's live stream brought, newest first, from the last 500 entries the page's event log keeps: events with their kind, nodes or link, magnitude, attributes and error flag, and nodes `added`, `removed` or `changed`, with counts by kind. `entry` is `activity`, `added`, `removed` or `changed`; `limit` is at most 100, 20 if left out. When `kind` is not in the log, the answer lists the kinds that are |
+| `recent_events` | `{ node? \| link?, kind?, entry?, errors?, seconds?, limit? }`. What the viewer's live stream brought, newest first, from the last 500 entries the page's event log keeps: events with their kind, nodes or link, magnitude, attributes and error flag, nodes `added`, `removed` or `changed`, and the text reads answered (`read`, `entity` if it was asked of one, `text`, and `by`: `viewer`, `assistant` or `lesson`), with counts by kind. `entry` is `activity`, `added`, `removed`, `changed` or `message`; `limit` is at most 100, 20 if left out. When `kind` is not in the log, the answer lists the kinds that are |
 | `choose_view` | `{ view }`. Switches to one of the open context's views |
+| `set_layers` | `{ show?, hide?, solo? }`, layer ids `describe_scene` lists. Shows, hides or solos the viewer's layers, as the Layers panel does; solo draws only that layer's nodes. Ids the scene does not have are named in the refusal, and the rest apply |
 | `home` | Moves the camera back to the view's home position |
 | `query_world` | `{ type?, where?, limit?, feed? }`. The entities the viewer's feed holds (the shared world and their overlay), by type and property values |
 | `run_intent` | `{ intent, node? \| link?, params?, feed? }`. Runs a read intent the context declares (`list_oracles` lists them) on a node, a link or the scene, under the same policy as a viewer's. A delta answer is applied to the viewer's scene; a composite's intent answers with each source's outcome, and what it finds joins the viewer's overlay. It replaces `run_action` (contract 8) |

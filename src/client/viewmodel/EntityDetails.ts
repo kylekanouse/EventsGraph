@@ -1,4 +1,4 @@
-import { Link, Node, linkKey } from '../../contract'
+import { Link, Node, ParamsSchema, linkKey } from '../../contract'
 import type { Rgb } from '../engine/scene/SceneRenderer'
 import type { SceneReader } from './SceneReader'
 import EventLog, { LogEntry } from './EventLog'
@@ -12,6 +12,8 @@ export interface AvailableAction {
   url?: string
   description?: string
   confirm?: string
+  // Parameters the read takes, filled in on a form before it is sent.
+  params?: ParamsSchema
 }
 
 export interface Connection {

@@ -40,6 +40,8 @@ const viewer = async (url: string, allow: boolean, answers: { focusNode?: (node:
       ack(command.view === 'map' ? { ok: true, view: 'map' } : { ok: false, reason: `no view ${command.view}` })
     } else if (command.command === 'home') {
       ack({ ok: true })
+    } else if (command.command === 'setLayers') {
+      ack(command.show.includes('nope') ? { ok: false, reason: 'no layer nope; the layers are pumps, pipes' } : { ok: true, layers: [...command.show, ...command.hide, ...(command.solo ? [command.solo] : [])], asked: command })
     } else if (command.command === 'recentEvents') {
       ack(command.node === 'nope' ? { ok: false, reason: 'no node nope in the scene' } : { ok: true, matched: 1, entries: [{ type: 'added', entity: command.node }], asked: command })
     } else {
@@ -100,7 +102,7 @@ describe('agent control over MCP', () => {
 
   it('offers the scene commands as tools', async () => {
     const tools = (await client.listTools()).tools.map((tool) => tool.name).sort()
-    expect(tools).toEqual(['choose_view', 'close_feed', 'describe_entity', 'describe_scene', 'filter_kinds', 'find', 'focus_node', 'home', 'list_oracles', 'list_sessions', 'open_feed', 'query_world', 'recent_events', 'run_intent'])
+    expect(tools).toEqual(['choose_view', 'close_feed', 'describe_entity', 'describe_scene', 'filter_kinds', 'find', 'focus_node', 'home', 'list_oracles', 'list_sessions', 'open_feed', 'query_world', 'recent_events', 'run_intent', 'set_layers'])
   })
 
   it('keeps the tools contract 4 offered, but run_action, which contract 8 merged into run_intent with every input it had', async () => {
@@ -124,6 +126,14 @@ describe('agent control over MCP', () => {
     expect((await call(client, 'choose_view', { view: 'map' })).value).toEqual({ session: page.sessionId, view: 'map' })
     expect(await call(client, 'choose_view', { view: 'globe' })).toEqual({ isError: true, value: 'no view globe' })
     expect((await call(client, 'home')).value).toEqual({ session: page.sessionId })
+  })
+
+  it('shows, hides and solos layers through the page', async () => {
+    const page = await viewer(url, true)
+    sockets.push(page.socket)
+    expect((await call(client, 'set_layers', { hide: ['pipes'], solo: 'pumps' })).value)
+      .toEqual({ session: page.sessionId, layers: ['pipes', 'pumps'], asked: { command: 'setLayers', show: [], hide: ['pipes'], solo: 'pumps' } })
+    expect(await call(client, 'set_layers', { show: ['nope'] })).toEqual({ isError: true, value: 'no layer nope; the layers are pumps, pipes' })
   })
 
   it('reads the viewer\'s event log through the page', async () => {
@@ -219,7 +229,7 @@ describe('agent control with a token', () => {
 
       const withToken = new Client({ name: 'token', version: '1.0.0' })
       await withToken.connect(new StreamableHTTPClientTransport(new URL(control.url), { requestInit: { headers: { Authorization: 'Bearer s3cret' } } }))
-      expect((await withToken.listTools()).tools.length).toBe(14)
+      expect((await withToken.listTools()).tools.length).toBe(15)
       await withToken.close()
     } finally {
       await control.close()
@@ -243,7 +253,7 @@ describe('agent control sessions', () => {
       await wait(1100)
       const late = new Client({ name: 'late', version: '1.0.0' })
       await late.connect(new StreamableHTTPClientTransport(new URL(control.url)))
-      expect((await late.listTools()).tools.length).toBe(14)
+      expect((await late.listTools()).tools.length).toBe(15)
       await late.close()
     } finally {
       await control.close()

@@ -7,12 +7,14 @@ import { useStore } from '../hooks/useStore'
 import { AvailableAction } from '../../viewmodel/EntityDetails'
 import { EntityRef, refKey } from '../../viewmodel/refs'
 import { DetailsDocumentView } from './SourceDetails'
+import IntentFormView from './IntentFormView'
 
 /**
  * ActionMenu
  *
  * @description What the viewer can do with an entity beyond looking at it: links that open in a new tab, and reads
- *              the source answers. A details answer shows below the buttons; any other answer becomes a note.
+ *              the source answers. A read with parameters opens a form below the buttons. A details answer shows
+ *              there too; any other answer becomes a note.
  */
 
 const ActionMenu = ({ viewer, actions, entity }: { viewer: Viewer, actions: AvailableAction[], entity: EntityRef }) => {
@@ -24,6 +26,7 @@ const ActionMenu = ({ viewer, actions, entity }: { viewer: Viewer, actions: Avai
   if (!actions.length) { return null }
 
   const run = async (action: AvailableAction): Promise<void> => {
+    if (action.params) { setAnswer(undefined); viewer.actions.form.open({ intent: action.id, label: action.label, description: action.description, params: action.params }, entity); return }
     const document = await viewer.actions.run(action.id, entity)
     setAnswer(document ? { label: action.label, document } : undefined)
   }
@@ -40,6 +43,7 @@ const ActionMenu = ({ viewer, actions, entity }: { viewer: Viewer, actions: Avai
             </Button>
           ))}
       </Box>
+      <IntentFormView viewer={viewer} target={entity} onAnswer={(label, document) => setAnswer(document ? { label, document } : undefined)} />
       {answer && <Box sx={{ mt: 1 }}><DetailsDocumentView viewer={viewer} document={answer.document} /></Box>}
     </Box>
   )

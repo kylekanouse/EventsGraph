@@ -1,4 +1,4 @@
-import { ActionTarget, DetailsDocument, Intent, Link, Node, RunIntentAnswer, RunIntentRequest, appliesTo, expandsSafely, templateVars } from '../../contract'
+import { ActionTarget, DetailsDocument, Intent, Link, Node, ParamsSchema, RunIntentAnswer, RunIntentRequest, appliesTo, expandsSafely, templateVars } from '../../contract'
 import type { AvailableAction } from './EntityDetails'
 import { EntityRef, isNodeRef, refKey } from './refs'
 import { Scheduler, Store, createStore, realScheduler } from './store'
@@ -14,17 +14,19 @@ export const resolveNavigate = (intent: Intent, record: Readonly<Node> | Readonl
  * availableActions
  *
  * @description The declared intents that apply to an entity, as the actions this viewer offers: navigate links
- *              resolved for it, and reads. `describe` is fetched when the inspector opens, so it is not listed; writes
- *              are not offered.
+ *              resolved for it, and reads with the parameters they take. `describe` is fetched when the inspector
+ *              opens, so it is not listed; writes are not offered.
  */
 
 export const availableActions = (intents: ReadonlyArray<Intent> | undefined, ref: EntityRef, record: Readonly<Node> | Readonly<Link>): AvailableAction[] =>
   (intents || []).filter((intent) => intent.intent !== 'describe' && intent.effect !== 'write' && applies(intent, ref, record)).flatMap((intent): AvailableAction[] => {
     const base = { id: intent.intent, label: intent.label, effect: intent.effect, ...(intent.description ? { description: intent.description } : {}) }
-    if (intent.effect !== 'navigate') { return [base] }
+    if (intent.effect !== 'navigate') { return [{ ...base, ...(hasParams(intent.params) ? { params: intent.params } : {}) }] }
     const url = resolveNavigate(intent, record)
     return url ? [{ ...base, url }] : []
   })
+
+const hasParams = (params: ParamsSchema | undefined): params is ParamsSchema => Object.keys(params?.properties ?? {}).length > 0
 
 export interface SceneAction {
   id: string
@@ -32,23 +34,25 @@ export interface SceneAction {
   description?: string
   // An action whose one parameter is an enumeration is offered once per value.
   param?: { name: string, title: string, options: Array<string | number> }
+  // Any other parameters are filled in on a form.
+  params?: ParamsSchema
 }
 
 /**
  * sceneActions
  *
- * @description The reads a context declares on the whole scene that the viewer can offer as controls, in
- *              declaration order: those with no parameters, and those whose only parameter is an enumeration. Others
- *              are left to the assistant and agents. Nothing is read from an intent's id.
+ * @description Every read a context declares on the whole scene, in declaration order: those with no parameters,
+ *              those whose only parameter is an enumeration, and those whose parameters need a form. Nothing is read
+ *              from an intent's id.
  */
 
 export const sceneActions = (intents: ReadonlyArray<Intent> | undefined): SceneAction[] =>
-  (intents || []).filter((intent) => intent.target === 'scene' && intent.effect === 'read').flatMap((intent): SceneAction[] => {
+  (intents || []).filter((intent) => intent.target === 'scene' && intent.effect === 'read').map((intent): SceneAction => {
     const base = { id: intent.intent, label: intent.label, ...(intent.description ? { description: intent.description } : {}) }
-    const properties = Object.entries(intent.params?.properties ?? {})
-    if (!properties.length) { return [base] }
+    if (!hasParams(intent.params)) { return base }
+    const properties = Object.entries(intent.params.properties)
     const [name, property] = properties[0]
-    return properties.length === 1 && property.enum?.length ? [{ ...base, param: { name, title: property.title ?? name, options: [...property.enum] } }] : []
+    return properties.length === 1 && property.enum?.length ? { ...base, param: { name, title: property.title ?? name, options: [...property.enum] } } : { ...base, params: intent.params }
   })
 
 export const canDescribe = (intents: ReadonlyArray<Intent> | undefined, ref: EntityRef, record: Readonly<Node> | Readonly<Link>): boolean =>
@@ -111,11 +115,11 @@ export default class ActionClient {
     })
   }
 
-  async run(feed: string, action: string, ref: EntityRef): Promise<ActionOutcome> {
+  async run(feed: string, action: string, ref: EntityRef, params: Record<string, unknown> = {}): Promise<ActionOutcome> {
     const key = refKey(ref)
     this.store.set({ ...this.store.get(), running: { ...this.store.get().running, [key]: action } })
     try {
-      const answer = await this._send({ feed, intent: action, target: targetOf(ref), params: {} })
+      const answer = await this._send({ feed, intent: action, target: targetOf(ref), params })
       if (!answer.ok) { return answer }
       if (answer.result.type === 'details') { return { ok: true, details: answer.result.details } }
       if (answer.result.type === 'delta') { return { ok: true, text: answer.result.changed === 1 ? '1 change added to the scene' : `${answer.result.changed} changes added to the scene` } }

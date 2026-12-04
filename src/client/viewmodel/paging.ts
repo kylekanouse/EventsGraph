@@ -82,7 +82,7 @@ export const pagesOf = (details: EntityDetails | undefined, extra: DetailsDocume
     links: chunk(details.connections.map((c) => ({ label: c.phrase, value: c.title, select: c.ref }))),
     activity: chunk(activity.length ? activity : [{ label: 'No activity', value: 'in the last minute' }]),
     actions: chunk([
-      ...details.actions.map((action) => ({ label: action.label, value: action.effect === 'navigate' ? 'opens in the browser' : 'asks the source', action })),
+      ...details.actions.map((action): PanelRow => action.params ? { label: action.label, value: 'open on desktop' } : { label: action.label, value: action.effect === 'navigate' ? 'opens in the browser' : 'asks the source', action }),
       ...(extra ? documentRows(extra) : []),
     ]),
     layers: chunk(layers),
@@ -104,8 +104,9 @@ const nextMinimum = (filter: NonNullable<LayerRow['filter']>): number => {
  * layerRows
  *
  * @description The Layers page for the headset: major occurrences waiting to be acknowledged and the sound controls,
- *              the context's scene actions, one row per value of an enumerated one, the view and home, then each layer
- *              with its show or hide, the filters a step at a time, solo for source sub-layers, and the credits owed.
+ *              the context's scene actions, one row per value of an enumerated one and others to open on desktop,
+ *              the view and home, then each layer with its show or hide, the filters a step at a time, solo for source
+ *              sub-layers, and the credits owed.
  */
 
 export const layerRows = (rows: LayerRow[], views: ViewsState, credits: string[], sound?: SoundRows, scene: SceneAction[] = []): PanelRow[] => {
@@ -118,6 +119,7 @@ export const layerRows = (rows: LayerRow[], views: ViewsState, credits: string[]
     out.push({ label: `Background: ${sound.background ? 'on' : 'off'}`, value: sound.background ? 'turn off' : 'turn on', command: { kind: 'sound', background: !sound.background } })
   }
   scene.forEach((action) => {
+    if (action.params) { out.push({ label: `Scene: ${action.label}`, value: 'open on desktop' }); return }
     if (!action.param) { out.push({ label: `Scene: ${action.label}`, value: 'run', command: { kind: 'scene', intent: action.id, params: {} } }); return }
     const { name, title, options } = action.param
     options.forEach((option) => out.push({ label: `Scene: ${action.label}`, value: `${title} ${option}`, command: { kind: 'scene', intent: action.id, params: { [name]: option } } }))

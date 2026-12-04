@@ -8,6 +8,13 @@ conventions.
 
 ### Changed
 
+- **Every read can be asked from the HUD.** A read that declares `params`, on a node, a link or the scene, opens a
+  form built from its schema, under the panel's buttons or the Overview's *Scene* section; the values are checked as
+  the server checks them, and a refusal stays on the form. Scene reads whose parameters are not a single enumeration
+  were left to the assistant and agents. The headset says *open on desktop* for these reads. The request menu's form
+  and these share one `ParamsForm`.
+- **`recent_events` lists the text reads answered**, as `entry: message`, with the read, the entity it was asked of,
+  and who asked; on the MCP tool too.
 - **One deadline for reads.** The server waits at most 30 s for an intent's answer (`ACTION_DEADLINE_MS`), then
   aborts the source's request, answers the viewer that the source did not answer, and audits the run as `timed out`;
   the viewer waits 5 s longer, so page and audit log agree. Before, the viewer gave up after 20 s while the server
@@ -65,6 +72,12 @@ conventions.
 
 ### Added
 
+- **Read answers stay in the event log.** The text a read answers, whether the viewer, the assistant or a lesson
+  asked, is listed in the events dock and in the entity's recent activity after its note has gone, within the same
+  500 entries.
+- **`?open=<oracle>/<context>&p=<JSON>`** shows a context in the request menu with its form filled in; the person
+  still chooses *Get Graph*. The README lists every URL option.
+- **`set_layers` for MCP agents**, which show, hide or solo the viewer's layers as the assistant and lessons do.
 - **`GET /healthz`**, outside `/api` and its rate limit: whether the server is up and how many sources it can read,
   naming none.
 - **Re-read sources.** `POST /api/operator/refresh` and the operator menu's *Re-read sources* read every source's

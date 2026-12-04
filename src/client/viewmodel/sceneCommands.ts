@@ -91,6 +91,7 @@ const COMPACT: CompactLimits = { text: 500, connections: 10, recent: 10 }
 const describeEntry = (entry: EntityDetails['activity']['recent'][number]): string => {
   if (entry.type === 'activity') { return `${entry.activity.kind}${entry.error ? ' (error)' : ''}` }
   if (entry.type === 'changed') { return `changed ${entry.changes.map((change) => change.key).join(', ')}` }
+  if (entry.type === 'message') { return `${entry.label}: ${entry.text}` }
   return entry.type
 }
 
@@ -131,6 +132,9 @@ const secondsBefore = (now: number, at: number): number => Math.max(0, Math.roun
 
 const logRow = (entry: LogEntry, now: number, name: (ref: EntityRef) => string): Record<string, unknown> => {
   const when = { at: new Date(entry.at).toISOString(), secondsAgo: secondsBefore(now, entry.at) }
+  if (entry.type === 'message') {
+    return { ...when, type: 'message', read: clean(entry.intent, 100), ...(entry.target ? { entity: name(entry.target) } : {}), text: clean(entry.text, 500), by: entry.by }
+  }
   if (entry.type !== 'activity') {
     return {
       ...when, type: entry.type, entity: name({ node: entry.node }),

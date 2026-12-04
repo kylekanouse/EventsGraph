@@ -1,10 +1,11 @@
 import { Socket } from 'socket.io-client'
 import { Raycaster, Vector2 } from 'three'
-import { Activity, Asset, Manifest, ManifestContext, Message, Ontology, OpenFeedAnswer, OpenFeedRequest, entityType, relationType } from '../../contract'
+import { Activity, Asset, Manifest, ManifestContext, Message, Ontology, OpenFeedAnswer, OpenFeedRequest, RunIntentAnswer, RunIntentRequest, entityType, relationType } from '../../contract'
 import EventsGraphRenderer from '../lib/EventsGraph'
 import FeedClient from '../feed/FeedClient'
 import { ContractMismatch, Withheld } from '../lib/manifests'
 import AgentControl, { agentControlFromQuery } from '../lib/AgentControl'
+import { openFromQuery } from './openLink'
 import RoomClient from '../room/RoomClient'
 import SelectionBridge from '../lib/SelectionBridge'
 import HeadsetController from '../lib/headset/HeadsetController'
@@ -23,11 +24,12 @@ import Layers, { LayerSetup, LayerState, creditsOf } from '../viewmodel/Layers'
 import OperatorConsole from '../viewmodel/operator'
 import { NO_VIEWS, ViewsState } from '../viewmodel/views'
 import Semantics from '../viewmodel/Semantics'
-import { fieldChanges } from '../viewmodel/EventLog'
+import { MessageBy, fieldChanges } from '../viewmodel/EventLog'
 import { layerRows } from '../viewmodel/paging'
 import { DetailsInputs, buildDetails, buildHoverSummary, buildOverview, nodeOrder } from '../viewmodel/EntityDetails'
 import { legendFromGrammar, soundSection } from '../viewmodel/legend'
 import ActionClient, { availableActions, canDescribe, sceneActions } from '../viewmodel/actions'
+import IntentForm from '../viewmodel/intentForm'
 import { EntityRef, isNodeRef, refKey, sameRef } from '../viewmodel/refs'
 import { Rgb, SceneEncoding } from '../engine/scene/SceneRenderer'
 import { createDefaultEncoding } from '../engine/render/defaultEncoding'
@@ -78,8 +80,8 @@ export interface ComposeOptions {
   element: HTMLElement
   socket: Socket
   search?: string
-  // A feed an agent opened, so the request menu can show it.
-  onAgentRequest?: (request: OpenFeedRequest) => void
+  // A context for the request menu to show, filled in and not opened: one an agent opened, or one a link names.
+  onShowRequest?: (request: OpenFeedRequest) => void
 }
 
 const keyOf = (request: OpenFeedRequest): string => `${request.oracle.toLowerCase()}/${request.context}`
@@ -102,7 +104,7 @@ const LAYOUT_FOLLOW_MS: number = 400
 
 const TRANSITION_TICK_MS: number = 250
 
-export const compose = ({ element, socket, search = window.location.search, onAgentRequest }: ComposeOptions): ComposedViewer => {
+export const compose = ({ element, socket, search = window.location.search, onShowRequest }: ComposeOptions): ComposedViewer => {
 
   let placementSeed = ''
   const scene = new EventsGraphRenderer('events-graph', element, { placementSeed: () => placementSeed, focus: DEFAULT_THEME.linear('focus') })
@@ -245,7 +247,19 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   // The same encoding the scene draws with, so swatches match what is on screen.
   let encoding: SceneEncoding = createDefaultEncoding(identityColour())
   const swatch = (node: Parameters<SceneEncoding['node']>[0]): Rgb => encoding.node(node).color
-  const actionClient = new ActionClient((request) => feeds.runIntent(request))
+  // A read's text stays in the event log after its note has gone, whoever asked, unless the feed changed meanwhile.
+  const runIntent = async (request: RunIntentRequest, by: MessageBy): Promise<RunIntentAnswer> => {
+    const answer = await feeds.runIntent(request)
+    if (answer.ok && answer.result.type === 'message' && feeds.current === request.feed) {
+      const { target: on } = request
+      const target = 'node' in on ? { node: on.node } : 'link' in on ? { link: { ...on.link } } : undefined
+      const label = semantics.get().context?.intents?.find((intent) => intent.intent === request.intent)?.label ?? request.intent
+      log.message({ intent: request.intent, label, ...(target ? { target } : {}), text: answer.result.text, by })
+    }
+    return answer
+  }
+  const actionClient = new ActionClient((request) => runIntent(request, 'viewer'))
+  const form = new IntentForm()
   const recordOf = (ref: EntityRef) => isNodeRef(ref) ? renderer.record(ref.node) : renderer.linkRecord(ref.link.source, ref.link.target)
   const algorithm = createStore<AlgorithmState>({})
   const actions: ViewerActions = {
@@ -258,11 +272,11 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       const record = recordOf(ref), feed = feeds.current
       if (record && feed && askable(ref) && canDescribe(semantics.get().context?.intents, ref, record)) { actionClient.describe(feed, ref, record) }
     },
-    run: async (action, ref) => {
+    run: async (action, ref, params = {}) => {
       const feed = feeds.current
       if (!feed) { status.notify('warning', 'No feed is open'); return undefined }
       if (!askable(ref)) { status.notify('warning', `${action}: only the server's own entities can be asked of it`); return undefined }
-      const outcome = await actionClient.run(feed, action, ref)
+      const outcome = await actionClient.run(feed, action, ref, params)
       playSystem(outcome.ok ? 'actionDone' : 'actionFailed')
       if (!outcome.ok) { status.notify('error', `${action}: ${outcome.reason}`); return undefined }
       if (outcome.text) { status.notify('info', outcome.text) }
@@ -279,6 +293,20 @@ export const compose = ({ element, socket, search = window.location.search, onAg
       playSystem(outcome.ok ? 'actionDone' : 'actionFailed')
       if (!outcome.ok) { status.notify('error', outcome.reason); return }
       if (outcome.text) { status.notify('info', outcome.text) }
+    },
+    form,
+    submitForm: async () => {
+      const ready = form.check()
+      if (!ready) { return undefined }
+      const { state, params } = ready, feed = feeds.current
+      if (!feed) { form.refuse('No feed is open'); return undefined }
+      if (state.target !== 'scene' && !askable(state.target)) { form.refuse('Only the server\'s own entities can be asked of it'); return undefined }
+      const outcome = state.target === 'scene' ? await actionClient.runScene(feed, state.intent, params) : await actionClient.run(feed, state.intent, state.target, params)
+      playSystem(outcome.ok ? 'actionDone' : 'actionFailed')
+      if (!outcome.ok) { form.refuse(outcome.reason); return undefined }
+      form.close()
+      if (outcome.text) { status.notify('info', outcome.text) }
+      return outcome.details
     },
   }
 
@@ -630,6 +658,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     acknowledgement.reset()
     firstSnapshotPending = true
     actionClient.reset()
+    form.close()
     placementSeed = keyOf(request)
     scene.clear().showLoader()
     const answer = await feeds.open(request)
@@ -738,7 +767,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   scene.attachHeadset(headset)
 
   const openFor = (request: OpenFeedRequest): Promise<OpenFeedAnswer> => {
-    onAgentRequest?.(request)
+    onShowRequest?.(request)
     return open(request)
   }
 
@@ -772,7 +801,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     runIntent: async (intent, target, params) => {
       const feed = feeds.current
       if (!feed) { return { ok: false, reason: 'no feed is open' } }
-      const answer = await feeds.runIntent({ feed, intent, target: target === 'scene' ? { scene: true } : isNodeRef(target) ? { node: target.node } : { link: { ...target.link } }, params })
+      const answer = await runIntent({ feed, intent, target: target === 'scene' ? { scene: true } : isNodeRef(target) ? { node: target.node } : { link: { ...target.link } }, params }, 'lesson')
       if (!answer.ok) { return answer }
       if (answer.result.type === 'details') { return { ok: true, details: answer.result.details } }
       if (answer.result.type === 'delta') { return { ok: true, text: `${answer.result.changed} changes added to the scene` } }
@@ -837,7 +866,7 @@ export const compose = ({ element, socket, search = window.location.search, onAg
     commands,
     directory: new ProviderDirectory(credentialStore()).add(proxyProvider(socket)),
     open: openFor,
-    runIntent: (request) => feeds.runIntent(request),
+    runIntent: (request) => runIntent(request, 'assistant'),
     feed: () => feeds.current,
     manifests: () => manifests,
     contextKey: () => contextKey,
@@ -863,6 +892,9 @@ export const compose = ({ element, socket, search = window.location.search, onAg
   const query = new URLSearchParams(search)
   const roomName = query.get('room')
   if (roomName) { void room.join(roomName, query.get('name') || undefined) }
+
+  const linked = openFromQuery(search)
+  if (linked) { onShowRequest?.(linked) }
 
   void operator.resume()
 

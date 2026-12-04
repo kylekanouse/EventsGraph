@@ -29,7 +29,7 @@ const fakeScene = (): SceneCommands => ({
   focus: (ref) => ({ ok: true, focused: ref }),
   filterKinds: () => ({ shown: 1, hidden: 0 }),
   chooseView: (id) => id === 'map' ? { ok: true, view: id } : { ok: false, reason: `no view ${id}` },
-  setLayers: () => ({ ok: true }),
+  setLayers: vi.fn(() => ({ ok: true as const })),
   home: vi.fn(),
   describeScene: () => ({ nodeCount: 1 }),
   details: (ref) => 'node' in ref ? details(ref.node) : undefined,
@@ -56,6 +56,9 @@ describe('AgentControl', () => {
     expect(await send({ command: 'chooseView', view: 'map' })).toEqual({ ok: true, view: 'map' })
     expect(await send({ command: 'home' })).toEqual({ ok: true })
     expect(scene.home).toHaveBeenCalled()
+    expect(await send({ command: 'setLayers', show: ['pumps'], hide: [], solo: 'pumps' })).toEqual({ ok: true })
+    expect(scene.setLayers).toHaveBeenCalledWith({ show: ['pumps'], hide: [], solo: 'pumps' })
+    expect(await send({ command: 'setLayers', show: 'pumps' })).toEqual({ ok: false, reason: 'show and hide are lists of layer ids, and solo is one' })
     expect(await send({ command: 'openFeed', request: { oracle: 'o', context: 'c', params: {} } })).toEqual({ ok: true, feed: 'f1' })
     expect(await send({ command: 'nope' })).toEqual({ ok: false, reason: 'unknown command nope' })
 

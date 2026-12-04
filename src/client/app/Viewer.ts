@@ -13,6 +13,7 @@ import { LegendSection } from '../viewmodel/legend'
 import { EntityRef } from '../viewmodel/refs'
 import { FindResult } from '../viewmodel/find'
 import { ActionsState, SceneAction } from '../viewmodel/actions'
+import type IntentForm from '../viewmodel/intentForm'
 import { DetailsDocument } from '../../contract'
 import { Store } from '../viewmodel/store'
 import { CompositionControls } from '../viewmodel/composition'
@@ -53,10 +54,13 @@ export interface ViewerActions {
   describe(ref: EntityRef): void
   canDescribe(ref: EntityRef): boolean
   // Runs a read action; a details answer is returned, other answers become a note.
-  run(action: string, ref: EntityRef): Promise<DetailsDocument | undefined>
+  run(action: string, ref: EntityRef, params?: Record<string, unknown>): Promise<DetailsDocument | undefined>
   // The open context's scene actions, and running one on the whole scene; its answer becomes a note.
   scene(): SceneAction[]
   runScene(intent: string, params: Record<string, unknown>): Promise<void>
+  // A read with parameters is filled in here first; submitting runs it, and a refusal stays on the form.
+  form: IntentForm
+  submitForm(): Promise<DetailsDocument | undefined>
   // A graph algorithm over what the viewer is shown, from the selected node where it needs a start, drawn as the
   // viewer's own occurrences.
   runAlgorithm(kind: AlgorithmKind): void

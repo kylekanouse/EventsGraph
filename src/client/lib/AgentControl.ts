@@ -17,9 +17,14 @@ interface AgentCommand {
   entry?: unknown
   errors?: unknown
   seconds?: unknown
+  show?: unknown
+  hide?: unknown
+  solo?: unknown
 }
 
-const ENTRY_TYPES: ReadonlyArray<LogEntry['type']> = ['activity', 'added', 'removed', 'changed']
+const ids = (value: unknown): string[] | undefined => Array.isArray(value) && value.every((id) => typeof id === 'string') ? value : undefined
+
+const ENTRY_TYPES: ReadonlyArray<LogEntry['type']> = ['activity', 'added', 'removed', 'changed', 'message']
 
 const EVENTS_MAX: number = 100
 
@@ -116,6 +121,11 @@ export default class AgentControl {
       case 'chooseView':
         if (typeof command.view !== 'string') { return { ok: false, reason: 'no view named' } }
         return scene.chooseView(command.view)
+      case 'setLayers': {
+        const show = ids(command.show ?? []), hide = ids(command.hide ?? [])
+        if (!show || !hide || (command.solo !== undefined && typeof command.solo !== 'string')) { return { ok: false, reason: 'show and hide are lists of layer ids, and solo is one' } }
+        return scene.setLayers({ show, hide, ...(typeof command.solo === 'string' ? { solo: command.solo } : {}) })
+      }
       case 'home':
         scene.home()
         return { ok: true }

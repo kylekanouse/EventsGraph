@@ -26,9 +26,16 @@ The server listens on `127.0.0.1` only. To reach it from a headset or another de
 `EVENTSGRAPH_HOST=0.0.0.0` (or the machine's LAN address) in `src/server/.env` and use `npm start`; the server then
 warns at startup that it is reachable from the network.
 
-Useful URL options: `?room=<name>&name=<you>` joins a shared room, `?agent` lets an MCP agent drive your scene (see
-the spec, §8), `?bench=` runs the renderer benchmark, and `?perf=<seconds>` records frame times while a context runs (both in
-`src/client/bench/README.md`).
+URL options:
+
+- `?open=<source>/<context>&p=<JSON>` shows a context in the request menu with its form filled in; you still choose
+  *Get Graph* (spec, §4.7).
+- `?view=<id>` picks one of the context's views when it opens.
+- `?room=<name>&name=<you>` joins a shared room.
+- `?agent` lets an MCP agent drive your scene (spec, §8).
+- `?operator` offers the operator's sign-in in the status bar (spec, §5.3, operator controls).
+- `?bench=` runs the renderer benchmark, and `?perf=<seconds>` records frame times while a context runs (both in
+  `src/client/bench/README.md`).
 
 ### The in-app assistant
 

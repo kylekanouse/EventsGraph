@@ -126,12 +126,12 @@ const build = (): ToolSpec[] => {
       id: 'recent_events', title: 'Recent events', risk: 'read', runsIn: 'page',
       assistant: {
         name: 'recent_events',
-        description: 'What the live stream brought, newest first: events (kind, entities, magnitude, whether an error) and nodes added, removed or changed, from the last few hundred entries the viewer\'s log keeps, with counts by kind. Optionally only one node or link, one kind of event, one kind of entry, errors, or the last so many seconds',
+        description: 'What the live stream brought, newest first: events (kind, entities, magnitude, whether an error), nodes added, removed or changed, and the text reads answered, from the last few hundred entries the viewer\'s log keeps, with counts by kind. Optionally only one node or link, one kind of event, one kind of entry, errors, or the last so many seconds',
         input: z.object({
           node: NodeHandle.optional(),
           link: LinkHandle.optional(),
           kind: z.string().max(256).optional().describe('A kind of event from the context'),
-          entry: z.enum(['activity', 'added', 'removed', 'changed']).optional().describe('activity for events; added, removed or changed for nodes'),
+          entry: z.enum(['activity', 'added', 'removed', 'changed', 'message']).optional().describe('activity for events; added, removed or changed for nodes; message for text a read answered'),
           errors: z.boolean().optional().describe('Only events that are errors'),
           seconds: z.number().int().min(1).max(86400).optional().describe('Only the last so many seconds'),
           limit: z.number().int().min(1).max(50).optional().describe('How many entries to return, 20 if left out'),
@@ -139,12 +139,12 @@ const build = (): ToolSpec[] => {
       },
       mcp: {
         name: 'recent_events',
-        description: 'What the viewer\'s live stream brought, newest first, from the last 500 entries the page\'s event log keeps: events (kind, nodes or link, magnitude, attributes, whether an error) and nodes added, removed or changed, with counts by kind. Optionally only one node or link, one kind of event, one kind of entry, errors, or the last so many seconds',
+        description: 'What the viewer\'s live stream brought, newest first, from the last 500 entries the page\'s event log keeps: events (kind, nodes or link, magnitude, attributes, whether an error), nodes added, removed or changed, and the text reads answered, with counts by kind. Optionally only one node or link, one kind of event, one kind of entry, errors, or the last so many seconds',
         input: z.object({
           node: z.string().max(256).optional().describe('Node id, or its exact label'),
           link: z.object({ source: z.string().max(256), target: z.string().max(256) }).optional().describe('Link ends, for a link'),
           kind: z.string().max(256).optional().describe('A kind of event from the context'),
-          entry: z.enum(['activity', 'added', 'removed', 'changed']).optional().describe('activity for events; added, removed or changed for nodes'),
+          entry: z.enum(['activity', 'added', 'removed', 'changed', 'message']).optional().describe('activity for events; added, removed or changed for nodes; message for text a read answered'),
           errors: z.boolean().optional().describe('Only events that are errors'),
           seconds: z.number().int().min(1).max(86400).optional().describe('Only the last so many seconds'),
           limit: z.number().int().min(1).max(100).default(20).describe('How many entries to return'),
@@ -229,6 +229,16 @@ const build = (): ToolSpec[] => {
           show: z.array(z.string().max(100)).max(50).optional().describe('Layer ids to show'),
           hide: z.array(z.string().max(100)).max(50).optional().describe('Layer ids to hide'),
           solo: z.string().max(100).optional().describe('A layer id to show alone'),
+        }),
+      },
+      mcp: {
+        name: 'set_layers',
+        description: 'Shows, hides or solos the viewer\'s layers by the ids describe_scene lists; solo draws only that layer\'s nodes. Ids the scene does not have are named in the refusal, and the rest apply',
+        input: z.object({
+          show: z.array(z.string().max(100)).max(50).optional().describe('Layer ids to show'),
+          hide: z.array(z.string().max(100)).max(50).optional().describe('Layer ids to hide'),
+          solo: z.string().max(100).optional().describe('A layer id to show alone'),
+          session: Session,
         }),
       },
     },

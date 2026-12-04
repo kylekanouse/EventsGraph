@@ -89,6 +89,13 @@ describe('RequestControls showing a request made outside the menu', () => {
     expect(fieldValue()).toBe('8')
   })
 
+  it('shows a request it is mounted with, as a link names, from the one start-up read', async () => {
+    await render({ oracle: 'mesh', context: 'topology', params: { services: 30 } })
+    expect(manifests.calls).toBe(1)
+    expect(chosen(container)).toEqual(['Mesh', 'Topology'])
+    expect(fieldValue()).toBe('30')
+  })
+
   it('shows no context rather than a wrong one when the request\'s context is not offered', async () => {
     await render()
     await render({ oracle: 'mesh', context: 'topology', params: {} })
