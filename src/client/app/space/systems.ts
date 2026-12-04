@@ -136,11 +136,12 @@ const fitDistance = (radius: number, fovDeg: number): number => 1.1 * radius / M
  * desktopHome
  *
  * @description The view's desktop home pose, or one that fits its extent: a globe or a tall cartesian space seen
- *              straight on, a table, a polar disc or a flat cartesian space seen from above and in front.
+ *              straight on, a table, a polar disc or a flat cartesian space seen from above and in front. A view
+ *              whose home is `fit` starts here until what it shows is framed (`fitPose`).
  */
 
 export const desktopHome = (view: ViewSpec, fovDeg: number = 80): Pose => {
-  if (view.home?.desktop) { return view.home.desktop }
+  if (view.home?.desktop && view.home.desktop !== 'fit') { return view.home.desktop }
   const extent = extentOf(view.space)
   const [cx, cy, cz] = extent.centre
   if (flat(view.space)) {
@@ -148,6 +149,71 @@ export const desktopHome = (view: ViewSpec, fovDeg: number = 80): Pose => {
     return { position: [cx, cy + d * Math.sin(elevation), cz + d * Math.cos(elevation)], target: [cx, cy, cz] }
   }
   return { position: [cx, cy, cz + fitDistance(extent.radius, fovDeg)], target: [cx, cy, cz] }
+}
+
+// The smallest sphere framed, so one node or a tight cluster does not fill the screen.
+const FIT_MIN_RADIUS: number = 20
+
+/**
+ * fitPose
+ *
+ * @description A pose that frames the bounding sphere of the given nodes, each with its radius, seen straight on.
+ *              Undefined when there are none.
+ */
+
+type Drawn = ReadonlyArray<{ position: [number, number, number], radius: number }>
+
+// Around the middle of the nodes' box, wide enough for each node and at least FIT_MIN_RADIUS.
+const boundingSphere = (nodes: Drawn): { centre: [number, number, number], radius: number } | undefined => {
+  if (!nodes.length) { return undefined }
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity]
+  nodes.forEach(({ position, radius }) => position.forEach((v, i) => { low[i] = Math.min(low[i], v - radius); high[i] = Math.max(high[i], v + radius) }))
+  const centre = low.map((v, i) => (v + high[i]) / 2) as [number, number, number]
+  const radius = Math.max(FIT_MIN_RADIUS, ...nodes.map(({ position, radius: r }) => Math.hypot(position[0] - centre[0], position[1] - centre[1], position[2] - centre[2]) + r))
+  return { centre, radius }
+}
+
+export const fitPose = (nodes: Drawn, fovDeg: number = 80): Pose | undefined => {
+  const sphere = boundingSphere(nodes)
+  if (!sphere) { return undefined }
+  const { centre, radius } = sphere
+  return { position: [centre[0], centre[1], centre[2] + fitDistance(radius, fovDeg)], target: centre }
+}
+
+export interface CameraBounds {
+  centre: [number, number, number]
+  radius: number
+}
+
+// How far from the bounds' centre the camera may stand, in radii: far enough to see the whole space from outside it.
+const CAMERA_REACH: number = 4
+
+/**
+ * cameraBounds
+ *
+ * @description Where an agent may put the camera: the view's extent, or, without a view, the sphere around what is
+ *              visible. Undefined without a view and with nothing visible.
+ */
+
+export const cameraBounds = (view: ViewSpec | undefined, nodes: Drawn): CameraBounds | undefined => {
+  if (view) {
+    const extent = extentOf(view.space)
+    return { centre: extent.centre, radius: extent.radius }
+  }
+  return boundingSphere(nodes)
+}
+
+const within = (point: [number, number, number], centre: [number, number, number], limit: number): [number, number, number] => {
+  const offset = point.map((v, i) => v - centre[i]), distance = Math.hypot(...offset)
+  return distance <= limit ? point : offset.map((v, i) => centre[i] + v * limit / distance) as [number, number, number]
+}
+
+// The target inside the bounds, the position within CAMERA_REACH radii of their centre, and never the same point.
+export const clampCamera = (pose: Pose, bounds: CameraBounds): Pose => {
+  const target = within(pose.target, bounds.centre, bounds.radius)
+  let position = within(pose.position, bounds.centre, bounds.radius * CAMERA_REACH)
+  if (Math.hypot(position[0] - target[0], position[1] - target[1], position[2] - target[2]) < 1e-6) { position = [target[0], target[1], target[2] + bounds.radius] }
+  return { position, target }
 }
 
 const DEFAULT_METRES: number = 1.5

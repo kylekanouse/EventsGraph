@@ -125,7 +125,8 @@ export const ViewSpecSchema = z.object({
   label: Label.optional(),
   space: SpaceSpecSchema.optional(),
   scale: ScaleSchema.optional(),
-  home: z.object({ desktop: PoseSchema.optional() }).strict().optional(),
+  // fit: once the layout first settles, the camera frames what is visible, and Home returns there.
+  home: z.object({ desktop: z.union([PoseSchema, z.literal('fit')]).optional() }).strict().optional(),
   // What happens to nodes the space cannot place: left to the layout, or drawn to a shell around the space.
   unplaced: z.enum(['free', 'shell']).optional(),
   foundation: z.array(FoundationSpecSchema).max(50).optional(),

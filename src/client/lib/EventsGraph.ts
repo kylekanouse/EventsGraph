@@ -305,14 +305,19 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     this._applyLinks()
   }
 
-  // Walks every link only while some relation is hidden, or once more to show them all again.
+  // Walks every link only while some relation is hidden or dimmed, or once more to draw them all as declared.
   private _applyLinks(): void {
-    const any = this._layers.state.specs.some((spec) => spec.of === 'links' && !this._layers.isVisible(spec.id)) || Object.keys(this._layers.state.state.visible).some((id) => id.startsWith('relation:') && !this._layers.isVisible(id))
+    const { visible, opacity } = this._layers.state.state
+    const relations = new Set([...this._layers.state.specs.filter((spec) => spec.of === 'links').map((spec) => spec.id), ...[...Object.keys(visible), ...Object.keys(opacity)].filter((id) => id.startsWith('relation:'))])
+    const any = [...relations].some((id) => !this._layers.isVisible(id) || this._layers.opacity(id) < 1)
     if (!any && !this._linksHidden) { return }
     this._linksHidden = any
     for (const node of this._renderer.nodes()) {
       for (const { link, direction } of this._renderer.links(node.id)) {
-        if (direction === 'out') { this._renderer.setLinkHidden(link.source, link.target, this._layers.hiddenStrands(link)) }
+        if (direction === 'out') {
+          this._renderer.setLinkHidden(link.source, link.target, this._layers.hiddenStrands(link))
+          this._renderer.setLinkOpacity(link.source, link.target, this._layers.strandOpacity(link))
+        }
       }
     }
   }
@@ -486,6 +491,9 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     this._navigation().home()
     return this
   }
+
+  // False in a headset, where the person's head is the camera.
+  lookFrom(pose: HomePose): boolean { return this._navigation().look(pose) }
 
   onMenuButton(cb: () => void): () => void { return this._host.onMenuButton(cb) }
 

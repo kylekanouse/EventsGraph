@@ -29,11 +29,12 @@ export const upgradeOntology = (raw: unknown): { ontology: unknown, dropped: str
   return { ontology: { ...raw, entities: upgrade(raw.entities, 'charge'), relations: upgrade(raw.relations, 'distance') }, dropped }
 }
 
-// A missing file means no operator ontology; an invalid one is reported and ignored rather than stopping the server,
-// as the sources file is.
-export const loadOperatorOntology = (path: string = process.env.EVENTSGRAPH_ONTOLOGY_FILE || DEFAULT_ONTOLOGY_PATH): Ontology | undefined => {
+const ontologyPath = (): string => process.env.EVENTSGRAPH_ONTOLOGY_FILE || DEFAULT_ONTOLOGY_PATH
 
-  if (!fs.existsSync(path)) { return undefined }
+// A missing file means no operator ontology.
+export const readOperatorOntology = (path: string = ontologyPath()): { ok: true, ontology: Ontology | undefined } | { ok: false, reason: string } => {
+
+  if (!fs.existsSync(path)) { return { ok: true, ontology: undefined } }
 
   try {
     const { ontology, dropped } = upgradeOntology(JSON.parse(fs.readFileSync(path, 'utf8')))
@@ -41,12 +42,18 @@ export const loadOperatorOntology = (path: string = process.env.EVENTSGRAPH_ONTO
     const result = OntologySchema.safeParse(ontology)
     if (result.success) {
       logger.info({ path, version: result.data.version }, 'ontology: operator ontology loaded')
-      return result.data
+      return { ok: true, ontology: result.data }
     }
-    logger.error({ path, issues: result.error.issues.slice(0, 5) }, 'ontology: invalid operator ontology ignored')
+    logger.error({ path, issues: result.error.issues.slice(0, 5) }, 'ontology: invalid operator ontology')
+    return { ok: false, reason: `${path} is invalid: ${result.error.issues.slice(0, 3).map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`).join('; ')}` }
   } catch (err) {
-    logger.error({ path, err }, 'ontology: unreadable operator ontology ignored')
+    logger.error({ path, err }, 'ontology: unreadable operator ontology')
+    return { ok: false, reason: `${path} could not be read: ${(err as Error).message}` }
   }
+}
 
-  return undefined
+// An invalid file is reported and ignored rather than stopping the server, as the sources file is.
+export const loadOperatorOntology = (path: string = ontologyPath()): Ontology | undefined => {
+  const read = readOperatorOntology(path)
+  return read.ok ? read.ontology : undefined
 }

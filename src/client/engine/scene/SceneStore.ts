@@ -141,6 +141,7 @@ export default class SceneStore {
 
   // One bit per strand.
   linkStrandHidden    : Uint8Array
+  linkStrandAlpha     : Float32Array
 
   // The most strands any link has had, so the link layer reserves no more segments than needed.
   strandStride        : number                          = 1
@@ -189,6 +190,7 @@ export default class SceneStore {
     this.linkStrands  = new Uint8Array(initialCapacity)
     this.linkStrandColor = new Float32Array(initialCapacity * MAX_STRANDS * 3)
     this.linkStrandHidden = new Uint8Array(initialCapacity)
+    this.linkStrandAlpha = new Float32Array(initialCapacity * MAX_STRANDS).fill(1)
   }
 
   get size(): number { return this._nodeIndex.size }
@@ -236,6 +238,7 @@ export default class SceneStore {
       this.linkStrands = grow(this.linkStrands, this.linkCapacity)
       this.linkStrandColor = grow(this.linkStrandColor, this.linkCapacity * MAX_STRANDS * 3)
       this.linkStrandHidden = grow(this.linkStrandHidden, this.linkCapacity)
+      this.linkStrandAlpha = grow(this.linkStrandAlpha, this.linkCapacity * MAX_STRANDS, 1)
     }
 
     return this.linkHighWater++
@@ -356,6 +359,7 @@ export default class SceneStore {
     this.linkLive[slot] = 1
     this.linkHidden[slot] = 0
     this.linkStrandHidden[slot] = 0
+    this.linkStrandAlpha.fill(1, slot * MAX_STRANDS, (slot + 1) * MAX_STRANDS)
     this._encodeLink(record)
 
     this._adjust(sourceSlot, targetSlot, 1)
@@ -568,6 +572,20 @@ export default class SceneStore {
     this.linkHidden[slot] = whole
     this.linkStrandHidden[slot] = mask
     return true
+  }
+
+  // One opacity for the whole link, or one per relation type in the link's order, each 0 to 1. True when anything
+  // changed.
+  setLinkOpacity(key: Id, opacity: number | ReadonlyArray<number>): boolean {
+    const slot = this._linkIndex.get(key)
+    if (slot === undefined) { return false }
+    const values = typeof opacity === 'number' ? new Array<number>(MAX_STRANDS).fill(opacity) : opacity
+    let changed = false
+    for (let i = 0; i < MAX_STRANDS; i++) {
+      const value = Math.max(0, Math.min(1, values[i] ?? 1)), at = slot * MAX_STRANDS + i
+      if (this.linkStrandAlpha[at] !== value) { this.linkStrandAlpha[at] = value; changed = true }
+    }
+    return changed
   }
 
   isLive(slot: Slot): boolean { return (this.nodeFlags[slot] & NODE_LIVE) !== 0 }

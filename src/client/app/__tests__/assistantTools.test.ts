@@ -26,6 +26,8 @@ const commands = (): SceneCommands & { restored: unknown[] } => {
     chooseView: (id) => ({ ok: true, view: id }),
     setLayers: (change) => change.show?.includes('nope') ? { ok: false, reason: 'no layer nope; the layers are type:service' } : { ok: true, layers: change },
     home: vi.fn(),
+    camera: () => undefined,
+    setCamera: () => ({ ok: true }),
     describeScene: () => ({ nodeCount: 2, focused: { id: 'a', label: 'A' }, nodes: [{ id: 'a', label: 'A', kind: 'service' }], views: [{ id: 'map', label: 'Map' }] }),
     details: (ref) => 'node' in ref ? details(ref.node) : undefined,
     find: () => [{ id: 'a', label: 'Alpha', kind: 'service' }],

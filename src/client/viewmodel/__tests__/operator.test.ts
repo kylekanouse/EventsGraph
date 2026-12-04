@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import OperatorConsole, { Answer, ControlListing, OperatorPort, TokenStore, choicesOf, describeGap } from '../operator'
+import OperatorConsole, { Answer, ControlListing, OperatorPort, TokenStore, choicesOf, describeChanges, describeGap } from '../operator'
 
 const LISTING: ControlListing[] = [{
   oracle: 'quakes', context: 'live', controls: [
@@ -17,6 +17,9 @@ const memoryTokens = (initial?: string): TokenStore & { token?: string } => {
 const port = (good: string, calls: string[] = []): OperatorPort => ({
   gaps: async () => ({ ok: true, value: [{ kind: 'inferred', of: 'outcome', oracle: 'demo', context: 'main', occurrence: 'Ping' }] }),
   refresh: async (token) => token === good ? { ok: true, value: { ready: 2, total: 3, gaps: [] } } : { ok: false, status: 401, reason: 'operator token required' },
+  reload: async (token) => token === good
+    ? { ok: true, value: { changes: { added: ['three'], removed: ['one'], replaced: ['two'], kept: [], ontology: true }, ready: 2, total: 3, gaps: [] } }
+    : { ok: false, status: 401, reason: 'operator token required' },
   list: async (token): Promise<Answer<ControlListing[]>> => token === good ? { ok: true, value: LISTING } : { ok: false, status: 401, reason: 'operator token required' },
   run: async (token, oracle, context, control, params): Promise<Answer<string>> => {
     calls.push(`${oracle}/${context}/${control} ${JSON.stringify(params)}`)
@@ -87,6 +90,14 @@ describe('OperatorConsole', () => {
     await operator.signIn('secret')
     await operator.refresh()
     expect(operator.state).toMatchObject({ gaps: [], note: { kind: 'info', text: 'Read 2 of 3 sources' } })
+  })
+
+  it('reloads the configuration, saying what changed', async () => {
+    const operator = new OperatorConsole(port('secret'), memoryTokens(), true)
+    await operator.signIn('secret')
+    await operator.reload()
+    expect(operator.state.note).toEqual({ kind: 'info', text: 'Reloaded: added three; replaced two; removed one; took up the changed ontology. Read 2 of 3 sources' })
+    expect(describeChanges({ added: [], removed: [], replaced: [], kept: ['a'], ontology: false })).toBe('Reloaded: nothing changed')
   })
 
   it('signs in again from a token kept earlier in the session', async () => {

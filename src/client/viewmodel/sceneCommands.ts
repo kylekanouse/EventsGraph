@@ -8,6 +8,14 @@ import { EntityRef, isNodeRef } from './refs'
 
 export type CommandAnswer = { ok: true, [key: string]: unknown } | { ok: false, reason: string }
 
+type Point = [number, number, number]
+
+export interface CameraState {
+  position: Point
+  forward: Point
+  bounds?: { centre: Point, radius: number }
+}
+
 export type FieldValue = string | number | boolean
 
 export interface LayerChange {
@@ -63,6 +71,10 @@ export interface SceneCommands {
   // Shows, hides or solos layers by id; ids the scene does not have are named in the refusal, and the rest apply.
   setLayers(change: LayerChange): CommandAnswer
   home(): void
+  // Where the camera is, where it looks, and where it may be put; undefined before anything is drawn.
+  camera(): CameraState | undefined
+  // Puts the desktop camera at a pose clamped to the bounds, keeping home where it was.
+  setCamera(pose: { position: Point, target: Point }): CommandAnswer
   describeScene(options: { kind?: string, limit?: number }): Record<string, unknown>
   details(ref: EntityRef): EntityDetails | undefined
   find(query: string, limit?: number): FindResult[]

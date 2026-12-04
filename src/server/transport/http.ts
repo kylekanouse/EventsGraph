@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'crypto'
 import express, { NextFunction, Request, Response, Router } from 'express'
 import OracleRegistry from '../sources/OracleRegistry'
 import { FeaturedContexts } from '../sources/featured'
+import type { Reloaded } from '../sources'
 import { Lessons } from '../lessons/repository'
 import requestLogger from '../platform/requestLogger'
 import { CONTRACT_VERSION, Gap, Manifest } from '../../contract'
@@ -33,9 +34,9 @@ export const healthz = (registry: OracleRegistry) => (_req: Request, res: Respon
 // the asset catalogue their views name. These sit beside the manifests because a manifest is the source's own.
 // /api/featured lists the contexts the request menu highlights, and /api/lessons the lessons viewers may follow;
 // /api/bootstrap gives all three in one body, which is what a page reads as it starts. Under /api/operator, the
-// operator's controls, the gaps (what the served manifests leave viewers to guess), and re-reading every source's
-// manifest.
-export const createApiRouter = (registry: OracleRegistry, operatorToken?: string, featured: FeaturedContexts = new FeaturedContexts([]), lessons: Lessons = new Lessons([])): Router => {
+// operator's controls, the gaps (what the served manifests leave viewers to guess), re-reading every source's
+// manifest, and reloading the configuration.
+export const createApiRouter = (registry: OracleRegistry, operatorToken?: string, featured: FeaturedContexts = new FeaturedContexts([]), lessons: Lessons = new Lessons([]), reload?: () => Reloaded): Router => {
   const router = express.Router()
   router.use(requestLogger)
   const oraclesBody = (oracles: Manifest[]) => ({ contractVersion: CONTRACT_VERSION, oracles, withheld: registry.withheld(), ontology: registry.ontology(), assets: registry.assets() })
@@ -66,6 +67,13 @@ export const createApiRouter = (registry: OracleRegistry, operatorToken?: string
   router.post('/operator/refresh', async (_req: Request, res: Response) => {
     await registry.refreshAll()
     res.json({ ok: true, sources: registry.readiness(), gaps: await gaps() })
+  })
+  router.post('/operator/reload', async (_req: Request, res: Response) => {
+    if (!reload) { res.status(404).json({ ok: false, reason: 'this server has no configuration to reload' }); return }
+    const answer = reload()
+    if (!answer.ok) { res.status(400).json(answer); return }
+    const found = await gaps()
+    res.json({ ok: true, changes: answer.changes, sources: registry.readiness(), gaps: found })
   })
   router.post('/operator/controls/:oracle/:context/:control', async (req: Request, res: Response) => {
     try {

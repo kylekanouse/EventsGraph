@@ -21,6 +21,7 @@ export const MCP_HANDLERS: Record<string, Handler> = {
   choose_view: (control, input) => control.chooseView(input),
   set_layers: (control, input) => control.setLayers(input),
   home: (control, input) => control.home(input),
+  set_camera: (control, input) => control.setCamera(input),
 }
 
 const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] })

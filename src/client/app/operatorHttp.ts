@@ -1,11 +1,13 @@
 import type { Gap } from '../../contract'
-import type { Answer, ControlListing, OperatorPort, TokenStore } from '../viewmodel/operator'
+import type { Answer, ConfigurationChanges, ControlListing, OperatorPort, TokenStore } from '../viewmodel/operator'
 
 const BASE: string = '/api/operator/controls'
 
 const GAPS: string = '/api/operator/gaps'
 
 const REFRESH: string = '/api/operator/refresh'
+
+const RELOAD: string = '/api/operator/reload'
 
 const answer = async <T>(response: Response, read: (body: Record<string, unknown>) => T): Promise<Answer<T>> => {
   const body = await response.json().catch(() => ({})) as Record<string, unknown>
@@ -37,6 +39,15 @@ export const operatorHttp: OperatorPort = {
       return await answer(await fetch(REFRESH, { method: 'POST', headers: { authorization: `Bearer ${token}` } }), (body) => {
         const sources = (body.sources ?? {}) as { ready?: number, total?: number }
         return { ready: sources.ready ?? 0, total: sources.total ?? 0, gaps: (body.gaps ?? []) as Gap[] }
+      })
+    } catch (err) { return failed(err) }
+  },
+  reload: async (token) => {
+    try {
+      return await answer(await fetch(RELOAD, { method: 'POST', headers: { authorization: `Bearer ${token}` } }), (body) => {
+        const sources = (body.sources ?? {}) as { ready?: number, total?: number }
+        const changes = { added: [], removed: [], replaced: [], kept: [], ontology: false, ...(body.changes as Partial<ConfigurationChanges> | undefined) }
+        return { changes, ready: sources.ready ?? 0, total: sources.total ?? 0, gaps: (body.gaps ?? []) as Gap[] }
       })
     } catch (err) { return failed(err) }
   },

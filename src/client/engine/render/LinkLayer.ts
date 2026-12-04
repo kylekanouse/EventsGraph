@@ -13,7 +13,7 @@ const STATE_HIDDEN: number = stateCode('hidden')
  *
  * @description Every link in one LineSegments draw, rewritten from the displayed positions. A link to a hidden node
  *              is not drawn. A link of several relation types draws one strand per type, side by side across the
- *              link, in the store's strand colours.
+ *              link, in the store's strand colours and opacities.
  */
 
 export default class LinkLayer {
@@ -45,7 +45,7 @@ export default class LinkLayer {
 
     const geometry = new BufferGeometry(),
           position = new BufferAttribute(new Float32Array(capacity * stride * 6), 3),
-          color = new BufferAttribute(new Float32Array(capacity * stride * 6), 3)
+          color = new BufferAttribute(new Float32Array(capacity * stride * 8), 4)
 
     position.setUsage(DynamicDrawUsage)
     color.setUsage(DynamicDrawUsage)
@@ -116,10 +116,11 @@ export default class LinkLayer {
             colors = color.array as Float32Array
       for (let slot = 0; slot < highWater; slot++) {
         for (let i = 0; i < stride; i++) {
-          const c = (slot * MAX_STRANDS + i) * 3, o = (slot * stride + i) * 6
-          colors[o] = colors[o + 3] = store.linkStrandColor[c]
-          colors[o + 1] = colors[o + 4] = store.linkStrandColor[c + 1]
-          colors[o + 2] = colors[o + 5] = store.linkStrandColor[c + 2]
+          const strand = slot * MAX_STRANDS + i, c = strand * 3, o = (slot * stride + i) * 8
+          colors[o] = colors[o + 4] = store.linkStrandColor[c]
+          colors[o + 1] = colors[o + 5] = store.linkStrandColor[c + 1]
+          colors[o + 2] = colors[o + 6] = store.linkStrandColor[c + 2]
+          colors[o + 3] = colors[o + 7] = store.linkStrandAlpha[strand]
         }
       }
       color.needsUpdate = true

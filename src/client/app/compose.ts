@@ -44,7 +44,8 @@ import { browserMemory } from './remember'
 import { operatorHttp, sessionTokens } from './operatorHttp'
 import { axisKeyOf, northBearing } from './space/keys'
 import { TRAVEL_MS, spaceControl } from './space/spaceControl'
-import { desktopHome, flatPlane, headsetTransform, unplace } from './space/systems'
+import { cameraBounds, clampCamera, desktopHome, fitPose, flatPlane, headsetTransform, unplace } from './space/systems'
+import { fitOnce } from './space/fitOnce'
 import { PredictionResult, predictionActivity } from '../viewmodel/Prediction'
 import { axisWriting, predictionTerms } from './predictionTerms'
 import AlgorithmMarks from './algorithmMarks'
@@ -574,8 +575,16 @@ export const compose = ({ element, socket, search = window.location.search, onSh
     }, TRAVEL_MS)
   }
 
+  let cancelFit: (() => void) | undefined
+  const framed = () => records().filter((record) => layers.visibleNode(record)).flatMap((record) => {
+    const handle = renderer.node(record.id), at = handle?.position()
+    return handle && at ? [{ position: [at.x, at.y, at.z] as [number, number, number], radius: handle.radius() }] : []
+  })
+
   const useView = (view: ViewSpec | undefined, state?: LayerState, travel: boolean = false): void => {
     currentView = view
+    cancelFit?.()
+    cancelFit = undefined
     layers.configure(setupFor(semantics.get().context, semantics.get(), view), state)
     space.setView(view, { travel })
     if (travel) { followSelection() }
@@ -584,9 +593,19 @@ export const compose = ({ element, socket, search = window.location.search, onSh
     refreshDerived()
     const locked = view ? lockedIn(view) : undefined
     views.set({ options: viewList.map(({ id, label }) => ({ id, label })), current: view?.id, compass: view?.space.system === 'spherical', scale: axisKeyOf(view), locked })
-    scene.setNavigation(view
-      ? { desktop: locked ? 'orbit' : 'fly', home: desktopHome(view), headset: view.navigation?.headset ?? 'fly', frame: headsetTransform(view) }
-      : { desktop: 'fly', headset: 'fly' })
+    const navigation = view
+      ? { desktop: locked ? 'orbit' as const : 'fly' as const, home: desktopHome(view), headset: view.navigation?.headset ?? 'fly' as const, frame: headsetTransform(view) }
+      : { desktop: 'fly' as const, headset: 'fly' as const }
+    scene.setNavigation(navigation)
+    if (!view || view.home?.desktop === 'fit') {
+      cancelFit = fitOnce({
+        onSettled: (listener) => renderer.on('settled', listener),
+        onLoaded: (listener) => renderer.on('loaded', listener),
+        pose: () => fitPose(framed()),
+        apply: (home) => { scene.setNavigation({ ...navigation, home }) },
+        drawn: () => records().length > 0,
+      })
+    }
     meaningVersion++
   }
 
@@ -723,6 +742,20 @@ export const compose = ({ element, socket, search = window.location.search, onSh
       return missing.length ? { ok: false, reason: `no layer ${missing.join(', ')}; the layers are ${[...known].join(', ')}` } : { ok: true, layers: named }
     },
     home: () => { scene.home() },
+    camera: () => {
+      const pose = scene.cameraPose()
+      if (!pose) { return undefined }
+      const bounds = cameraBounds(currentView, framed())
+      const round = (point: [number, number, number]): [number, number, number] => point.map((v) => Math.round(v * 100) / 100) as [number, number, number]
+      return { position: round(pose.position), forward: round(pose.forward), ...(bounds ? { bounds: { centre: round(bounds.centre), radius: Math.round(bounds.radius * 100) / 100 } } : {}) }
+    },
+    setCamera: (pose) => {
+      const bounds = cameraBounds(currentView, framed())
+      if (!bounds) { return { ok: false, reason: 'nothing is drawn yet, so there is nowhere to point the camera' } }
+      const placed = clampCamera(pose, bounds)
+      if (!scene.lookFrom(placed)) { return { ok: false, reason: 'the viewer is in a headset, where their head is the camera' } }
+      return { ok: true, position: placed.position, target: placed.target, clamped: placed.position.some((v, i) => v !== pose.position[i]) || placed.target.some((v, i) => v !== pose.target[i]) }
+    },
     describeScene: (options) => {
       const overview = inspector.overview()
       return {
@@ -961,6 +994,7 @@ export const compose = ({ element, socket, search = window.location.search, onSh
       offAcknowledge()
       clearInterval(layoutTimer)
       offSettled()
+      cancelFit?.()
       clearInterval(bearingTimer)
       offLayers()
       offCounts()

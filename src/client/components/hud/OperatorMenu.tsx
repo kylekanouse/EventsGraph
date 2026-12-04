@@ -44,6 +44,9 @@ const OperatorMenu = ({ operator }: { operator: OperatorConsole }) => {
         <MenuItem disabled={state.busy} onClick={() => { setAnchor(null); void operator.refresh() }}>
           <ListItemText primary="Re-read sources" secondary="Reads every source's manifest again. New contexts show in the request menu; scenes already open keep the declarations their feed opened with." slotProps={{ secondary: { sx: { maxWidth: 320, whiteSpace: 'normal' } } }} />
         </MenuItem>
+        <MenuItem disabled={state.busy} onClick={() => { setAnchor(null); void operator.reload() }}>
+          <ListItemText primary="Reload configuration" secondary="Reads the sources file and the ontology file again, adding, replacing and removing sources. Feeds already open run on as they were until closed; an invalid file is refused." slotProps={{ secondary: { sx: { maxWidth: 320, whiteSpace: 'normal' } } }} />
+        </MenuItem>
         <Divider />
         <Typography variant="overline" component="div" sx={{ px: 2, color: 'text.secondary' }}>{state.gaps.length ? `Gaps (${state.gaps.length})` : 'No gaps'}</Typography>
         {state.gaps.slice(0, GAPS_SHOWN).map((gap) => (

@@ -531,6 +531,10 @@ export default class EngineRenderer implements SceneRenderer {
     }
   }
 
+  setLinkOpacity(source: Id, target: Id, opacity: number | ReadonlyArray<number>): void {
+    if (this.store.setLinkOpacity(linkKey(source, target), opacity)) { this._colorsDirty = true }
+  }
+
   setHover(target: PickTarget | null): void {
 
     const valid = !!target && this._targetExists(target),

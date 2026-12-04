@@ -209,6 +209,12 @@ export default class Layers {
     return kinds.length ? kinds.map((kind) => !this.isVisible(relationLayer(kind))) : [!this.isVisible(relationLayer(undefined))]
   }
 
+  // One opacity per relation type, in the link's order.
+  strandOpacity(link: LinkKinds): number[] {
+    const kinds = kindsOf(link)
+    return kinds.length ? kinds.map((kind) => this.opacity(relationLayer(kind))) : [this.opacity(relationLayer(undefined))]
+  }
+
   visibleLink(link: LinkKinds): boolean { return !this.hiddenStrands(link).every(Boolean) }
 
   derived(): Array<LayerSpec & { opacity: number }> {
@@ -261,7 +267,7 @@ export default class Layers {
 
     specs.filter((spec) => spec.of === 'links').forEach((spec) => {
       const count = links.filter((link) => kindsOf(link).some((kind) => matches(spec.select, { ...link, kind }))).length
-      rows.push({ id: spec.id, label: spec.label, band: 'data', depth: 0, visible: this.isVisible(spec.id), shown: this.isVisible(spec.id) && state.solo === undefined, soloable: false, soloed: false, links: true, count, hint: spec.hint })
+      rows.push({ id: spec.id, label: spec.label, band: 'data', depth: 0, visible: this.isVisible(spec.id), shown: this.isVisible(spec.id) && state.solo === undefined, soloable: false, soloed: false, links: true, count, hint: spec.hint, opacity: this.opacity(spec.id) })
     })
 
     const overlay = this._spec(OVERLAY_LAYER)

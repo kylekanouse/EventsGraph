@@ -17,6 +17,25 @@ interface Entry {
   adapter: OracleAdapter
   policy: SourcePolicy
   lastRefreshAt: number
+  // Set for the sources configuration declares, which reconfigure may replace; unset for those registered for good.
+  signature?: string
+  open: number
+}
+
+// A source configuration declares. The signature changes when anything the adapter is made from changes.
+export interface ConfiguredSource {
+  id: string
+  signature: string
+  policy: SourcePolicy
+  create(): OracleAdapter
+}
+
+export interface Reconfigured {
+  added: string[]
+  removed: string[]
+  replaced: string[]
+  kept: string[]
+  ontology: boolean
 }
 
 /**
@@ -43,6 +62,9 @@ export default class OracleRegistry {
 
   private _systemOntology: Ontology | undefined
 
+  // Adapters reconfigure took out that still serve feeds opened on them.
+  private _retiring: Set<Entry> = new Set()
+
   // systemOntology: what Events Graph declares about the types of the sources it ships, beneath the operator's.
   constructor(views: ViewConfig = { overlays: {}, assets: catalogueOf() }, operatorOntology?: Ontology, systemOntology?: Ontology) {
     this._views = views
@@ -67,8 +89,61 @@ export default class OracleRegistry {
       logger.error({ oracle: adapter.id }, 'sources: id already taken, source ignored')
       return false
     }
-    this._entries.set(adapter.id, { adapter, policy, lastRefreshAt: 0 })
+    this._entries.set(adapter.id, { adapter, policy, lastRefreshAt: 0, open: 0 })
     return true
+  }
+
+  // An unchanged source keeps its adapter, with its connection and its open feeds. A source removed or changed
+  // retires its adapter: feeds already open on it run on until they close, and the adapter is closed after the
+  // last. Sources registered for good keep their ids, and a configured source naming one is ignored.
+  reconfigure(change: { sources: ConfiguredSource[], views?: ViewConfig, ontology?: Ontology }): Reconfigured {
+    const wanted = new Map<string, ConfiguredSource>()
+    change.sources.forEach((source) => {
+      const taken = wanted.has(source.id) || (this._entries.has(source.id) && this._entries.get(source.id)?.signature === undefined)
+      if (taken) { logger.error({ oracle: source.id }, 'sources: id already taken, source ignored'); return }
+      wanted.set(source.id, source)
+    })
+
+    const report: Reconfigured = { added: [], removed: [], replaced: [], kept: [], ontology: false }
+    const entries = new Map([...this._entries].filter(([, entry]) => entry.signature === undefined))
+    this._entries.forEach((entry, id) => {
+      if (entry.signature === undefined) { return }
+      const source = wanted.get(id)
+      if (source?.signature === entry.signature) { report.kept.push(id); return }
+      ;(source ? report.replaced : report.removed).push(id)
+      this._dropped.delete(id)
+      this._retire(entry)
+    })
+    wanted.forEach((source, id) => {
+      const current = this._entries.get(id)
+      if (current?.signature === source.signature) { entries.set(id, current); return }
+      if (!current) { report.added.push(id) }
+      entries.set(id, { adapter: source.create(), policy: source.policy, lastRefreshAt: 0, signature: source.signature, open: 0 })
+    })
+    this._entries = entries
+
+    if (change.views) { this._views = change.views }
+    if ('ontology' in change) {
+      report.ontology = JSON.stringify(change.ontology) !== JSON.stringify(this._operatorOntology)
+      this._operatorOntology = change.ontology
+    }
+    this._reported.clear()
+    return report
+  }
+
+  private _retire(entry: Entry): void {
+    if (entry.open > 0) { this._retiring.add(entry); return }
+    this._close(entry)
+  }
+
+  private _close(entry: Entry): void {
+    this._retiring.delete(entry)
+    Promise.resolve(entry.adapter.close?.()).catch((err) => logger.warn({ oracle: entry.adapter.id, err }, 'sources: a retired source did not close cleanly'))
+  }
+
+  private _release(entry: Entry): void {
+    entry.open -= 1
+    if (entry.open === 0 && this._retiring.has(entry)) { this._close(entry) }
   }
 
   ids(): string[] { return [...this._entries.keys()] }
@@ -190,7 +265,25 @@ export default class OracleRegistry {
     const retaining = (sink: (payload: Payload) => void) => (payload: Payload): void => sink(payload.type === 'snapshot' && payload.activities
       ? { ...payload, activities: retained(payload.activities, ontology, Date.now(), (activity) => ({ kind: activity.kind, at: Date.parse(activity.at) })) }
       : payload)
-    return { start: (sink, report, subscriber) => openThroughBoundary(id, entry.adapter, context, params.params, entry.policy, retaining(sink), report, subscriber) }
+    return {
+      start: async (sink, report, subscriber) => {
+        // Counted from before the open, so retiring the source meanwhile cannot close the adapter under it.
+        entry.open += 1
+        let close: Close
+        try {
+          close = await openThroughBoundary(id, entry.adapter, context, params.params, entry.policy, retaining(sink), report, subscriber)
+        } catch (err) {
+          this._release(entry)
+          throw err
+        }
+        let open = true
+        return () => {
+          if (!open) { return }
+          open = false
+          try { close() } finally { this._release(entry) }
+        }
+      },
+    }
   }
 
   // The session's ActionRunner port: resolves the oracle and its served context, then hands over to the broker.

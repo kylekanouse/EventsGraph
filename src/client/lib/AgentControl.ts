@@ -20,9 +20,14 @@ interface AgentCommand {
   show?: unknown
   hide?: unknown
   solo?: unknown
+  position?: unknown
+  target?: unknown
 }
 
 const ids = (value: unknown): string[] | undefined => Array.isArray(value) && value.every((id) => typeof id === 'string') ? value : undefined
+
+const point = (value: unknown): [number, number, number] | undefined =>
+  Array.isArray(value) && value.length === 3 && value.every((v) => typeof v === 'number' && Number.isFinite(v)) ? value as [number, number, number] : undefined
 
 const ENTRY_TYPES: ReadonlyArray<LogEntry['type']> = ['activity', 'added', 'removed', 'changed', 'message']
 
@@ -93,6 +98,7 @@ export default class AgentControl {
             kind: typeof command.kind === 'string' ? command.kind : undefined,
             limit: typeof command.limit === 'number' ? command.limit : undefined,
           }),
+          camera: scene.camera() ?? null,
         }
       case 'describeEntity': {
         const entity = this._entity(command)
@@ -129,6 +135,11 @@ export default class AgentControl {
       case 'home':
         scene.home()
         return { ok: true }
+      case 'setCamera': {
+        const position = point(command.position), target = point(command.target)
+        if (!position || !target) { return { ok: false, reason: 'position and target are each [x, y, z] in the scene\'s coordinates' } }
+        return scene.setCamera({ position, target })
+      }
       default:
         return { ok: false, reason: `unknown command ${String(command.command)}` }
     }

@@ -48,4 +48,6 @@ export interface OracleAdapter {
   controls?(context: ManifestContext): ControlDescriptor[]
   // Runs a control the operator chose, with params already checked, and says what it did.
   control?(context: ManifestContext, control: ControlDescriptor, params: Record<string, unknown>): Promise<string>
+  // Releases what the adapter holds, such as a connection, once the registry has retired it and nothing reads it.
+  close?(): void | Promise<void>
 }

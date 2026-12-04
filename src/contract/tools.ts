@@ -249,6 +249,18 @@ const build = (): ToolSpec[] => {
       mcp: { name: 'home', description: 'Moves the viewer\'s camera back to the view\'s home position', input: z.object({ session: Session }) },
     },
     {
+      id: 'set_camera', title: 'Set the camera', risk: 'view', runsIn: 'page',
+      mcp: {
+        name: 'set_camera',
+        description: 'Moves the viewer\'s desktop camera to look from position at target, in the scene\'s coordinates; describe_scene gives the camera and the bounds it may move in. A target outside the bounds, or a position more than four radii from their centre, is brought inside, and the answer says so. home moves it back. A viewer in a headset is refused',
+        input: z.object({
+          position: z.tuple([z.number(), z.number(), z.number()]).describe('Where the camera stands: [x, y, z]'),
+          target: z.tuple([z.number(), z.number(), z.number()]).describe('What it looks at: [x, y, z]'),
+          session: Session,
+        }),
+      },
+    },
+    {
       id: 'open_context', title: 'Open a context', risk: 'consequential', runsIn: 'page',
       assistant: {
         name: 'open_context',

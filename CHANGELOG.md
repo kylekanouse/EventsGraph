@@ -83,6 +83,20 @@ conventions.
 
 ### Added
 
+- **Reload the configuration without a restart.** The operator menu's *Reload configuration*, or
+  `POST /api/operator/reload`, reads `sources.json` and the ontology file again: unchanged sources keep running,
+  added ones start, changed ones are replaced, removed ones go, and views, assets, featured contexts and the operator's
+  ontology are replaced. It answers with what changed and the gaps afterwards. Feeds already open on a replaced or
+  removed source run on until they close, and its adapter is closed after the last. An invalid file refuses the
+  reload and the running configuration stays.
+- **A view can be framed.** `home.desktop: 'fit'` frames what is visible once the layout first settles, and *Home*
+  returns there. A context with no view opens framed the same way, where before it opened at a fixed pose.
+- **Agents can point the camera.** The MCP tool `set_camera` takes a position and a target, keeps them within the
+  view's extent (or what is drawn), and answers with the pose used; `home` brings the camera back. `describe_scene`
+  gives the camera's position, direction and bounds. It is refused in a headset.
+- **Relation layers have an opacity.** A view's `opacity` on a `relation:<type>` layer is how its links are drawn,
+  so a view can dim the relations it is not about, and the Layers panel has a slider on relation rows. A link of
+  several relations draws each strand at its own relation's opacity.
 - **The port contract as JSON Schema**, at `/contract/v9/` on a running server and in `public/contract/v9/`: the
   manifest, source messages, the intent request and its result, and the details document. `npm run
   build:contract-schemas` regenerates them, and a test fails when they fall behind the contract.

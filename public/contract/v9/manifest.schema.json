@@ -1885,48 +1885,56 @@
                   "type": "object",
                   "properties": {
                     "desktop": {
-                      "type": "object",
-                      "properties": {
-                        "position": {
-                          "type": "array",
-                          "prefixItems": [
-                            {
-                              "type": "number"
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "position": {
+                              "type": "array",
+                              "prefixItems": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "number"
+                                }
+                              ],
+                              "items": false,
+                              "minItems": 3,
+                              "maxItems": 3
                             },
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "number"
+                            "target": {
+                              "type": "array",
+                              "prefixItems": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "number"
+                                }
+                              ],
+                              "items": false,
+                              "minItems": 3,
+                              "maxItems": 3
                             }
+                          },
+                          "required": [
+                            "position",
+                            "target"
                           ],
-                          "items": false,
-                          "minItems": 3,
-                          "maxItems": 3
+                          "additionalProperties": false
                         },
-                        "target": {
-                          "type": "array",
-                          "prefixItems": [
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "number"
-                            }
-                          ],
-                          "items": false,
-                          "minItems": 3,
-                          "maxItems": 3
+                        {
+                          "type": "string",
+                          "const": "fit"
                         }
-                      },
-                      "required": [
-                        "position",
-                        "target"
-                      ],
-                      "additionalProperties": false
+                      ]
                     }
                   },
                   "additionalProperties": false

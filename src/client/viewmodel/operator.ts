@@ -23,6 +23,26 @@ export interface OperatorPort {
   gaps(token: string): Promise<Answer<Gap[]>>
   // Reads every source's manifest again and answers with the gaps afterwards.
   refresh(token: string): Promise<Answer<{ ready: number, total: number, gaps: Gap[] }>>
+  // Reads the sources file and the ontology file again and answers with what changed, then as refresh does.
+  reload(token: string): Promise<Answer<{ changes: ConfigurationChanges, ready: number, total: number, gaps: Gap[] }>>
+}
+
+export interface ConfigurationChanges {
+  added: string[]
+  removed: string[]
+  replaced: string[]
+  kept: string[]
+  ontology: boolean
+}
+
+export const describeChanges = (changes: ConfigurationChanges): string => {
+  const parts = [
+    changes.added.length ? `added ${changes.added.join(', ')}` : '',
+    changes.replaced.length ? `replaced ${changes.replaced.join(', ')}` : '',
+    changes.removed.length ? `removed ${changes.removed.join(', ')}` : '',
+    changes.ontology ? 'took up the changed ontology' : '',
+  ].filter(Boolean)
+  return parts.length ? `Reloaded: ${parts.join('; ')}` : 'Reloaded: nothing changed'
 }
 
 export interface TokenStore {
@@ -148,5 +168,16 @@ export default class OperatorConsole {
     if (!answer.ok) { this._patch({ busy: false, note: { kind: 'error', text: answer.reason } }); return }
     const { ready, total, gaps } = answer.value
     this._patch({ busy: false, gaps, note: { kind: 'info', text: `Read ${ready} of ${total} sources` } })
+  }
+
+  async reload(): Promise<void> {
+    const token = this._tokens.load()
+    if (!token) { this.signOut(); return }
+    this._patch({ busy: true, note: undefined })
+    const answer = await this._port.reload(token)
+    if (!answer.ok && answer.status === 401) { this.signOut() }
+    if (!answer.ok) { this._patch({ busy: false, note: { kind: 'error', text: answer.reason } }); return }
+    const { changes, ready, total, gaps } = answer.value
+    this._patch({ busy: false, gaps, note: { kind: 'info', text: `${describeChanges(changes)}. Read ${ready} of ${total} sources` } })
   }
 }

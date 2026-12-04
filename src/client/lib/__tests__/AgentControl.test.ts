@@ -31,6 +31,8 @@ const fakeScene = (): SceneCommands => ({
   chooseView: (id) => id === 'map' ? { ok: true, view: id } : { ok: false, reason: `no view ${id}` },
   setLayers: vi.fn(() => ({ ok: true as const })),
   home: vi.fn(),
+  camera: () => ({ position: [0, 0, 100], forward: [0, 0, -1], bounds: { centre: [0, 0, 0], radius: 50 } }),
+  setCamera: vi.fn((pose) => ({ ok: true as const, ...pose })),
   describeScene: () => ({ nodeCount: 1 }),
   details: (ref) => 'node' in ref ? details(ref.node) : undefined,
   find: (query) => [{ id: 'a', label: query }],
@@ -59,6 +61,10 @@ describe('AgentControl', () => {
     expect(await send({ command: 'setLayers', show: ['pumps'], hide: [], solo: 'pumps' })).toEqual({ ok: true })
     expect(scene.setLayers).toHaveBeenCalledWith({ show: ['pumps'], hide: [], solo: 'pumps' })
     expect(await send({ command: 'setLayers', show: 'pumps' })).toEqual({ ok: false, reason: 'show and hide are lists of layer ids, and solo is one' })
+    expect(await send({ command: 'setCamera', position: [0, 10, 80], target: [0, 0, 0] })).toEqual({ ok: true, position: [0, 10, 80], target: [0, 0, 0] })
+    expect(await send({ command: 'setCamera', position: [0, 10], target: [0, 0, 0] })).toEqual({ ok: false, reason: 'position and target are each [x, y, z] in the scene\'s coordinates' })
+    expect(scene.setCamera).toHaveBeenCalledTimes(1)
+    expect(await send({ command: 'describeScene' })).toMatchObject({ ok: true, camera: { position: [0, 0, 100], bounds: { radius: 50 } } })
     expect(await send({ command: 'openFeed', request: { oracle: 'o', context: 'c', params: {} } })).toEqual({ ok: true, feed: 'f1' })
     expect(await send({ command: 'nope' })).toEqual({ ok: false, reason: 'unknown command nope' })
 

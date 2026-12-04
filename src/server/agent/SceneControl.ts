@@ -191,6 +191,11 @@ export default class SceneControl {
     return { session: session.id, ...await this._ask(session, { command: 'home' }) }
   }
 
+  async setCamera(input: { session?: string, position: [number, number, number], target: [number, number, number] }): Promise<Record<string, unknown>> {
+    const session = this._resolve(input.session)
+    return { session: session.id, ...await this._ask(session, { command: 'setCamera', position: input.position, target: input.target }) }
+  }
+
   // Read intents only: the broker refuses writes, and refuses reads the operator has not allowed for the source.
   async runIntent(input: { session?: string, feed?: string, intent: string, node?: string, link?: { source: string, target: string }, params?: Record<string, unknown> }): Promise<Record<string, unknown>> {
     const session = this._resolve(input.session)

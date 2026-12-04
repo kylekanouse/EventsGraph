@@ -11,7 +11,7 @@ import { Ontology } from '../../../contract'
 
 let server: Server | undefined
 
-const serve = async (token: string | undefined, ontology?: Ontology): Promise<{ base: string, connected: () => boolean }> => {
+const serve = async (token: string | undefined, ontology?: Ontology, reload?: Parameters<typeof createApiRouter>[4]): Promise<{ base: string, connected: () => boolean }> => {
   let connected = true
   const registry = new OracleRegistry(undefined, ontology)
   registry.register(defineOracle({
@@ -26,7 +26,7 @@ const serve = async (token: string | undefined, ontology?: Ontology): Promise<{ 
   const app = express()
   app.use(express.json())
   app.get('/healthz', healthz(registry))
-  app.use('/api', createApiRouter(registry, token))
+  app.use('/api', createApiRouter(registry, token, undefined, undefined, reload))
   server = app.listen(0)
   await new Promise((resolve) => server?.once('listening', resolve))
   return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`, connected: () => connected }
@@ -73,6 +73,24 @@ describe('operator controls over HTTP', () => {
     expect((await fetch(`${base}/operator/refresh`, { method: 'POST' })).status).toBe(401)
     const body = await (await fetch(`${base}/operator/refresh`, { method: 'POST', headers: { authorization: 'Bearer secret' } })).json()
     expect(body).toEqual({ ok: true, sources: { ready: 1, total: 1 }, gaps: [] })
+  })
+
+  it('reload the configuration for the operator, saying what changed, and refuse an invalid one', async () => {
+    const changes = { added: ['b'], removed: [], replaced: [], kept: ['a'], ontology: false }
+    let next: ReturnType<NonNullable<Parameters<typeof createApiRouter>[4]>> = { ok: true, changes }
+    const { base } = await serve('secret', undefined, () => next)
+    const post = () => fetch(`${base}/operator/reload`, { method: 'POST', headers: { authorization: 'Bearer secret' } })
+    expect((await fetch(`${base}/operator/reload`, { method: 'POST' })).status).toBe(401)
+    expect(await (await post()).json()).toEqual({ ok: true, changes, sources: { ready: 1, total: 1 }, gaps: [] })
+    next = { ok: false, reason: 'sources.json is invalid' }
+    const refused = await post()
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toEqual({ ok: false, reason: 'sources.json is invalid' })
+  })
+
+  it('have nothing to reload where the server was given no configuration', async () => {
+    const { base } = await serve('secret')
+    expect((await fetch(`${base}/operator/reload`, { method: 'POST', headers: { authorization: 'Bearer secret' } })).status).toBe(404)
   })
 
   it('are off without a configured token', async () => {

@@ -113,6 +113,16 @@ describe('Layers', () => {
     expect(counts).toEqual([[relationLayer('inRegion'), 1], [relationLayer('near'), 2]])
   })
 
+  it('dims the relations a view lowers, strand by strand, and lets the viewer set them back', () => {
+    const layers = new Layers()
+    layers.configure({ ...SETUP, linkKinds: [{ kind: 'inRegion', label: 'in' }, { kind: 'near', label: 'near' }], layers: [{ id: relationLayer('near'), opacity: 0.2 }] })
+    const link = { kind: 'inRegion', kinds: ['inRegion', 'near'] }
+    expect(layers.strandOpacity(link)).toEqual([1, 0.2])
+    expect(layers.rows({ nodes: [], links: [link], kindLabel: String }).filter((row) => row.links).map((row) => [row.id, row.opacity])).toEqual([[relationLayer('inRegion'), 1], [relationLayer('near'), 0.2]])
+    layers.setOpacity(relationLayer('near'), 1)
+    expect(layers.strandOpacity(link)).toEqual([1, 1])
+  })
+
   it('starts a relation the ontology displays never as a hidden layer', () => {
     const layers = new Layers()
     layers.configure({ ...SETUP, linkKinds: [{ kind: 'inRegion', label: 'in', hidden: true }] })

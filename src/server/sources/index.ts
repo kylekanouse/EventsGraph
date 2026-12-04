@@ -1,13 +1,15 @@
 import { DEFAULT_LIMITS, Ontology } from '../../contract'
 import { DEFAULT_POLICY, SourcePolicy } from './boundary'
-import { McpSourceConfig, RemoteSourceConfig, SourcesConfig, TranslatedSourceConfig } from './config'
+import { COMPOSITE_ORACLE, McpSourceConfig, RemoteSourceConfig, SourcesConfig, TranslatedSourceConfig, readSourcesConfig } from './config'
 import TranslatedOracle, { TranslatedDeps } from './translated/TranslatedOracle'
 import CompositeOracle, { CompositeDeps, SourcePort } from '../world/CompositeOracle'
 import { inProcessOracles } from './inprocess'
 import { catalogueOf } from './catalogue'
-import { builtinOntology, builtinSources } from './builtin'
+import { builtinFeatured, builtinOntology, builtinSources } from './builtin'
+import { FeaturedContexts } from './featured'
+import { readOperatorOntology } from './ontology'
 import McpOracle, { McpDeps } from './McpOracle'
-import OracleRegistry from './OracleRegistry'
+import OracleRegistry, { ConfiguredSource, Reconfigured } from './OracleRegistry'
 import RemoteHttpSseOracle, { RemoteDeps } from './RemoteHttpSseOracle'
 
 export const policyFor = (config: RemoteSourceConfig | McpSourceConfig | TranslatedSourceConfig): SourcePolicy => ({
@@ -37,19 +39,46 @@ export const portOf = (registry: OracleRegistry): SourcePort => ({
   },
 })
 
-// The in-process oracles, then the configured sources in file order; a configured id already taken is ignored.
-export const buildRegistry = (config: SourcesConfig = { oracles: [], assets: [], views: {}, composites: [] }, deps: RegistryDeps = {}, ontology?: Ontology): OracleRegistry => {
-  const registry = new OracleRegistry({ overlays: config.views, assets: catalogueOf(config.assets) }, ontology, builtinOntology())
-  inProcessOracles().forEach((oracle) => registry.register(oracle))
+const EMPTY: SourcesConfig = { oracles: [], assets: [], views: {}, composites: [] }
+
+const viewsOf = (config: SourcesConfig) => ({ overlays: config.views, assets: catalogueOf(config.assets) })
+
+// The built-in sources a configured one does not shadow, then the configured sources in file order, then the composite.
+export const configuredSources = (config: SourcesConfig, deps: RegistryDeps, registry: OracleRegistry): ConfiguredSource[] => [
   // Shipped with Events Graph like the in-process oracles, so their reads may run as theirs do.
-  builtinSources().filter((source) => !config.oracles.some((configured) => configured.id === source.id))
-    .forEach((source) => registry.register(new TranslatedOracle(source, deps.translated), { ...policyFor(source), actions: undefined }))
-  config.oracles.forEach((source) => {
-    const adapter = source.adapter === 'mcp' ? new McpOracle(source, deps.mcp)
+  ...builtinSources().filter((source) => !config.oracles.some((configured) => configured.id === source.id)).map((source): ConfiguredSource => ({
+    id: source.id, signature: JSON.stringify(['builtin', source]), policy: { ...policyFor(source), actions: undefined },
+    create: () => new TranslatedOracle(source, deps.translated),
+  })),
+  ...config.oracles.map((source): ConfiguredSource => ({
+    id: source.id, signature: JSON.stringify(source), policy: policyFor(source),
+    create: () => source.adapter === 'mcp' ? new McpOracle(source, deps.mcp)
       : source.adapter === 'translated' ? new TranslatedOracle(source, deps.translated)
-        : new RemoteHttpSseOracle(source, deps.remote)
-    registry.register(adapter, policyFor(source))
-  })
-  if (config.composites.length) { registry.register(new CompositeOracle(config.composites, portOf(registry), deps.composite)) }
+        : new RemoteHttpSseOracle(source, deps.remote),
+  })),
+  ...(config.composites.length ? [{
+    id: COMPOSITE_ORACLE, signature: JSON.stringify(config.composites), policy: DEFAULT_POLICY,
+    create: () => new CompositeOracle(config.composites, portOf(registry), deps.composite),
+  }] : []),
+]
+
+// The in-process oracles, registered for good, then the configured sources.
+export const buildRegistry = (config: SourcesConfig = EMPTY, deps: RegistryDeps = {}, ontology?: Ontology): OracleRegistry => {
+  const registry = new OracleRegistry(viewsOf(config), ontology, builtinOntology())
+  inProcessOracles().forEach((oracle) => registry.register(oracle))
+  registry.reconfigure({ sources: configuredSources(config, deps, registry) })
   return registry
+}
+
+export type Reloaded = { ok: true, changes: Reconfigured } | { ok: false, reason: string }
+
+// Reads the sources file and the ontology file again. Either one invalid refuses the reload, and what runs is kept.
+export const reloadSources = (target: { registry: OracleRegistry, featured: FeaturedContexts, deps?: RegistryDeps, sourcesPath?: string, ontologyPath?: string }): Reloaded => {
+  const config = readSourcesConfig(target.sourcesPath)
+  if (!config.ok) { return config }
+  const ontology = readOperatorOntology(target.ontologyPath)
+  if (!ontology.ok) { return ontology }
+  const changes = target.registry.reconfigure({ sources: configuredSources(config.config, target.deps ?? {}, target.registry), views: viewsOf(config.config), ontology: ontology.ontology })
+  target.featured.replace(config.config.featured ?? builtinFeatured())
+  return { ok: true, changes }
 }

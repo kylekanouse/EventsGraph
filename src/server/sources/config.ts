@@ -295,18 +295,26 @@ export type SourcesConfig = z.infer<typeof SourcesConfigSchema>
 
 export const DEFAULT_SOURCES_PATH: string = 'src/server/sources.json'
 
-// A missing file means no remote sources; an invalid one is reported and ignored rather than stopping the server.
-export const loadSourcesConfig = (path: string = process.env.EVENTSGRAPH_SOURCES_FILE || DEFAULT_SOURCES_PATH): SourcesConfig => {
+const NONE: SourcesConfig = { oracles: [], assets: [], views: {}, composites: [] }
 
-  if (!fs.existsSync(path)) { return { oracles: [], assets: [], views: {}, composites: [] } }
+const sourcesPath = (): string => process.env.EVENTSGRAPH_SOURCES_FILE || DEFAULT_SOURCES_PATH
 
+// A missing file is a configuration with no remote sources.
+export const readSourcesConfig = (path: string = sourcesPath()): { ok: true, config: SourcesConfig } | { ok: false, reason: string } => {
+  if (!fs.existsSync(path)) { return { ok: true, config: NONE } }
   try {
     const result = SourcesConfigSchema.safeParse(JSON.parse(fs.readFileSync(path, 'utf8')))
-    if (result.success) { return result.data }
-    logger.error({ path, issues: result.error.issues }, 'sources: invalid configuration, no remote sources loaded')
+    if (result.success) { return { ok: true, config: result.data } }
+    logger.error({ path, issues: result.error.issues }, 'sources: invalid configuration')
+    return { ok: false, reason: `${path} is invalid: ${result.error.issues.slice(0, 3).map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`).join('; ')}` }
   } catch (err) {
-    logger.error({ path, err }, 'sources: unreadable configuration, no remote sources loaded')
+    logger.error({ path, err }, 'sources: unreadable configuration')
+    return { ok: false, reason: `${path} could not be read: ${(err as Error).message}` }
   }
+}
 
-  return { oracles: [], assets: [], views: {}, composites: [] }
+// An invalid file is reported and ignored rather than stopping the server.
+export const loadSourcesConfig = (path: string = sourcesPath()): SourcesConfig => {
+  const read = readSourcesConfig(path)
+  return read.ok ? read.config : NONE
 }

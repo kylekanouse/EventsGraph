@@ -139,6 +139,13 @@ export default class Navigation {
     this._applyDesktop()
   }
 
+  // Puts the desktop camera at a pose, orbiting or flying as now, and keeps home where it was. False in a headset.
+  look(pose: HomePose): boolean {
+    if (this._inHeadset) { return false }
+    this._applyDesktop(pose)
+    return true
+  }
+
   // Turns the orbit towards a point and brings the camera within `distance` of it. False when not orbiting.
   focus(target: Vector3, distance: number): boolean {
     const orbit = this._orbit, camera = this._lens
@@ -170,24 +177,24 @@ export default class Navigation {
     this._orbit = undefined
   }
 
-  private _applyDesktop(): void {
+  private _applyDesktop(pose: HomePose | undefined = this._home): void {
     const rig = this._parts.rig.object3D as Group | undefined, entity = this._parts.camera.object3D, camera = this._lens
     if (!rig || !entity || !camera) { return }
     this._parts.hint.textContent = HINTS[this._desktop]
 
-    if (this._desktop === 'orbit' && this._home) {
+    if (this._desktop === 'orbit' && pose) {
       const canvas = this._parts.scene.canvas
       if (!canvas) {
-        this._parts.scene.addEventListener('renderstart', () => { if (!this._inHeadset) { this._applyDesktop() } }, { once: true })
+        this._parts.scene.addEventListener('renderstart', () => { if (!this._inHeadset) { this._applyDesktop(pose) } }, { once: true })
         return
       }
       this._controls(false)
       rig.position.set(0, 0, 0)
       entity.position.set(0, 0, 0)
       entity.rotation.set(0, 0, 0)
-      camera.position.set(...this._home.position)
+      camera.position.set(...pose.position)
       if (!this._orbit) { this._orbit = new OrbitControls(camera as never, canvas) }
-      this._orbit.target.set(...this._home.target)
+      this._orbit.target.set(...pose.target)
       this._orbit.update()
       return
     }
@@ -199,9 +206,9 @@ export default class Navigation {
       this._stopOrbit()
     }
     this._controls(true)
-    if (this._home) {
-      rig.position.set(...this._home.position)
-      this._aim(entity, aimAt(this._home.position, this._home.target))
+    if (pose) {
+      rig.position.set(...pose.position)
+      this._aim(entity, aimAt(pose.position, pose.target))
     }
   }
 

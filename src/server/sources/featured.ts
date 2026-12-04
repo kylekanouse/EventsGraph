@@ -17,6 +17,11 @@ export class FeaturedContexts {
 
   constructor(private _entries: FeaturedEntry[]) {}
 
+  replace(entries: FeaturedEntry[]): void {
+    this._entries = entries
+    this._reported.clear()
+  }
+
   private _leaveOut(entry: FeaturedEntry, reason: string): false {
     const key = `${entry.oracle}/${entry.context}: ${reason}`
     if (!this._reported.has(key)) {

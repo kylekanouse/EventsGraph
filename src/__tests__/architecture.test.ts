@@ -151,6 +151,20 @@ describe('architecture: dependency rules', () => {
     expect(outside).toEqual([])
   })
 
+  it('only the session holds a waiting write, and only the viewer transport confirms one', () => {
+    const server = graph.files.filter((file) => file.startsWith('src/server/') && !isTestFile(file))
+    const naming = (pattern: RegExp): string[] => server.filter((file) => pattern.test(fs.readFileSync(path.join(root, file), 'utf8')))
+    expect(naming(/\bPendingWrite\b/)).toEqual(['src/server/session/Session.ts'])
+    expect(naming(/\bconfirmIntent\b|\bcancelIntent\b/).sort()).toEqual(['src/server/session/Session.ts', 'src/server/transport/socket.ts'])
+  })
+
+  it('agent control has no path to confirming a write', () => {
+    const agent = graph.files.filter((file) => file.startsWith('src/server/agent/') && !isTestFile(file))
+    expect(agent.length).toBeGreaterThan(0)
+    expect(agent.filter((file) => /confirmIntent|cancelIntent|ConfirmIntentRequest|'confirm'/.test(fs.readFileSync(path.join(root, file), 'utf8')))).toEqual([])
+    expect(imported('src/server/agent/', 'src/server/transport/socket.ts')).toEqual([])
+  })
+
   it('source integration does not know its consumers', () => {
     expect(['session', 'transport', 'agent'].flatMap((dir) => imported('src/server/sources/', `src/server/${dir}/`))).toEqual([])
   })

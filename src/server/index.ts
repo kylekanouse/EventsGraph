@@ -11,7 +11,7 @@ import helmet from 'helmet'
 import cors from 'cors'
 import rateLimit from 'express-rate-limit'
 import initializeSocketIO from "./transport/socket"
-import { buildRegistry } from './sources'
+import { buildRegistry, reloadSources } from './sources'
 import { loadSourcesConfig } from './sources/config'
 import { featuredFor } from './sources/featured'
 import { loadLessons } from './lessons/repository'
@@ -95,7 +95,8 @@ app.get('/', (req:Request, res:Response) => {
 })
 
 app.get('/healthz', healthz(registry))
-app.use('/api', createApiRouter(registry, process.env.EVENTSGRAPH_OPERATOR_TOKEN || undefined, featuredFor(sources), loadLessons()))
+const featured = featuredFor(sources)
+app.use('/api', createApiRouter(registry, process.env.EVENTSGRAPH_OPERATOR_TOKEN || undefined, featured, loadLessons(), () => reloadSources({ registry, featured })))
 
 app.get('*', function(req, res) {
   logger.warn({ path: req.path }, 'Unknown route')

@@ -358,8 +358,8 @@ declare an ontology:
   relation types, and activity kinds occurrence types with the activity fields. A context that names no kinds has an
   empty one.
 - **Operator ontology.** An optional file, `EVENTSGRAPH_ONTOLOGY_FILE` (default `src/server/ontology.json`; template
-  `src/server/ontology.example.json`), validated at startup. A missing file means none; an invalid one is logged and
-  ignored.
+  `src/server/ontology.example.json`), validated at startup and when the operator reloads the configuration (§5.3, operator controls). A
+  missing file means none; an invalid one is logged and ignored at startup, and refuses a reload.
 - **System ontology.** What Events Graph declares about the types of the sources it ships
   (`src/server/sources/builtin/ontology.json`), such as each type's identity slot. It patches only types a source
   names and adds none.
@@ -785,12 +785,23 @@ GET  /api/operator/controls                             → { controls: [{ oracl
 POST /api/operator/controls/<oracle>/<context>/<id>     body { params } → { ok: true, text } | { ok: false, reason }
 GET  /api/operator/gaps                                 → { gaps: Gap[] }
 POST /api/operator/refresh                              → { ok: true, sources: { ready, total }, gaps: Gap[] }
+POST /api/operator/reload                               → { ok: true, changes, sources: { ready, total }, gaps: Gap[] } | { ok: false, reason }
      Authorization: Bearer <EVENTSGRAPH_OPERATOR_TOKEN>
 ```
 
 `refresh` reads every source's manifest again, so a source's new or changed contexts are served without a restart,
 and answers with the gaps afterwards; the operator menu's *Re-read sources* calls it. Feeds already open keep the
 declarations they were opened with.
+
+`reload` reads `sources.json` (§5.1) and the operator's ontology file (§4.6) again, and the operator menu's *Reload
+configuration* calls it. A source whose configuration is unchanged keeps running as it was, with its connection; one
+added starts; one changed in any way, its policy included, is replaced; one removed goes. Views, assets, featured
+contexts and the operator's ontology are replaced. Feeds already open on a replaced or removed source run on with
+the adapter and policy they opened with until they close, and that adapter is then closed; an action asked on such a
+feed runs against the source as configured now, and is refused when the source is gone. `changes` is
+`{ added, removed, replaced, kept, ontology }`: source ids, and whether the ontology changed. Either file invalid
+refuses the reload with the reason, and the running configuration stays. The in-process sources are not configured,
+and a configured source cannot take one of their ids.
 
 **Gaps** are what the served manifests leave viewers to guess, for the operator to close (`Gap` in
 `src/contract/gaps.ts`): a field said by key alone, whose meaning and prominence the viewer infers
@@ -1061,7 +1072,7 @@ type ViewSpec = {
   space: { system: 'cartesian', x?: AxisSpec, y?: AxisSpec, z?: AxisSpec }
        | { system: 'spherical', lat: AxisSpec, lon: AxisSpec, radius?: AxisSpec, projection?: 'globe' | 'table', centreLon?: number }
        | { system: 'polar', radius: AxisSpec, angle?: AxisSpec, height?: AxisSpec },
-  scale?: { metres: number, height?: number }, home?: { desktop?: { position, target } },
+  scale?: { metres: number, height?: number }, home?: { desktop?: { position, target } | 'fit' },
   unplaced?: 'free' | 'shell', foundation?: FoundationSpec[], layers?: LayerSpec[],
   navigation?: { desktop?: 'orbit' | 'fly', headset?: 'grab' | 'teleport' | 'fly' },
 }
@@ -1110,7 +1121,10 @@ the catalogue beside the manifests.
 
 The viewer switches views in the Layers panel or over the scene; `?view=<id>` picks one when the page opens. A
 view's default home pose looks straight at a globe or a tall cartesian space, and from above and in front at a
-table, a polar disc or a cartesian space much wider than it is tall.
+table, a polar disc or a cartesian space much wider than it is tall. `home.desktop: 'fit'` starts there too, then,
+once the layout first settles with something drawn (or 3 seconds after data arrives, if it does not settle), moves
+the camera to frame what is visible, and *Home* returns there. It frames once, and does not follow the layout
+afterwards. A context with no view is framed the same way.
 
 **Layers.** What the viewer sees is a set of layers, all viewer state with no effect on the server or other viewers:
 
@@ -1123,7 +1137,9 @@ table, a polar disc or a cartesian space much wider than it is tall.
 - one per foundation entry, not clickable.
 
 The viewer shows and hides layers, solos one (only its nodes are drawn), raises a minimum and sets the opacity of
-derived and foundation layers. The view and layer state are remembered per context in browser storage when it is
+relation, derived and foundation layers. A relation layer's opacity is how its links are drawn: a view dims the other
+relations by giving their `relation:<type>` layers an `opacity` below 1, and the one it is about stands out. A link
+of several relation types draws each one's strand at its own layer's opacity. The view and layer state are remembered per context in browser storage when it is
 available. Every source and asset carries a credit; the panel's footer lists the credits of every data layer with
 something shown and every foundation layer drawn.
 
@@ -1222,7 +1238,8 @@ treated the same way.
   errors-only filter and pause. The text a read answers is listed too, with what it was asked of and, when the
   assistant or a lesson asked, who; it counts against the same 500 entries. A read on a node or link also shows in
   that entity's recent activity.
-- **Moving.** A context without a view flies: drag to look, arrow or WASD keys to move. A view can orbit instead:
+- **Moving.** A context without a view flies: drag to look, arrow or WASD keys to move. It opens framing what is
+  drawn (§6.1). A view can orbit instead:
   drag to turn about a target, right-drag to pan, the wheel to zoom; selecting a node turns the orbit to it. A view
   opens at a home pose that fits its space. The lock beside *Home* switches the current view between orbiting and
   flying from where the camera is, for the rest of the session in that context; the view's `navigation.desktop`
@@ -1404,13 +1421,14 @@ pointed to `list_oracles`, the assistant to `list_sources`.
 | `close_feed` | Closes the session's feeds; the scene keeps what it shows |
 | `focus_node` | `{ node }`, an id or an exact label. Selects the node and moves the camera to it |
 | `filter_kinds` | `{ kinds? }`. Shows only nodes of those kinds; no kinds shows all. Opening another context clears it |
-| `describe_scene` | `{ kind?, limit? }`. Node and link counts, counts by kind, the selected node, the filter, the open feeds, the view and the views to choose from, health counts, the entities in the worst state, and a list of nodes |
+| `describe_scene` | `{ kind?, limit? }`. Node and link counts, counts by kind, the selected node, the filter, the open feeds, the view and the views to choose from, health counts, the entities in the worst state, a list of nodes, and the camera: its `position`, the direction it faces, and the `bounds` (`centre`, `radius`) `set_camera` keeps it within |
 | `describe_entity` | `{ node? \| link? }`, a node id or exact label, or link ends. What the details panel shows: fields with labels and units, connections, recent activity and the read intents it offers |
 | `find` | `{ query, limit? }`. Nodes whose label or id matches, ranked as the HUD's Find box ranks them |
 | `recent_events` | `{ node? \| link?, kind?, entry?, errors?, seconds?, limit? }`. What the viewer's live stream brought, newest first, from the last 500 entries the page's event log keeps: events with their kind, nodes or link, magnitude, attributes and error flag, nodes `added`, `removed` or `changed`, and the text reads answered (`read`, `entity` if it was asked of one, `text`, and `by`: `viewer`, `assistant` or `lesson`), with counts by kind. `entry` is `activity`, `added`, `removed`, `changed` or `message`; `limit` is at most 100, 20 if left out. When `kind` is not in the log, the answer lists the kinds that are |
 | `choose_view` | `{ view }`. Switches to one of the open context's views |
 | `set_layers` | `{ show?, hide?, solo? }`, layer ids `describe_scene` lists. Shows, hides or solos the viewer's layers, as the Layers panel does; solo draws only that layer's nodes. Ids the scene does not have are named in the refusal, and the rest apply |
 | `home` | Moves the camera back to the view's home position |
+| `set_camera` | `{ position, target }`, each `[x, y, z]` in the scene's coordinates. Points the viewer's desktop camera from `position` at `target`. The target is kept within the bounds, the view's extent or, without a view, what is drawn, and the position within four times their radius of its centre; the answer gives the pose used and whether it was `clamped`. `home` brings the camera back. Refused in a headset, where the viewer's head is the camera, and while nothing is drawn |
 | `query_world` | `{ type?, where?, limit?, feed? }`. The entities the viewer's feed holds (the shared world and their overlay), by type and property values |
 | `run_intent` | `{ intent, node? \| link?, params?, feed? }`. Runs a read intent the context declares (`list_oracles` lists them) on a node, a link or the scene, under the same policy as a viewer's. A delta answer is applied to the viewer's scene; a composite's intent answers with each source's outcome, and what it finds joins the viewer's overlay. It replaces `run_action` (contract 8) |
 

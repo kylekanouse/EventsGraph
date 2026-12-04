@@ -222,6 +222,8 @@ export interface SceneRenderer {
   // A hidden link is neither drawn nor picked; a link to a hidden node is hidden regardless. One flag per relation
   // type, in the link's order, hides its strands one by one; the link is hidden when all are.
   setLinkHidden(source: Id, target: Id, hidden: boolean | ReadonlyArray<boolean>): void
+  // How opaque a link is drawn, 0 to 1: one value, or one per relation type in the link's order.
+  setLinkOpacity(source: Id, target: Id, opacity: number | ReadonlyArray<number>): void
   setHover(target: PickTarget | null): void
   // A pinned node keeps its current position while the layout runs.
   pin(id: Id): void

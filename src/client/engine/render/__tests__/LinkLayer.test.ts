@@ -16,9 +16,13 @@ const setup = () => {
   }
   const colour = (i: number): number[] => {
     const slot = store.linkSlotOf('a→b') as number
-    return Array.from((lines?.geometry.getAttribute('color').array as Float32Array).slice((slot * 2 + i) * 6, (slot * 2 + i) * 6 + 3))
+    return Array.from((lines?.geometry.getAttribute('color').array as Float32Array).slice((slot * 2 + i) * 8, (slot * 2 + i) * 8 + 3))
   }
-  return { store, positions, layer, strand, colour }
+  const alpha = (i: number): number[] => {
+    const slot = store.linkSlotOf('a→b') as number, colours = lines?.geometry.getAttribute('color').array as Float32Array, o = (slot * 2 + i) * 8
+    return [colours[o + 3], colours[o + 7]].map((v) => Math.round(v * 100) / 100)
+  }
+  return { store, positions, layer, strand, colour, alpha }
 }
 
 describe('LinkLayer strands', () => {
@@ -45,5 +49,18 @@ describe('LinkLayer strands', () => {
     layer.sync(store, positions, true)
     expect(strand(0)).toEqual([0, 0, 0, 0, 0, 0])
     expect(strand(1).some((v) => v !== 0)).toBe(true)
+  })
+
+  it('draw each strand at its relation\'s opacity, at both ends, and fully opaque until told otherwise', () => {
+    const { store, positions, layer, alpha } = setup()
+    layer.sync(store, positions, true)
+    expect([alpha(0), alpha(1)]).toEqual([[1, 1], [1, 1]])
+    expect(store.setLinkOpacity('a→b', [0.25, 1])).toBe(true)
+    expect(store.setLinkOpacity('a→b', [0.25, 1])).toBe(false)
+    layer.sync(store, positions, true)
+    expect([alpha(0), alpha(1)]).toEqual([[0.25, 0.25], [1, 1]])
+    store.setLinkOpacity('a→b', 2)
+    layer.sync(store, positions, true)
+    expect(alpha(0)).toEqual([1, 1])
   })
 })
