@@ -9,7 +9,7 @@ afterEach(() => { vi.unstubAllGlobals(); forgetStartup() })
 describe('the page\'s start-up read', () => {
 
   it('reads the oracles, featured contexts and lessons in one request, and a later re-read goes to the oracles', async () => {
-    const fetch = vi.fn(async (url: string) => new Response(JSON.stringify({ contractVersion: '8', oracles: [], featured: [{ oracle: 'o', context: 'c' }], lessons: [], from: url })))
+    const fetch = vi.fn(async (url: string) => new Response(JSON.stringify({ contractVersion: '9', oracles: [], featured: [{ oracle: 'o', context: 'c' }], lessons: [], from: url })))
     vi.stubGlobal('fetch', fetch)
     const [oracles, featured, lessons] = await Promise.all([startupOracles(), fetchFeatured(), fetchLessons()])
     expect(oracles.manifests).toEqual([])

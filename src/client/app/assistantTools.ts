@@ -1,4 +1,5 @@
-import { DetailsDocument, Manifest, OpenFeedAnswer, OpenFeedRequest, RunIntentAnswer, RunIntentRequest, checkParams } from '../../contract'
+import { ConfirmResult, DetailsDocument, Manifest, OpenFeedAnswer, OpenFeedRequest, RunIntentAnswer, RunIntentRequest, checkParams } from '../../contract'
+import { DECLINED } from '../viewmodel/actions'
 import { askable } from '../viewmodel/composition'
 import { EntityRef, isNodeRef, refKey } from '../viewmodel/refs'
 import type { LogEntry } from '../viewmodel/EventLog'
@@ -9,6 +10,8 @@ export interface AssistantToolDeps {
   commands: SceneCommands
   open(request: OpenFeedRequest): Promise<OpenFeedAnswer>
   runIntent(request: RunIntentRequest): Promise<RunIntentAnswer>
+  settle(confirm: ConfirmResult, label: string): Promise<RunIntentAnswer>
+  cancel(token: string): void
   feed(): string | undefined
   manifests(): Manifest[]
   contextKey(): string | undefined
@@ -57,8 +60,9 @@ const compactDocument = (details: DetailsDocument): unknown => details.sections.
  * @description The assistant's tool executor: each page tool through the scene command seam, each server tool
  *              through the viewer's own action path. Arguments arrive checked and with handles resolved; results go
  *              back compact, with entities named by handle. A view change reports the view before it, so it can be
- *              undone. Reads go as the assistant's, under its own budget, and only the server's own entities are asked
- *              of it.
+ *              undone. Reads and writes go as the assistant's, under its own budget, and only the server's own entities
+ *              are asked of it. A write it proposes runs only if the viewer agrees on the same card their own writes
+ *              use; a read the server answers with a confirmation (the operator treats it as a write) is cancelled.
  */
 
 export const assistantTools = (deps: AssistantToolDeps): ToolExecutor => {
@@ -81,8 +85,18 @@ export const assistantTools = (deps: AssistantToolDeps): ToolExecutor => {
       if (wait > 0) { await sleep(wait) }
       lastRead = now()
       const target = call.ref ? (isNodeRef(call.ref) ? { node: call.ref.node } : { link: { ...call.ref.link } }) : { scene: true as const }
-      const answer = await deps.runIntent({ feed, intent: call.args.action as string, target, params: (call.args.params as Record<string, unknown>) ?? {}, by: 'assistant' })
+      const action = call.args.action as string
+      const asked = await deps.runIntent({ feed, intent: action, target, params: (call.args.params as Record<string, unknown>) ?? {}, by: 'assistant' })
+      if (asked.ok && asked.result.type === 'confirm' && call.spec.id !== 'propose_write') {
+        deps.cancel(asked.result.token)
+        return refuse(`${action} is a write here: propose it with propose_write, and the viewer decides`)
+      }
+      const label = clean(deps.manifests().flatMap((m) => m.contexts).flatMap((c) => c.intents ?? []).find((i) => i.intent === action)?.label ?? action, 100)
+      const answer = asked.ok && asked.result.type === 'confirm' ? await deps.settle(asked.result, label) : asked
+      if (!answer.ok && answer.reason === DECLINED) { return ok({ agreed: false }, `the viewer declined ${action}`) }
       if (!answer.ok) { return refuse(answer.reason) }
+      if (answer.result.type === 'confirm') { return refuse('the server asked for a second confirmation') }
+      if (call.spec.id === 'propose_write') { return ok({ agreed: true, ...(answer.result.type === 'message' ? { message: clean(answer.result.text, 2000) } : {}) }, `the viewer agreed to ${action}${answer.result.type === 'message' ? `: ${clean(answer.result.text, 200)}` : ''}`) }
       if (answer.result.type === 'details') { return ok({ sections: compactDocument(answer.result.details) }, `${call.args.action}: details`) }
       if (answer.result.type === 'delta') {
         const changed = answer.result.changed
@@ -176,6 +190,7 @@ export const assistantTools = (deps: AssistantToolDeps): ToolExecutor => {
         commands.home()
         return ok({ home: true }, 'moved the camera home')
       case 'run_read':
+      case 'propose_write':
         return read(call)
       case 'open_context':
         return openContext(call)

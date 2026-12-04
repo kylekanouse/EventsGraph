@@ -114,8 +114,53 @@ export type ActionCaller = 'viewer' | 'agent' | 'assistant'
 export const ACTION_DEADLINE_MS: number = 30000
 
 export type RunIntentAnswer =
-  | { ok: true, result: { type: 'details', details: DetailsDocument } | { type: 'delta', changed: number } | { type: 'message', text: string } }
+  | { ok: true, result: { type: 'details', details: DetailsDocument } | { type: 'delta', changed: number } | { type: 'message', text: string } | ConfirmResult }
   | { ok: false, reason: string }
+
+// A write is not run when asked: the server answers with the text the person agrees to and a single-use token, and
+// runs it only when the page sends the token back with confirmIntent before expiresAt.
+export type ConfirmResult = { type: 'confirm', token: string, text: string, expiresAt: string }
+
+const Token = z.string().min(1).max(100)
+
+export const ConfirmIntentRequestSchema = z.object({ token: Token }).strict()
+
+export const CancelIntentRequestSchema = z.object({ token: Token }).strict()
+
+export type ConfirmIntentRequest = z.infer<typeof ConfirmIntentRequestSchema>
+
+const CONFIRM_VALUE_CHARS: number = 100
+
+const CONFIRM_PLACEHOLDER = /\{(label|kind|attrs\.[A-Za-z0-9_-]{1,100}|params\.[A-Za-z0-9_-]{1,100})\}/g
+
+const plain = (value: unknown): string => {
+  const text = Array.isArray(value) ? value.map(plain).join(', ')
+    : value === undefined || value === null ? ''
+    : typeof value === 'object' ? JSON.stringify(value) : String(value)
+  const clean = [...text].map((c) => c.charCodeAt(0) > 0x1f && c.charCodeAt(0) !== 0x7f ? c : ' ').join('')
+  return clean.length > CONFIRM_VALUE_CHARS ? clean.slice(0, CONFIRM_VALUE_CHARS - 1) + '…' : clean
+}
+
+export interface ConfirmTarget { label?: string, id?: string, source?: string, target?: string, kind?: string, attrs?: Record<string, unknown> }
+
+/**
+ * renderConfirm
+ *
+ * @description The text a person agrees to before a write runs: the source's confirm with {label}, {kind},
+ *              {attrs.<key>} and {params.<key>} filled in as plain text, each value cut to 100 characters; other
+ *              braces stay as written. A write the source did not declare one for (an operator made it a write)
+ *              gets a text naming the intent, its target and its params.
+ */
+
+export const renderConfirm = (intent: Pick<Intent, 'label' | 'confirm'>, target: ConfirmTarget | undefined, params: Record<string, unknown>): string => {
+  const label = target ? target.label ?? target.id ?? (target.source !== undefined ? `${target.source} → ${target.target}` : '') : ''
+  const text = intent.confirm
+    ? intent.confirm.replace(CONFIRM_PLACEHOLDER, (_match, name: string) => plain(
+      name === 'label' ? label : name === 'kind' ? target?.kind
+        : name.startsWith('attrs.') ? target?.attrs?.[name.slice(6)] : params[name.slice(7)]))
+    : `${intent.label} on ${target ? plain(label) : 'the whole scene'}${Object.keys(params).length ? `, with ${Object.entries(params).map(([key, value]) => `${key} ${plain(value)}`).join(', ')}` : ''}. This changes data at the source.`
+  return text.slice(0, DEFAULT_LIMITS.maxTextLength)
+}
 
 export type TemplateVars = Record<string, string | number | boolean | undefined>
 

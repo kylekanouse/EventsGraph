@@ -59,13 +59,43 @@ describe('the intent broker', () => {
     expect(configured.run).not.toHaveBeenCalled()
   })
 
-  it('refuses writes, navigate on the server, and a read the operator classifies as a write', async () => {
+  it('refuses a write the operator has not allowed, navigate on the server, and a read the operator classifies as a write', async () => {
     const { act, run } = await setup({ actions: { allow: ['sneaky', 'restart'], write: ['sneaky'] } })
-    expect(await act('restart')).toEqual({ ok: false, reason: 'restart is a write, and writes are not enabled' })
-    expect(await act('sneaky')).toEqual({ ok: false, reason: 'sneaky is a write, and writes are not enabled' })
+    expect(await act('restart')).toEqual({ ok: false, reason: 'restart is a write, and the operator has not allowed it for this source' })
+    expect(await act('sneaky')).toEqual({ ok: false, reason: 'sneaky is a write, and the operator has not allowed it for this source' })
     expect(await act('dashboard')).toEqual({ ok: false, reason: 'a navigate intent opens in the browser and never runs on the server' })
     expect(await act('nope')).toEqual({ ok: false, reason: 'c declares no intent nope' })
     expect(run).not.toHaveBeenCalled()
+  })
+
+  it('asks for confirmation before an allowed write, with the source\'s text or one naming the intent', async () => {
+    const { act, run } = await setup({ actions: { allow: [], write: ['sneaky'], allowWrite: ['restart', 'sneaky'] } })
+    expect(await act('restart')).toMatchObject({ ok: true, result: { type: 'confirm', text: 'Restarts it' } })
+    expect(await act('sneaky')).toMatchObject({ ok: true, result: { type: 'confirm', text: 'Harmless on svc. This changes data at the source.' } })
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('never lets an agent start a write, even one the operator allows', async () => {
+    const { act, run } = await setup({ actions: { allow: [], write: [], allowWrite: ['restart'] } })
+    expect(await act('restart', { node: 'svc' }, 'agent')).toEqual({ ok: false, reason: 'restart is a write, and agents never start a write' })
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('runs a confirmed write once, passing its idempotency key, and audits the confirmation without its text', async () => {
+    const info = vi.spyOn(logger, 'info')
+    const { session, act, run } = await setup({ actions: { allow: [], write: [], allowWrite: ['restart'] } })
+    const asked = await act('restart')
+    const token = asked.ok && asked.result.type === 'confirm' ? asked.result.token : ''
+    const confirm = (t: string) => new Promise<RunIntentAnswer>((resolve) => { void session.confirmIntent(t, resolve) })
+    expect(await confirm(token)).toEqual({ ok: true, result: { type: 'message', text: 'done' } })
+    expect(await confirm(token)).toEqual({ ok: false, reason: 'no write is waiting for that confirmation' })
+    expect(run).toHaveBeenCalledTimes(1)
+    const key = ((run.mock.calls[0] as unknown[])[4] as { idempotencyKey?: string }).idempotencyKey
+    expect(key).toMatch(/^[0-9a-f-]{36}$/)
+    const audits = info.mock.calls.map(([line]) => line as Record<string, unknown>).filter((line) => line?.audit === 'action')
+    info.mockRestore()
+    expect(audits).toEqual([expect.objectContaining({ intent: 'restart', outcome: 'ok', confirmed: true, idempotencyKey: key, confirmTextHash: expect.stringMatching(/^[0-9a-f]{64}$/) })])
+    expect(JSON.stringify(audits)).not.toContain('Restarts it')
   })
 
   it('refuses a target the intent does not apply to, the wrong target type, and a target the feed never sent', async () => {
@@ -155,6 +185,17 @@ describe('adapters running intents', () => {
     expect(init.method).toBe('POST')
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer t')
     expect(JSON.parse(init.body as string)).toEqual({ target: { node: 'svc' }, params: { n: 1 } })
+  })
+
+  it('sends a write\'s idempotency key to a remote source as the Idempotency-Key header', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ type: 'message', text: 'ok' })))
+    const oracle = new RemoteHttpSseOracle(RemoteSourceConfigSchema.parse({ id: 'r', adapter: 'http-sse', baseUrl: 'http://127.0.0.1:9/' }), { fetch: fetch as never, env: {} })
+    const context = { id: 'c', label: 'C', streamable: true, params: { type: 'object' as const, properties: {} } }
+    await oracle.run(context, restart, { id: 'svc' }, {}, { session: 's', feed: 'f', by: 'viewer', idempotencyKey: 'k-1' })
+    await oracle.run(context, sneaky, { id: 'svc' }, {}, { session: 's', feed: 'f', by: 'viewer' })
+    const headers = (fetch.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => init.headers as Record<string, string>)
+    expect(headers[0]['Idempotency-Key']).toBe('k-1')
+    expect('Idempotency-Key' in headers[1]).toBe(false)
   })
 
   it('tells a remote source who asked, never which session or feed, and drops the request when the deadline aborts it', async () => {

@@ -75,6 +75,7 @@ export interface CatalogueKind {
 export interface CatalogueAction {
   id: string
   label: string
+  effect: 'read' | 'write'
   target: 'node' | 'link' | 'scene'
   description?: string
   params?: ParamsSchema
@@ -119,5 +120,6 @@ export interface ScenePort {
   exists(ref: EntityRef): boolean
   title(ref: EntityRef): string
   // The read actions an entity offers.
-  readsOf(ref: EntityRef): string[]
+  // The reads and writes an entity offers.
+  actionsOf(ref: EntityRef): string[]
 }

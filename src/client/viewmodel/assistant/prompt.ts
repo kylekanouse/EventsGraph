@@ -48,7 +48,7 @@ export const exampleParams = (schema: ParamsSchema, budget: number = EXAMPLE_CHA
 // A pure function of the schema, so the prompt stays byte-stable while the context is open.
 export const exampleCall = (action: CatalogueAction): string | undefined => {
   if (!action.params || !Object.keys(action.params.properties).length) { return undefined }
-  const head = `run_read {"action":${JSON.stringify(action.id)}${action.target === 'scene' ? '' : `,"${action.target}":"<handle>"`},"params":`
+  const head = `${action.effect === 'write' ? 'propose_write' : 'run_read'} {"action":${JSON.stringify(action.id)}${action.target === 'scene' ? '' : `,"${action.target}":"<handle>"`},"params":`
   return `${head}${exampleParams(action.params, EXAMPLE_CHARS - head.length - 1)}}`
 }
 
@@ -64,7 +64,8 @@ export const catalogueBlock = (catalogue: ContextCatalogue): string => [
   line('Kinds of node (kind = label)', catalogue.kinds.map((k) => `${k.kind} = ${clean(k.label, 80)}`)),
   line('Relations', catalogue.relations.map((r) => `${r.kind} = ${clean(r.label, 80)}`)),
   line('Kinds of event (kind = label)', catalogue.events.map((e) => `${e.kind} = ${clean(e.label, 80)}`)),
-  line('Read actions (id: label, target)', catalogue.actions.map(readLine)),
+  line('Read actions (id: label, target)', catalogue.actions.filter((a) => a.effect === 'read').map(readLine)),
+  line('Write actions, proposed with propose_write; the viewer agrees or declines each (id: label, target)', catalogue.actions.filter((a) => a.effect === 'write').map(readLine)),
   line('Views (id = label)', catalogue.views.map((v) => `${v.id} = ${clean(v.label, 80)}`)),
   line('Contexts that can be opened with open_context', catalogue.sources.map((s) => `oracle ${s.oracle}, context ${s.context} (${clean(s.label, 80)})`)),
   '</context>',

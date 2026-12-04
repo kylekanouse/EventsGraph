@@ -14,6 +14,8 @@ export interface Subscriber {
   by?: ActionCaller
   // Aborted when the session's deadline for an action passes.
   signal?: AbortSignal
+  // One per agreement to a write, so a source can run it once however often it is sent.
+  idempotencyKey?: string
 }
 
 export const subscriberKey = (subscriber: Subscriber): string => `${subscriber.session}/${subscriber.feed}`

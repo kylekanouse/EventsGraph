@@ -1,4 +1,4 @@
-import { Manifest, OpenFeedAnswer, OpenFeedRequest, RunIntentAnswer, RunIntentRequest } from '../../contract'
+import { ConfirmResult, Manifest, OpenFeedAnswer, OpenFeedRequest, RunIntentAnswer, RunIntentRequest } from '../../contract'
 import type ProviderDirectory from '../assistant/directory'
 import { OPENROUTER, listOpenRouterModels, openRouterConnection, openRouterProvider } from '../assistant/openrouter'
 import { finishSignIn, signInUrl } from '../assistant/oauth'
@@ -20,6 +20,9 @@ export interface AssistantDeps {
   directory: ProviderDirectory
   open(request: OpenFeedRequest): Promise<OpenFeedAnswer>
   runIntent(request: RunIntentRequest): Promise<RunIntentAnswer>
+  // Shows a write the assistant proposed and answers once the viewer decides.
+  settle(confirm: ConfirmResult, label: string): Promise<RunIntentAnswer>
+  cancel(token: string): void
   feed(): string | undefined
   manifests(): Manifest[]
   contextKey(): string | undefined
@@ -89,7 +92,7 @@ const catalogueOf = (deps: AssistantDeps): ContextCatalogue => {
     kinds: (context?.kinds?.node ?? []).map((k) => ({ kind: k.kind, label: meaning.kindLabel(k.kind), plural: meaning.kindLabel(k.kind, true) })),
     relations: (context?.kinds?.link ?? []).map((k) => ({ kind: k.kind, label: k.label ?? k.kind })),
     events: (context?.kinds?.activity ?? []).map((k) => ({ kind: k.kind, label: k.label ?? k.kind })),
-    actions: (context?.intents ?? []).filter((intent) => intent.effect === 'read' && intent.intent !== 'describe').map((intent) => ({ id: intent.intent, label: intent.label, target: intent.target ?? 'node', ...(intent.description ? { description: intent.description } : {}), ...(intent.params ? { params: intent.params } : {}) })),
+    actions: (context?.intents ?? []).filter((intent) => intent.effect !== 'navigate' && intent.intent !== 'describe').map((intent) => ({ id: intent.intent, label: intent.label, effect: intent.effect as 'read' | 'write', target: intent.target ?? 'node', ...(intent.description ? { description: intent.description } : {}), ...(intent.params ? { params: intent.params } : {}) })),
     views: deps.views().options.map(({ id, label }) => ({ id, label })),
     sources: deps.manifests().flatMap((manifest) => manifest.contexts.map((c) => ({ oracle: manifest.oracle.id, context: c.id, label: `${manifest.oracle.label}: ${c.label}` }))),
   }
@@ -158,12 +161,12 @@ export const createAssistant = (deps: AssistantDeps): AssistantControls & { disp
     },
     exists: (ref) => deps.commands.exists(ref),
     title: (ref) => deps.entityTitle(ref),
-    readsOf: (ref) => deps.commands.exists(ref) ? deps.details(ref).actions.filter((action) => action.effect === 'read').map((action) => action.id) : [],
+    actionsOf: (ref) => deps.commands.exists(ref) ? deps.details(ref).actions.filter((action) => action.effect !== 'navigate').map((action) => action.id) : [],
   }
 
   const conversation = new Conversation({
     scene,
-    tools: assistantTools({ commands: deps.commands, open: deps.open, runIntent: deps.runIntent, feed: deps.feed, manifests: deps.manifests, contextKey: deps.contextKey }),
+    tools: assistantTools({ commands: deps.commands, open: deps.open, runIntent: deps.runIntent, settle: deps.settle, cancel: deps.cancel, feed: deps.feed, manifests: deps.manifests, contextKey: deps.contextKey }),
   })
   conversation.describe = describeCall(deps)
 

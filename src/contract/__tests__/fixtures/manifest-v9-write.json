@@ -1,0 +1,20 @@
+{
+  "contractVersion": "9",
+  "oracle": { "id": "mesh", "label": "Service mesh" },
+  "contexts": [
+    {
+      "id": "topology",
+      "label": "Topology",
+      "streamable": true,
+      "kinds": { "node": [{ "kind": "service", "label": "Service" }] },
+      "intents": [
+        { "intent": "describe", "label": "Describe", "on": "service", "effect": "read", "result": "details" },
+        {
+          "intent": "acknowledge", "label": "Acknowledge", "on": "service", "effect": "write", "result": "message",
+          "params": { "type": "object", "properties": { "note": { "type": "string", "maxLength": 200 } } },
+          "confirm": "Acknowledge the alert on {label} ({kind}), owned by {attrs.owner}, with the note \"{params.note}\""
+        }
+      ]
+    }
+  ]
+}

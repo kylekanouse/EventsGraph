@@ -113,7 +113,11 @@ export default class RemoteHttpSseOracle implements OracleAdapter {
     const response = await this._fetch(`/eventsgraph/v2/contexts/${encodeURIComponent(context.id)}/actions/${encodeURIComponent(intent.intent)}`, {
       method: 'POST',
       // Who asked, so a source may answer an assistant more briefly or refuse an agent; never which session or feed.
-      headers: this._headers({ 'Content-Type': 'application/json', Accept: 'application/json', ...(subscriber?.by ? { 'EventsGraph-Caller': subscriber.by } : {}) }),
+      headers: this._headers({
+        'Content-Type': 'application/json', Accept: 'application/json',
+        ...(subscriber?.by ? { 'EventsGraph-Caller': subscriber.by } : {}),
+        ...(subscriber?.idempotencyKey ? { 'Idempotency-Key': subscriber.idempotencyKey } : {}),
+      }),
       body: JSON.stringify({ target: ref, params } satisfies SourceIntentRequest),
     }, subscriber?.signal)
     if (!response.ok) { throw new Error(`${intent.intent} answered ${response.status}`) }

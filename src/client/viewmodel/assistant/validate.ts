@@ -11,7 +11,7 @@ export interface CheckScene {
   catalogue: ContextCatalogue
   facts: SceneFacts
   exists(ref: EntityRef): boolean
-  readsOf(ref: EntityRef): string[]
+  actionsOf(ref: EntityRef): string[]
 }
 
 const list = (items: string[]): string => items.length ? items.join(', ') : 'none'
@@ -80,18 +80,24 @@ export const checkToolCall = (spec: ToolSpec, raw: unknown, handles: HandleTable
       if (!views.includes(args.view as string)) { return { ok: false, reason: views.length ? `no view ${String(args.view)}; the views are ${list(views)}` : 'this context has no views to choose from' } }
       break
     }
-    case 'run_read': {
+    case 'run_read':
+    case 'propose_write': {
+      const effect = spec.id === 'run_read' ? 'read' : 'write', noun = effect === 'read' ? 'reads' : 'writes'
+      const declared = scene.catalogue.actions.filter((candidate) => candidate.effect === effect)
       const action = scene.catalogue.actions.find((candidate) => candidate.id === args.action)
-      if (!action) { return { ok: false, reason: `no read action ${String(args.action)}; the reads are ${list(scene.catalogue.actions.map((a) => a.id))}` } }
+      if (action && action.effect !== effect) {
+        return { ok: false, reason: effect === 'read' ? `${action.id} is a write: propose it with propose_write, and the viewer decides` : `${action.id} is a read: call run_read` }
+      }
+      if (!action) { return { ok: false, reason: declared.length ? `no ${effect} action ${String(args.action)}; the ${noun} are ${list(declared.map((a) => a.id))}` : `this context declares no ${noun}` } }
       const target = ref ? ('node' in ref ? 'node' : 'link') : 'scene'
       if (action.target !== target) { return { ok: false, reason: `${action.id} runs on ${action.target === 'scene' ? 'the whole scene, with no node or link' : `a ${action.target}; give its handle`}` } }
-      if (ref && !scene.readsOf(ref).includes(action.id)) {
-        const offered = scene.readsOf(ref)
-        return { ok: false, reason: `${action.id} does not apply to ${handle}; ${offered.length ? `it offers ${list(offered)}` : 'it offers no reads'}` }
+      if (ref && !scene.actionsOf(ref).includes(action.id)) {
+        const offered = scene.actionsOf(ref).filter((id) => declared.some((a) => a.id === id))
+        return { ok: false, reason: `${action.id} does not apply to ${handle}; ${offered.length ? `it offers ${list(offered)}` : `it offers no ${noun}`}` }
       }
       const schema = action.params ?? EMPTY_PARAMS_SCHEMA
       const params = checkParams(schema, (args.params as Record<string, unknown> | undefined) ?? {})
-      if (!params.ok) { return { ok: false, reason: `${params.reason}. Call run_read with params: ${exampleParams(schema, undefined, [params.param])}` } }
+      if (!params.ok) { return { ok: false, reason: `${params.reason}. Call ${spec.id} with params: ${exampleParams(schema, undefined, [params.param])}` } }
       args.params = params.params
       break
     }

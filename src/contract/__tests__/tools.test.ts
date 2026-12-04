@@ -37,10 +37,15 @@ describe('the tool contract', () => {
     }
   })
 
-  it('offers the assistant no write, no closing of feeds and no way to reach an arbitrary URL', () => {
+  it('lets the assistant only propose a write, and offers it no closing of feeds and no way to reach an arbitrary URL', () => {
     const names = toolsFor('assistant').map((spec) => spec.assistant.name)
     expect(names).not.toEqual(expect.arrayContaining(['close_feed']))
-    expect(names.filter((name) => /write|navigate|url|close|add/.test(name))).toEqual([])
+    expect(names.filter((name) => /write|navigate|url|close|add/.test(name))).toEqual(['propose_write'])
+    expect(toolsFor('assistant').filter((spec) => spec.risk === 'write').map((spec) => spec.id)).toEqual(['propose_write'])
+  })
+
+  it('offers agents no write', () => {
+    expect(toolsFor('mcp').filter((spec) => spec.risk === 'write' || /write/.test(spec.mcp.name))).toEqual([])
   })
 
   it('marks what changes data as consequential and only view changes as view', () => {

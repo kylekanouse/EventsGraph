@@ -3,6 +3,7 @@ import { Box } from '@mui/material'
 import IHUDProps from '../../domain/IHUDProps'
 import StatusBar from '../hud/StatusBar'
 import Toasts from '../hud/Toasts'
+import ConfirmCard from '../hud/ConfirmCard'
 import ContextPanel from '../hud/ContextPanel'
 import HoverCard from '../hud/HoverCard'
 import EventDock from '../hud/EventDock'
@@ -75,6 +76,7 @@ const HUD = ({ onRequestControlsUpdate, room, selectedRequest, viewer }: IHUDPro
       )}
       {viewer && <HoverCard viewer={viewer} />}
       {viewer && <Toasts viewer={viewer} />}
+      {viewer && <ConfirmCard viewer={viewer} />}
     </div>
   )
 }

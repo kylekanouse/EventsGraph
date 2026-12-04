@@ -20,6 +20,9 @@ const FieldPolicy = FieldPolicyObject.default({})
 // Read actions this source may run, and actions to treat as writes. Nothing by default.
 const ActionPolicy = z.object({ allow: Keys.default([]), write: Keys.default([]) }).strict().default({ allow: [], write: [] })
 
+// A remote source's writes may also be allowed, each only after a person agrees to it. None by default.
+const RemoteActionPolicy = z.object({ allow: Keys.default([]), write: Keys.default([]), allowWrite: Keys.default([]) }).strict().default({ allow: [], write: [], allowWrite: [] })
+
 // Events Graph calls only the base URLs listed here, never one a browser supplies.
 export const RemoteSourceConfigSchema = z.object({
   id: SourceId,
@@ -34,7 +37,7 @@ export const RemoteSourceConfigSchema = z.object({
   maxReconnects: z.number().int().nonnegative().max(100).default(5),
   // attrs keys that may reach the browser; every other attrs key is dropped. None by default.
   fieldPolicy: FieldPolicy,
-  actions: ActionPolicy,
+  actions: RemoteActionPolicy,
 }).strict()
 
 const JmesPath = z.string().min(1).max(2000).refine((expression) => {

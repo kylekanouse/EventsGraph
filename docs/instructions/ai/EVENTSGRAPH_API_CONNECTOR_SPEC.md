@@ -84,7 +84,7 @@ through nodes by kind, and filter by kind.
 ## 4. The graph contract
 
 Schemas: `src/contract/schemas.ts`, `manifest.ts`, `semantics.ts`, `ontology.ts`, `params.ts`, `encoding.ts`,
-`graphRules.ts`, `requests.ts`, `actions.ts`, `provenance.ts`, `facets.ts`, `assistant.ts`. This is contract version 8.
+`graphRules.ts`, `requests.ts`, `actions.ts`, `provenance.ts`, `facets.ts`, `assistant.ts`. This is contract version 9.
 
 **Versions.** Every object is strict, so any key or message a reader does not know makes the whole thing invalid.
 The rules follow from that:
@@ -99,10 +99,12 @@ The rules follow from that:
   alone; a node's `color` is drawn only for types the operator marks with `nativeColours`. Version 8 makes provenance
   a node field (§4.1) and makes intents the one declaration of what can be asked (§4.6): a context declares `intents`
   in place of `actions`, the viewer sends `runIntent` in place of `runAction`, and the agent tool `run_intent` takes
-  over `run_action`.
-- **The server accepts sources declaring `'2'` to `'8'`**, translates older manifests to version 8 at the port
-  (`src/server/sources/legacy.ts`), and speaks only version 8 to viewers: every message envelope and every served
-  manifest says `'8'`. An older context's `actions` become the intents they are, without loss. A size rule that sizes
+  over `run_action`. Version 9 runs writes behind a person's agreement (§4.8): `runIntent` may answer with a
+  `confirm` result, the viewer sends `confirmIntent` or `cancelIntent` (§7), and an intent request to a remote source
+  may carry `Idempotency-Key` (§5.1); manifests do not change.
+- **The server accepts sources declaring `'2'` to `'9'`**, translates older manifests to version 9 at the port
+  (`src/server/sources/legacy.ts`), and speaks only version 9 to viewers: every message envelope and every served
+  manifest says `'9'`. An older context's `actions` become the intents they are, without loss. A size rule that sizes
   one kind from one field becomes that kind's `magnitude`; every other profile channel is dropped, logged once per
   context and listed for the operator as a gap (§5.3).
 - **The viewer refuses a server on another version** before opening anything, and says which version each side
@@ -190,7 +192,7 @@ type Payload =
 A viewer receives **messages**: the same payload with an envelope that Events Graph assigns per viewer.
 
 ```ts
-type Message = { contractVersion: '8', feed: string, seq: number } & Payload
+type Message = { contractVersion: '9', feed: string, seq: number } & Payload
 
 type IdentityEvent = { type: 'merged' | 'split', from: string, into: string }   // node ids
 ```
@@ -234,7 +236,7 @@ with `feedRejected` (§7).
 
 ```ts
 type Manifest = {
-  contractVersion: '2' | '3' | '4' | '5' | '6' | '7' | '8'
+  contractVersion: '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
   oracle: { id: string, label: string, description?: string }
   contexts: Array<{
     id: string
@@ -433,14 +435,16 @@ type Intent = {
   pending result. The intent request names no session or feed (§5.1), so the source cannot tell which feed asked:
   what it sends later reaches every open feed of the context it sends on, and is shared, not the asker's alone.
 - **`describe`** is a reserved id: a read of `details` on a node or link, which the inspector asks for when it opens.
-- **`write`** is declared but Events Graph does not run writes yet.
+- **`write`** changes data at the source and answers like a read. It needs `confirm`, and runs only once a person has
+  agreed to that text (§4.8).
 - **Details document:** at most 12 sections, each `{ title, fields: [{ label, value, unit? }] }` (at most 50),
   `{ title, table: { columns, rows } }` (at most 20 columns and 200 rows), or `{ title, links: [{ title, url }] }` (at
   most 20, http(s) only).
 - **Who decides.** For a configured source, a read runs only if the operator lists its id in `actions.allow` in
-  `sources.json`; one listed in `actions.write` is treated as a write whatever the source declares. Built-in oracles'
-  reads run. Every attempt writes one audit line to the server log (`audit: 'action'`: session, oracle, context, feed,
-  intent, effect, target, parameter keys but not values, outcome, time).
+  `sources.json`; one listed in `actions.write` is treated as a write whatever the source declares. A write runs only
+  if it is also listed in `actions.allowWrite`, which only a remote source has (§4.8). Built-in oracles' reads run,
+  and their writes never do. Every attempt writes one audit line to the server log (`audit: 'action'`: session,
+  oracle, context, feed, intent, effect, target, parameter keys but not values, outcome, time).
 
 ### 4.7 Parameters
 
@@ -467,6 +471,46 @@ request menu with its form filled in from `p`. It never opens the context: the p
 *Get Graph*, and the server checks the parameters as it checks any request, so a link can ask for nothing a person
 could not type. A `p` that is not a JSON object is ignored, and the form starts from its defaults.
 
+### 4.8 Writes
+
+A write runs in two steps, so that what runs is what a person agreed to. The browser is not trusted to say who
+clicked; the server can still guarantee the text, the target and the parameters.
+
+1. The viewer sends `runIntent` for a write (§7). The server checks it as it checks a read, then renders the text the
+   person will agree to and keeps the prepared run, under a single-use token, for 60 seconds. It answers
+   `{ type: 'confirm', token, text, expiresAt }` and runs nothing.
+2. The page shows the text as it is. Agreeing sends `confirmIntent { token }`, and the server runs the prepared write
+   once: the target and parameters are the ones checked in step 1, since the confirmation carries only the token.
+   Declining sends `cancelIntent { token }`; a token that is never sent back expires.
+
+**The text.** It is the intent's `confirm`, with `{label}`, `{kind}`, `{attrs.<key>}` and `{params.<key>}` filled in
+from the target and the checked parameters as plain text: control characters become spaces and each value is cut to
+100 characters. Other braces stay as written. A read the operator lists in `actions.write` has no `confirm` of its
+own, so the text names the intent's label, its target and its parameters, and says it changes data at the source.
+`renderConfirm` in `src/contract/actions.ts` renders it.
+
+**What is refused.**
+
+| Refusal | When |
+| :-- | :-- |
+| `… is a write, and the operator has not allowed it for this source` | The intent is not in `actions.allowWrite` |
+| `… is a write, and agents never start a write` | An MCP agent asks (§8) |
+| `no write is waiting for that confirmation` | The token is unknown, used already, cancelled, replaced by a later write, or another session's |
+| `the confirmation expired; ask again` | More than 60 seconds have passed |
+| `that feed is no longer open` | The feed closed after the write was asked for |
+| `another write is still running` | The session has a write running; a write's slot is held until the source finishes, even after the deadline answered |
+| `… is a write, and a composite runs no writes` | A composite's member would run a write; composites offer no writes |
+
+A session has at most one write waiting; asking for another replaces it. Lessons never run writes. The in-app
+assistant can propose one, which the viewer agrees to or declines on the same card (§6.4); it can never be allowed for
+the rest of a conversation.
+
+**Who may write.** Only remote sources (§5.1), and only intents the operator lists in `actions.allowWrite`, empty by
+default. MCP, translated and in-process sources run no writes.
+
+**Audit.** A write's audit line adds `confirmed: true`, the `idempotencyKey` it was sent with, and `confirmTextHash`,
+the SHA-256 of the text agreed to. The text itself and parameter values are never logged.
+
 ## 5. Providing data
 
 There are four ways to provide data. All four go through the same feed boundary (§5.5).
@@ -491,7 +535,7 @@ were added. A remote source's messages carry its own declared version in their e
 | `GET /eventsgraph/v2/manifest` | A manifest (§4.6) |
 | `POST /eventsgraph/v2/contexts/{contextId}/query` | A snapshot message for the params in the JSON body. Used for contexts that do not stream |
 | `GET /eventsgraph/v2/contexts/{contextId}/feed?params=<url-encoded JSON>` | `text/event-stream`. Each event's `event:` is the message `type`, `id:` its `seq`, `data:` the message JSON. Starts with a snapshot |
-| `POST /eventsgraph/v2/contexts/{contextId}/actions/{intentId}` | For a context that declares read intents (or, before version 8, actions); the path keeps its name for every version: body `{ target: { node } \| { link: { source, target } } \| { scene: true }, params }`, answer `{ type: 'details', details }`, `{ type: 'delta', delta, at? }` or `{ type: 'message', text }`. Same auth, timeout and size limit as a query |
+| `POST /eventsgraph/v2/contexts/{contextId}/actions/{intentId}` | For a context that declares read or write intents (or, before version 8, actions); the path keeps its name for every version: body `{ target: { node } \| { link: { source, target } } \| { scene: true }, params }`, answer `{ type: 'details', details }`, `{ type: 'delta', delta, at? }` or `{ type: 'message', text }`. Same auth, timeout and size limit as a query |
 | `GET /eventsgraph/v2/health` | `{ "ok": true }`. Events Graph does not call it; it is for the operator's monitoring |
 
 **Reads have one deadline.** The server waits at most 30 s for an intent's answer (`ACTION_DEADLINE_MS` in
@@ -501,12 +545,16 @@ can only make the wait shorter. The viewer waits 5 s longer than the server, so 
 Long work belongs in a query or a feed, or in a long read that answers at once and sends its result on the feed
 (§4.6).
 
+**Writes are sent once per agreement.** A write's request carries `Idempotency-Key`, a fresh value for each
+agreement. A source should answer a key it has seen with its first answer and do nothing again, so that a request
+repeated on the way changes nothing twice. Events Graph does not retry a write itself.
+
 **Who asked.** An intent request carries `EventsGraph-Caller: viewer | agent | assistant`. A source may ignore it, or
 use it to answer an assistant more briefly or refuse an agent; the body is unchanged. Events Graph never sends a
 session or feed id, which would let a source link one viewer's requests together.
 
 **The published contract.** A running Events Graph serves the port contract as JSON Schema (draft 2020-12) at
-`/contract/v8/`: `manifest.schema.json`, `source-message.schema.json`, `intent-request.schema.json`,
+`/contract/v9/`: `manifest.schema.json`, `source-message.schema.json`, `intent-request.schema.json`,
 `intent-result.schema.json` and `details-document.schema.json`, generated from `src/contract` by `npm run
 build:contract-schemas` and kept in step with it by a test. They describe what a source may send. Rules across fields,
 such as which contract version may declare intents, and the graph rules (§4.5) are not expressible there.
@@ -557,7 +605,7 @@ browser supplies.
 | `maxMessagesPerSecond` | Payload rate limit (§5.5) | 200 |
 | `maxReconnects` | Reconnects before the feed fails with `source-unavailable` | 5 |
 | `fieldPolicy` | `attrs` keys allowed through, per node, link and activity | none |
-| `actions` | `{ allow: [ids], write: [ids] }`: reads that may run, and actions to treat as writes | none |
+| `actions` | `{ allow: [ids], write: [ids], allowWrite: [ids] }`: reads that may run, intents to treat as writes, and writes that may run once a person agrees (§4.8) | none |
 
 A source that is down when Events Graph starts is retried, at most every 10 seconds, when the oracles are next
 listed.
@@ -1160,6 +1208,11 @@ treated the same way.
   request menu's is (§4.7); *Ask* checks the values with the same rules the server applies and sends them, and a
   refusal, the viewer's or the server's, stays on the form. A details answer shows below the buttons; any other answer
   becomes a note.
+- **Writes.** The panel lists the writes the context declares on the selected node or link beside its reads, marked as
+  writes and ending in *...*, whether or not the operator allows them; the server refuses one it does not. Choosing
+  one (after its form, if it takes parameters) shows a card with the server's text (§4.8), who asked, and until when
+  the agreement holds, with *Decline*, focused first, and *Agree*. Closing the card any other way declines. The answer
+  to an agreed write is shown as a read's is; a declined one leaves no note.
 - **Next / previous** (‹ › in the panel) step through visible nodes by title.
 - **Isolate** keeps the selected entity and its neighbours bright and dims the rest.
 - **Filter by kind** (the kind rows of the legend in the panel's Overview) hides nodes of a kind, with their links and
@@ -1182,15 +1235,16 @@ treated the same way.
   with *Prev*, a page turner, *Close* and *Next*. The panel stands 1 to 3 m away (never under 0.75 m), between 35°
   below and 10° above the horizon, inside the central field of view, and turns only about the vertical axis to face
   the viewer; it moves with the viewer's rig and updates its values in place. Choosing a row in *Links* selects that
-  entity; a row in *Actions* runs the action or opens its link, and one whose read takes parameters says *open on
-  desktop*. The trigger on empty space closes it. Hovering a node
+  entity; a row in *Actions* runs the action or opens its link, one whose read takes parameters says *open on
+  desktop*, and a write says *confirm on desktop*. The trigger on empty space closes it. Hovering a node
   shows a small tag beside it. Find is desktop only.
-- **Scene actions.** The Overview's *Scene* section lists every read the open context declares on the whole scene, in
-  the order it declares them: a button for one with no parameters, a menu for one whose only parameter is an
+- **Scene actions.** The Overview's *Scene* section lists every read and write the open context declares on the whole
+  scene, in the order it declares them: a button for one with no parameters, a menu for one whose only parameter is an
   enumeration, and a button that opens a form, as the panel's reads do, for one with other parameters. The answer
   shows as a note. Nothing is read from an intent's id, so the mathematics contexts' playback is simply these
-  controls. The headset's Layers page lists the same actions, one row per value of an enumerated one, and *open on
-  desktop* for one that needs a form.
+  controls. A write asks for agreement on the same card as the panel's. The headset's Layers page lists the same
+  actions, one row per value of an enumerated one, *open on desktop* for one that needs a form, and *confirm on
+  desktop* for a write.
 - **Travel.** When the viewer changes the view, each body the new space places moves from where it is to its new place
   over 900 ms, eased, instead of jumping; once it arrives, the camera turns to the selected node, so the viewer keeps
   hold of it. Data arriving, and a view chosen as a context opens, place bodies at once, so movement comes only from
@@ -1242,7 +1296,9 @@ warns at startup when that address is not loopback.
 | server → viewer | `feedMessage` | a message (§4.4) | — |
 | server → viewer | `feedRejected` | `{ feed, type, reason }` | — |
 | server → viewer | `feedEnded` | `{ feed, status: 'completed' \| 'failed' \| 'closed', reason? }` | — |
-| viewer → server | `runIntent` | `{ feed, intent, target, params?, by? }` | `{ ok: true, result: { type: 'details', details } \| { type: 'delta', changed } \| { type: 'message', text } }` or `{ ok: false, reason }` |
+| viewer → server | `runIntent` | `{ feed, intent, target, params?, by? }` | `{ ok: true, result: { type: 'details', details } \| { type: 'delta', changed } \| { type: 'message', text } \| { type: 'confirm', token, text, expiresAt } }` or `{ ok: false, reason }` |
+| viewer → server | `confirmIntent` | `{ token }` | as `runIntent`'s answer to a read |
+| viewer → server | `cancelIntent` | `{ token }` | `{ ok: boolean }` |
 | server → viewer | `feedHealth` | `{ feed, received, applied, invalid, rateLimited, rejected, lastPayloadAt?, sourceAt? }` | — |
 | server → viewer | `agentCommand` | a command (§8) | the page's answer |
 | viewer → server | `assistantOffer` | — | `{ offered: false }` or `{ offered: true, model, capabilities? }` |
@@ -1266,6 +1322,9 @@ warns at startup when that address is not loopback.
   most 4 runs going and start at most 5 a second. Runs the viewer's in-app assistant asks for carry
   `by: 'assistant'` and have a budget of their own, at most 2 running and 2 a second, so they never use up the
   viewer's; audit lines name `assistant` as the caller.
+- **Writes.** `runIntent` for a write answers with `confirm` and runs nothing; `confirmIntent` with that token runs it
+  once and answers as a read does, and `cancelIntent` frees it (§4.8). A confirmation that carries anything but the
+  token is refused.
 - **Model proxy.** When the operator sets `EVENTSGRAPH_ASSISTANT_MODEL_URL` and `EVENTSGRAPH_ASSISTANT_MODEL`, the
   server carries the in-app assistant's model calls to that endpoint (Ollama's chat API, or an OpenAI-compatible one
   with `EVENTSGRAPH_ASSISTANT_API=openai`), with the operator's key if one is set. `assistantModel` is answered at
@@ -1283,7 +1342,7 @@ warns at startup when that address is not loopback.
   feed, oracle, context, parameter keys but not values, the outcome, the reason for a refusal or failure, and how
   long the feed was open.
 
-**HTTP.** `GET /api/oracles` answers `{ contractVersion: '8', oracles: Manifest[], withheld, ontology }`: every oracle
+**HTTP.** `GET /api/oracles` answers `{ contractVersion: '9', oracles: Manifest[], withheld, ontology }`: every oracle
 that can be reached, with a valid manifest, its fields narrowed to the field policy (§5.5), and the effective
 ontology over them (§4.6). The viewer checks `contractVersion` before anything else and refuses a server that speaks
 another version, or does not say.
@@ -1315,7 +1374,7 @@ budgets and audit line as any other.
 later re-reads, such as for a context a source added since, go to `/api/oracles`. Every route under `/api` shares
 one rate limit (100 requests per 15 minutes per address).
 
-`GET /healthz`, outside `/api` and its rate limit, answers `{ ok: true, contract: '8', sources: { ready, total } }`
+`GET /healthz`, outside `/api` and its rate limit, answers `{ ok: true, contract: '9', sources: { ready, total } }`
 for a probe: how many sources have a manifest the server could read. It names no source, since it needs no token.
 
 ## 8. Agent control over MCP
@@ -1331,8 +1390,10 @@ An agent acts only on sessions whose viewer opened Events Graph with `?agent` in
 control on". With one such session, tools act on it; with several, they need its `session` id.
 
 The tools are described once, in `src/contract/tools.ts`, which the in-app assistant also reads. Each tool has a risk
-level: `read` (no effect), `view` (changes only the viewer's view) or `consequential` (loads data, calls a source, or
-adds to the viewer's overlay). A tool's descriptions name only tools offered to the same audience: an agent is
+level: `read` (no effect), `view` (changes only the viewer's view), `consequential` (loads data, calls a source, or
+adds to the viewer's overlay) or `write` (changes data at a source). Only the in-app assistant has a `write` tool,
+`propose_write`, which runs nothing until the viewer agrees on the write's card (§4.8); agents have none, and a write
+an agent asks for through `run_intent` is refused. A tool's descriptions name only tools offered to the same audience: an agent is
 pointed to `list_oracles`, the assistant to `list_sources`.
 
 | Tool | Does |
@@ -1375,7 +1436,7 @@ given: a room carries presence, never graph data. Join from the HUD's Room panel
 
 ```json
 {
-  "contractVersion": "8",
+  "contractVersion": "9",
   "oracle": { "id": "mesh", "label": "Service mesh" },
   "contexts": [{
     "id": "topology",
@@ -1463,3 +1524,5 @@ A viewer receives each with `"contractVersion": "6"`, its feed id and the next `
       (closeness, outcome, salience, direction): Events Graph draws and sounds them; there is no profile (§6.3).
 - [ ] Check it against the reference examples: `examples/remote-source/` or `examples/mcp-source/`.
 - [ ] For a remote source, run `npm run check-source -- <baseUrl>` until it says `conforms` (§5.1).
+- [ ] Declare anything that changes data as a `write` with a `confirm` a person can judge, never as a read, and answer
+      a repeated `Idempotency-Key` with the first answer (§4.8, §5.1). `check-source` never runs writes.

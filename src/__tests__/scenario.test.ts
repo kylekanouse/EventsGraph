@@ -96,7 +96,7 @@ describe('acceptance scenario: three sources, one language', () => {
   it('reads "who reports this" the same way on each: one provenance shape, the browser as one more source', () => {
     const out: Message[] = []
     const composer = new Composer((message) => out.push(message))
-    const at = (seq: number, graph: { nodes: Node[] }): Message => ({ contractVersion: '8', feed: 'quakes-live', seq, type: 'snapshot', graph: { ...graph, links: [] } })
+    const at = (seq: number, graph: { nodes: Node[] }): Message => ({ contractVersion: '9', feed: 'quakes-live', seq, type: 'snapshot', graph: { ...graph, links: [] } })
     composer.server(at(1, { nodes: [
       { id: 'Quake:q1', kind: 'Quake', attrs: { lat: 35.7, lon: 139.7, magnitude: 5.2 }, provenance: { sources: ['usgs', 'emsc'] } },
       { id: 'Quake:q2', kind: 'Quake', attrs: { lat: -33.4, lon: -70.6, magnitude: 6.1 }, provenance: { sources: ['usgs'], partial: true } },

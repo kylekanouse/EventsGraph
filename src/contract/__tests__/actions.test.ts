@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { DetailsDocumentSchema, IntentSchema, ManifestSchema, RunIntentRequestSchema, SourceManifestSchema, UriTemplateSchema, appliesTo, expandTemplate, expandsSafely, intentOf, templateVars } from '..'
+import { DetailsDocumentSchema, IntentSchema, ManifestSchema, RunIntentRequestSchema, SourceManifestSchema, UriTemplateSchema, appliesTo, expandTemplate, expandsSafely, intentOf, renderConfirm, templateVars } from '..'
 
 describe('intents', () => {
 
@@ -91,5 +91,30 @@ describe('intentOf', () => {
       .toEqual({ intent: 'open', label: 'Open', target: 'node', on: 'Quake', match: { 'attrs.inUsgs': true }, effect: 'navigate', url: 'https://example.org/{id}' })
     expect(intentOf({ id: 'all', label: 'All', target: 'scene', effect: 'read', result: 'message' })).toEqual({ intent: 'all', label: 'All', target: 'scene', effect: 'read', result: 'message' })
     ;[intentOf({ id: 'w', label: 'W', target: 'link', match: { 'attrs.x': 1 }, effect: 'write', result: 'message', confirm: 'Yes', description: 'd'.repeat(1500) })].forEach((intent) => expect(IntentSchema.safeParse(intent).success).toBe(true))
+  })
+})
+
+describe('renderConfirm', () => {
+
+  const write = { label: 'Acknowledge', confirm: 'Acknowledge {label} ({kind}, owned by {attrs.owner}) for {params.minutes} minutes?' }
+  const node = { id: 'db-1', label: 'Orders DB', kind: 'database', attrs: { owner: 'team-a' } }
+
+  it('fills in the label, kind, attributes and params as plain text', () => {
+    expect(renderConfirm(write, node, { minutes: 30 })).toBe('Acknowledge Orders DB (database, owned by team-a) for 30 minutes?')
+    expect(renderConfirm({ label: 'X', confirm: 'Close {label}' }, { source: 'a', target: 'b' }, {})).toBe('Close a → b')
+  })
+
+  it('leaves other braces as written, and a missing value empty', () => {
+    expect(renderConfirm({ label: 'X', confirm: 'Set {id} and {attrs.missing}{params.nope} in {json}' }, node, {})).toBe('Set {id} and  in {json}')
+  })
+
+  it('turns control characters into spaces and cuts each value to 100 characters', () => {
+    const text = renderConfirm({ label: 'X', confirm: '{params.note}|{label}' }, { label: 'a\nb\u0007c' }, { note: 'y'.repeat(150) })
+    expect(text).toBe('y'.repeat(99) + '…|a b c')
+  })
+
+  it('names the intent, target and params of a write the source gave no text for, or the whole scene', () => {
+    expect(renderConfirm({ label: 'Restart' }, node, { force: true, hosts: ['a', 'b'] })).toBe('Restart on Orders DB, with force true, hosts a, b. This changes data at the source.')
+    expect(renderConfirm({ label: 'Purge' }, undefined, {})).toBe('Purge on the whole scene. This changes data at the source.')
   })
 })

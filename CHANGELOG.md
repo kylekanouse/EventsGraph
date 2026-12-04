@@ -8,6 +8,17 @@ conventions.
 
 ### Changed
 
+- **Contract 9: writes behind a confirmation.** A write intent runs once a person agrees to the source's own
+  `confirm` text, which the server fills in from the target and parameters (`{label}`, `{kind}`, `{attrs.<key>}`,
+  `{params.<key>}`, as plain text) and binds to a single-use token that expires after 60 s. The viewer sends
+  `confirmIntent` or `cancelIntent`; nothing in the confirmation can change what runs. Only remote sources write, and
+  only intents the operator lists in the new `actions.allowWrite`, empty by default. Each request carries a fresh
+  `Idempotency-Key`, and a session runs one write at a time. Agents never start a write, lessons never run one, and
+  the in-app assistant can only propose one with `propose_write`, which the viewer agrees to or declines on the same
+  card. A composite refuses a member's read its operator treats as a write. Write audit lines add `confirmed`,
+  `idempotencyKey` and a hash of the text agreed to. Viewers on contract 8 must reload; sources declaring 2 to 8 keep
+  working. The example remote source adds an `acknowledge` write that answers a repeated `Idempotency-Key` with its
+  first answer, and `check-source` never runs writes.
 - **Every read can be asked from the HUD.** A read that declares `params`, on a node, a link or the scene, opens a
   form built from its schema, under the panel's buttons or the Overview's *Scene* section; the values are checked as
   the server checks them, and a refusal stays on the form. Scene reads whose parameters are not a single enumeration
@@ -72,7 +83,7 @@ conventions.
 
 ### Added
 
-- **The port contract as JSON Schema**, at `/contract/v8/` on a running server and in `public/contract/v8/`: the
+- **The port contract as JSON Schema**, at `/contract/v9/` on a running server and in `public/contract/v9/`: the
   manifest, source messages, the intent request and its result, and the details document. `npm run
   build:contract-schemas` regenerates them, and a test fails when they fall behind the contract.
 - **`npm run check-source -- <baseUrl>`** checks a remote source with the server's own adapter, boundary, graph rules

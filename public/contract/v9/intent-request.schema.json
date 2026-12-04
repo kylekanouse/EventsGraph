@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "/contract/v8/intent-request.schema.json",
-  "title": "Events Graph contract 8: Body Events Graph posts to /eventsgraph/v2/contexts/{context}/actions/{intent}",
+  "$id": "/contract/v9/intent-request.schema.json",
+  "title": "Events Graph contract 9: Body Events Graph posts to /eventsgraph/v2/contexts/{context}/actions/{intent}",
   "$comment": "Cross-field rules are not expressible here; run npm run check-source -- <baseUrl> for the full check.",
   "type": "object",
   "properties": {

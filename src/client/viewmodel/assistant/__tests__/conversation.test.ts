@@ -235,7 +235,7 @@ describe('Conversation checks', () => {
 
 describe('Conversation refusals', () => {
 
-  const withSearch = () => ({ ...catalogue(), actions: [...catalogue().actions, { id: 'search', label: 'Search', target: 'scene' as const, params: { type: 'object' as const, properties: { query: { type: 'string' as const }, limit: { type: 'integer' as const, default: 10 } }, required: ['query'] } }] })
+  const withSearch = () => ({ ...catalogue(), actions: [...catalogue().actions, { id: 'search', label: 'Search', effect: 'read' as const, target: 'scene' as const, params: { type: 'object' as const, properties: { query: { type: 'string' as const }, limit: { type: 'integer' as const, default: 10 } }, required: ['query'] } }] })
 
   const reasonOf = (request: { messages: Array<{ content: unknown }> }): string => JSON.parse(request.messages.at(-1)?.content as string).reason
 

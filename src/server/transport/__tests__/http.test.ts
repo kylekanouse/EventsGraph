@@ -39,7 +39,7 @@ describe('the oracles listing', () => {
   it('says the contract version, and serves the effective ontology with the manifests', async () => {
     const { base } = await serve(undefined, { version: '1.2.0', entities: [{ type: 'service', key: ['id'], label: 'Microservice' }] })
     const body = await (await fetch(`${base}/oracles`)).json()
-    expect(body.contractVersion).toBe('8')
+    expect(body.contractVersion).toBe('9')
     expect(body.oracles.map((m: { oracle: { id: string } }) => m.oracle.id)).toEqual(['demo'])
     expect(body.ontology).toMatchObject({ version: '1.2.0', entities: [{ type: 'service', label: 'Microservice', key: ['id'] }] })
   })
@@ -50,7 +50,7 @@ describe('readiness and start-up', () => {
   it('answers a probe with the contract and how many sources are read, naming none', async () => {
     const { base } = await serve(undefined)
     const body = await (await fetch(`${base.replace(/\/api$/, '')}/healthz`)).json()
-    expect(body).toEqual({ ok: true, contract: '8', sources: { ready: 1, total: 1 } })
+    expect(body).toEqual({ ok: true, contract: '9', sources: { ready: 1, total: 1 } })
   })
 
   it('is mounted on the app, outside the rate-limited /api', () => {

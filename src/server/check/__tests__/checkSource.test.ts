@@ -3,7 +3,12 @@ import net from 'net'
 import path from 'path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { checkSource, formatCheck } from '../checkSource'
-import { RemoteDeps } from '../../sources/RemoteHttpSseOracle'
+import { RunIntentAnswer } from '../../../contract'
+import RemoteHttpSseOracle, { RemoteDeps } from '../../sources/RemoteHttpSseOracle'
+import OracleRegistry from '../../sources/OracleRegistry'
+import { DEFAULT_POLICY } from '../../sources/boundary'
+import { RemoteSourceConfigSchema } from '../../sources/config'
+import Session from '../../session/Session'
 
 type Routes = Record<string, unknown>
 
@@ -116,10 +121,35 @@ describe('checkSource against the example remote source', () => {
 
   afterAll(() => { child?.kill() })
 
-  it('conforms: both contexts open and both reads answer what they declare', async () => {
+  it('conforms: both contexts open, both reads answer what they declare, and its write is never run', async () => {
     const check = await checkSource({ baseUrl: `http://127.0.0.1:${port}`, seconds: 1 })
     expect(check.exit).toBe(0)
+    expect(check.version).toBe('9')
     expect(check.contexts.map((c) => [c.context, c.opened, c.refused])).toEqual([['topology', true, 0], ['inventory', true, 0]])
-    expect(check.reads.map((r) => [r.intent, r.outcome, r.result])).toEqual([['describe', 'ok', 'details'], ['expand', 'ok', 'delta']])
+    expect(check.reads.map((r) => [r.intent, r.outcome, r.result ?? r.reason])).toEqual([['describe', 'ok', 'details'], ['expand', 'ok', 'delta'], ['acknowledge', 'skipped', 'only reads are run']])
+  }, 15000)
+
+  it('runs its write once per agreement, and answers a retried Idempotency-Key without acting again', async () => {
+    const baseUrl = `http://127.0.0.1:${port}`
+    const adapter = new RemoteHttpSseOracle(RemoteSourceConfigSchema.parse({ id: 'example', adapter: 'http-sse', baseUrl, actions: { allow: [], allowWrite: ['acknowledge'] } }), { fetch: (input, init) => fetch(input, init), env: {} })
+    await adapter.refresh()
+    const registry = new OracleRegistry()
+    registry.register(adapter, { ...DEFAULT_POLICY, actions: { allow: [], write: [], allowWrite: ['acknowledge'] } })
+    const session = new Session('s')
+    const sub = await session.open({ oracle: 'example', context: 'topology', params: { services: 3, rate: 0.2 } }, registry)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const asked = await new Promise<RunIntentAnswer>((resolve) => { void session.runIntent({ feed: sub?.feed as string, intent: 'acknowledge', target: { node: 'svc-1' }, params: { minutes: 15 } }, registry, resolve) })
+    expect(asked).toMatchObject({ ok: true, result: { type: 'confirm', text: 'Acknowledge the alerts on Service 1 for 15 minutes?' } })
+    const token = asked.ok && asked.result.type === 'confirm' ? asked.result.token : ''
+    const confirm = () => new Promise<RunIntentAnswer>((resolve) => { void session.confirmIntent(token, resolve) })
+    const first = await confirm()
+    expect(first).toMatchObject({ ok: true, result: { type: 'message', text: expect.stringMatching(/^Acknowledged the alerts on svc-1 for 15 minutes \(acknowledgement \d+\)\.$/) } })
+    expect(await confirm()).toEqual({ ok: false, reason: 'no write is waiting for that confirmation' })
+    session.closeAll()
+
+    const post = (key: string) => fetch(`${baseUrl}/eventsgraph/v2/contexts/topology/actions/acknowledge`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify({ target: { node: 'svc-2' }, params: {} }) }).then((r) => r.json())
+    const once = await post('retry-1')
+    expect(await post('retry-1')).toEqual(once)
+    expect(await post('retry-2')).not.toEqual(once)
   }, 15000)
 })

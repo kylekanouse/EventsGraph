@@ -1,0 +1,1 @@
+{ "contractVersion": "9", "feed": "f1", "seq": 5, "type": "delta", "delta": { "upsertNodes": [{ "id": "svc-1", "kind": "service", "attrs": { "status": "ok" } }] } }

@@ -41,8 +41,8 @@ URL options:
 
 With `ENABLE_ASSISTANT=true` in `src/server/.env` (read at build time), the HUD's left rail has an assistant that
 explains what the scene shows, including what the live stream brought (the last 500 entries of the event log), and
-moves around it: focus, filter, switch views, and, after asking you, run a read or open another context. It runs on
-a model you bring:
+moves around it: focus, filter, switch views, and, after asking you, run a read or open another context. It can
+propose a write, which runs only if you agree on the write's card. It runs on a model you bring:
 
 - **Ollama or LM Studio on your computer.** The page finds them at `127.0.0.1:11434` and `127.0.0.1:1234`; nothing
   leaves the computer. `ollama pull gemma4:26b` gives the model the assistant was measured with. A page served from
@@ -126,7 +126,9 @@ to their new places instead of jumping, and the camera then turns to the selecte
 
 Others are configured, not compiled:
 
-- **Remote sources** speak HTTP and server-sent events from their own process, in any language.
+- **Remote sources** speak HTTP and server-sent events from their own process, in any language. They are the only
+  sources whose writes can run: each one the operator lists in `actions.allowWrite`, once the person agrees to the
+  source's own description of it (spec, §4.8).
 - **MCP sources** are MCP servers whose tools and resources become contexts.
 
 - **Translated sources** are configuration only: polled JSON, a websocket or a JSON-lines file, read by JMESPath
@@ -154,7 +156,7 @@ every source, in `src/server/ontology.json` (template: `src/server/ontology.exam
 labels, merge rules and retention per type, which win over each source's own.
 
 To build a source, read [`docs/instructions/ai/EVENTSGRAPH_API_CONNECTOR_SPEC.md`](docs/instructions/ai/EVENTSGRAPH_API_CONNECTOR_SPEC.md):
-the graph contract (version 8), the source protocols, how data becomes the scene, the viewer protocol, agent control and rooms.
+the graph contract (version 9), the source protocols, how data becomes the scene, the viewer protocol, agent control and rooms.
 
 ## Code
 
@@ -196,7 +198,7 @@ npm run check-source -- http://127.0.0.1:8070   # a remote source, checked by th
 ```
 
 `check-source` exits 0 when the source conforms, 1 when anything was refused, and 2 when it could not be reached (spec,
-§5.1). The port contract is also published as JSON Schema under `public/contract/v8/`, served at `/contract/v8/`;
+§5.1). The port contract is also published as JSON Schema under `public/contract/v9/`, served at `/contract/v9/`;
 after changing a published schema, run `npm run build:contract-schemas`, or the tests fail.
 
 CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the structure honest. It fails if:
@@ -252,13 +254,14 @@ manifests knows every channel a profile could set, so none is dropped unreported
   font (others show as `?`).
 - Feed opens and intent runs are limited per connection, not per client: a client that reconnects starts with fresh
   budgets (spec, §7).
-- Write intents are declared in the contract but never run.
+- Writes run from remote sources only; MCP, translated and in-process sources declare none that run.
+- A write cannot be agreed to in a headset: its row says *confirm on desktop*. A read the operator treats as a write,
+  chosen in a headset, shows its card on the desktop page.
 - The operator's status-bar menu runs controls with no parameters or one enumerated parameter; others need the HTTP
   API.
 - A viewer's *Quakes nearby* answers last until their feed closes; nothing clears them sooner.
 - The operator's view overlays, assets, ontology and `sources.json` are read once at startup; changing them needs a
   restart. Only sources' own manifests can be re-read while running.
-- Intents run reads only; write intents wait for their gate.
 - A composite's members can only attach occurrences to their own nodes; a log that names another source's entities
   belongs in a translated source with that source as an input.
 - The operator menu names controls without their context, so two composites' controls read alike.

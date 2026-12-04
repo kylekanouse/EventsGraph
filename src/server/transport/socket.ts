@@ -1,5 +1,5 @@
 import { Server, Socket } from 'socket.io'
-import { FeedEnded, FeedRejected, OpenFeedAnswer, OpenFeedRequestSchema, RunIntentAnswer, RunIntentRequestSchema } from '../../contract'
+import { CancelIntentRequestSchema, ConfirmIntentRequestSchema, FeedEnded, FeedRejected, OpenFeedAnswer, OpenFeedRequestSchema, RunIntentAnswer, RunIntentRequestSchema } from '../../contract'
 import { logger } from '../platform/logger'
 import SessionRegistry from '../session/SessionRegistry'
 import Session, { ActionRunner, FeedOpener, SessionEvent } from '../session/Session'
@@ -58,6 +58,17 @@ export default (io: Server, opener: FeedOpener & ActionRunner, sessions: Session
         return
       }
       void session.runIntent(parsed.data, opener, (answer) => acknowledge(ack, answer), parsed.data.by ?? 'viewer')
+    })
+
+    socket.on('confirmIntent', (raw: unknown, ack?: unknown): void => {
+      const parsed = ConfirmIntentRequestSchema.safeParse(raw)
+      if (!parsed.success) { acknowledge<RunIntentAnswer>(ack, { ok: false, reason: 'Invalid request: a confirmation is its token alone' }); return }
+      void session.confirmIntent(parsed.data.token, (answer) => acknowledge(ack, answer))
+    })
+
+    socket.on('cancelIntent', (raw: unknown, ack?: unknown): void => {
+      const parsed = CancelIntentRequestSchema.safeParse(raw)
+      acknowledge(ack, { ok: parsed.success && session.cancelIntent(parsed.data.token) })
     })
 
     socket.on('closeFeed', (payload: { feed?: unknown } | undefined, ack?: unknown): void => {

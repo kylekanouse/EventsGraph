@@ -1,8 +1,9 @@
 import { z } from './zod'
 
 // read: no effect. view: changes only this viewer's view, and can be undone. consequential: loads data, calls a
-// source, or adds to the viewer's overlay.
-export type RiskLevel = 'read' | 'view' | 'consequential'
+// source, or adds to the viewer's overlay. write: changes data at a source, and runs only once the viewer agrees to
+// the source's own description of it.
+export type RiskLevel = 'read' | 'view' | 'consequential' | 'write'
 
 export type RunsIn = 'page' | 'server'
 
@@ -277,6 +278,19 @@ const build = (): ToolSpec[] => {
         description: 'Runs a read action the scene data lists, on a node, a link or the whole scene, and returns its answer; what it finds may join the viewer\'s view. Call it as soon as the viewer asks: the interface asks the viewer to confirm',
         input: z.object({
           action: z.string().max(100).describe('Action id from the scene data or get_details'),
+          node: NodeHandle.optional(),
+          link: LinkHandle.optional(),
+          params: Params.optional().describe('Parameters, per the action\'s parameters'),
+        }),
+      },
+    },
+    {
+      id: 'propose_write', title: 'Propose a write', risk: 'write', runsIn: 'server',
+      assistant: {
+        name: 'propose_write',
+        description: 'Proposes a write action the scene data lists, on a node, a link or the whole scene. The viewer is shown the source\'s own description of the change and agrees or declines; the result says which, and what the source answered. Propose one only when the viewer asks for that change',
+        input: z.object({
+          action: z.string().max(100).describe('Write action id from the scene data or get_details'),
           node: NodeHandle.optional(),
           link: LinkHandle.optional(),
           params: Params.optional().describe('Parameters, per the action\'s parameters'),

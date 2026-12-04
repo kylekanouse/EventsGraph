@@ -442,7 +442,7 @@ export default class Conversation {
     }
 
     if (!spec) { return refuse(`there is no tool ${call.name}; the tools are ${this._specs.map((s) => s.assistant.name).join(', ')}`) }
-    const checked = checkToolCall(spec, call.arguments, this._handles, { catalogue: this._scene.catalogue(), facts: this._scene.facts(), exists: (ref) => this._scene.exists(ref), readsOf: (ref) => this._scene.readsOf(ref) })
+    const checked = checkToolCall(spec, call.arguments, this._handles, { catalogue: this._scene.catalogue(), facts: this._scene.facts(), exists: (ref) => this._scene.exists(ref), actionsOf: (ref) => this._scene.actionsOf(ref) })
     if (!checked.ok) { return refuse(checked.reason) }
 
     const decision = this._policy.decide(spec.id, spec.risk)

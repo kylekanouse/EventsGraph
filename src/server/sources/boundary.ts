@@ -16,10 +16,12 @@ export interface BoundaryEvent {
 export type BoundaryReport = (event: BoundaryEvent) => void
 
 // Which declared actions may run. `allow` lists reads; `write` lists actions treated as writes whatever the source
-// declares. Without one, the source is code in this repository and its reads may run.
+// declares; `allowWrite` lists writes that may run once a person agrees. Without one, the source is code in this
+// repository and its reads may run.
 export interface ActionPolicy {
   allow: string[]
   write: string[]
+  allowWrite?: string[]
 }
 
 export interface SourcePolicy {

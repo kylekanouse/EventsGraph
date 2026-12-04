@@ -33,7 +33,7 @@ export const catalogue = (key: string = 'src/ctx'): ContextCatalogue => ({
   kinds: [{ kind: 'service', label: 'Service', plural: 'Services' }, { kind: 'database', label: 'Database', plural: 'Databases' }],
   relations: [{ kind: 'calls', label: 'calls' }],
   events: [{ kind: 'request', label: 'Request' }],
-  actions: [{ id: 'expand', label: 'Expand', target: 'node' }, { id: 'summary', label: 'Summary', target: 'scene' }],
+  actions: [{ id: 'expand', label: 'Expand', effect: 'read', target: 'node' }, { id: 'summary', label: 'Summary', effect: 'read', target: 'scene' }],
   views: [{ id: 'map', label: 'Map' }, { id: 'graph', label: 'Graph' }],
   sources: [{ oracle: 'src', context: 'ctx', label: 'Services (live)' }, { oracle: 'src', context: 'other', label: 'Other' }],
 })
@@ -64,7 +64,7 @@ export const fakeScene = (overrides: { catalogue?: () => ContextCatalogue, facts
     }),
     exists: (ref: EntityRef) => 'node' in ref && present.has(ref.node),
     title: (ref: EntityRef) => 'node' in ref ? NODES[ref.node]?.title ?? ref.node : refKey(ref),
-    readsOf: (ref: EntityRef) => 'node' in ref && NODES[ref.node]?.kind === 'database' ? ['expand'] : [],
+    actionsOf: (ref: EntityRef) => 'node' in ref && NODES[ref.node]?.kind === 'database' ? ['expand'] : [],
   }
   return scene
 }

@@ -58,6 +58,9 @@ export interface ViewerActions {
   // The open context's scene actions, and running one on the whole scene; its answer becomes a note.
   scene(): SceneAction[]
   runScene(intent: string, params: Record<string, unknown>): Promise<void>
+  // A write waits in store.confirming until the person agrees or declines.
+  agree(): void
+  decline(): void
   // A read with parameters is filled in here first; submitting runs it, and a refusal stays on the form.
   form: IntentForm
   submitForm(): Promise<DetailsDocument | undefined>

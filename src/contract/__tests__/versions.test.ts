@@ -2,17 +2,17 @@ import fs from 'fs'
 import path from 'path'
 import { describe, expect, it } from 'vitest'
 import {
-  CONTRACT_VERSION, ManifestSchema, MessageSchema, OntologySchema, PayloadSchema, SOURCE_VERSIONS, SourceManifestSchema, SourceMessageSchema, validateIdentity,
+  CONTRACT_VERSION, CancelIntentRequestSchema, ConfirmIntentRequestSchema, ManifestSchema, MessageSchema, OntologySchema, PayloadSchema, SOURCE_VERSIONS, SourceManifestSchema, SourceMessageSchema, validateIdentity,
 } from '..'
 
 const fixture = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8'))
 
 describe('contract versions', () => {
 
-  it('speaks 8 to viewers and accepts sources declaring 2 to 8', () => {
-    expect(CONTRACT_VERSION).toBe('8')
-    expect([...SOURCE_VERSIONS]).toEqual(['2', '3', '4', '5', '6', '7', '8'])
-    ;['manifest-v2.json', 'manifest-v3.json', 'manifest-v4.json', 'manifest-v4-views.json', 'manifest-v5.json', 'manifest-v5-retain.json', 'manifest-v6-profile.json', 'manifest-v7.json', 'manifest-v8-ground.json'].forEach((name) => expect(SourceManifestSchema.safeParse(fixture(name)).success, name).toBe(true))
+  it('speaks 9 to viewers and accepts sources declaring 2 to 9', () => {
+    expect(CONTRACT_VERSION).toBe('9')
+    expect([...SOURCE_VERSIONS]).toEqual(['2', '3', '4', '5', '6', '7', '8', '9'])
+    ;['manifest-v2.json', 'manifest-v3.json', 'manifest-v4.json', 'manifest-v4-views.json', 'manifest-v5.json', 'manifest-v5-retain.json', 'manifest-v6-profile.json', 'manifest-v7.json', 'manifest-v8-ground.json', 'manifest-v9-write.json'].forEach((name) => expect(SourceManifestSchema.safeParse(fixture(name)).success, name).toBe(true))
   })
 
   it('serves no encoding profile: an older source\'s is accepted at the port and never passed on', () => {
@@ -26,14 +26,23 @@ describe('contract versions', () => {
     expect(PayloadSchema.safeParse(fixture('payload-delta-v4.json')).success).toBe(true)
   })
 
-  it('sends viewers version 8 messages only, with provenance a node field; a remote source\'s own messages may say any source version', () => {
-    expect(MessageSchema.safeParse(fixture('message-v8.json')).success).toBe(true)
+  it('sends viewers version 9 messages only, with provenance a node field; a remote source\'s own messages may say any source version', () => {
+    expect(MessageSchema.safeParse(fixture('message-v9.json')).success).toBe(true)
+    expect(MessageSchema.safeParse(fixture('message-v8.json')).success).toBe(false)
     expect(MessageSchema.safeParse(fixture('message-v7.json')).success).toBe(false)
     expect(MessageSchema.safeParse(fixture('message-v6.json')).success).toBe(false)
     expect(MessageSchema.safeParse(fixture('message-v5.json')).success).toBe(false)
     expect(MessageSchema.safeParse(fixture('message-v4.json')).success).toBe(false)
     expect(MessageSchema.safeParse(fixture('message-v3.json')).success).toBe(false)
-    ;['message-v3.json', 'message-v4.json', 'message-v5.json', 'message-v6.json', 'message-v7.json', 'message-v8.json'].forEach((name) => expect(SourceMessageSchema.safeParse(fixture(name)).success, name).toBe(true))
+    ;['message-v3.json', 'message-v4.json', 'message-v5.json', 'message-v6.json', 'message-v7.json', 'message-v8.json', 'message-v9.json'].forEach((name) => expect(SourceMessageSchema.safeParse(fixture(name)).success, name).toBe(true))
+  })
+
+  it('takes a write with its confirm from a version 9 source, and a viewer\'s confirm or cancel of it by token alone', () => {
+    const manifest = SourceManifestSchema.parse(fixture('manifest-v9-write.json'))
+    expect(manifest.contexts[0].intents?.[1]).toMatchObject({ effect: 'write', confirm: expect.stringContaining('{params.note}') })
+    expect(ConfirmIntentRequestSchema.safeParse(fixture('confirm-intent-v9.json')).success).toBe(true)
+    expect(CancelIntentRequestSchema.safeParse(fixture('confirm-intent-v9.json')).success).toBe(true)
+    expect(ConfirmIntentRequestSchema.safeParse({ token: 't', params: { note: 'changed' } }).success).toBe(false)
   })
 
   it('refuses an identity event of another type', () => {

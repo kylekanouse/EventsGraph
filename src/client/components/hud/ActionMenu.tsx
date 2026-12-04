@@ -37,9 +37,9 @@ const ActionMenu = ({ viewer, actions, entity }: { viewer: Viewer, actions: Avai
         {actions.map((action) => action.effect === 'navigate' && action.url
           ? <Button key={action.id} size="small" variant="outlined" endIcon={<OpenInNewIcon />} title={action.description ?? action.url} onClick={() => viewer.navigate(action.url as string)}>{action.label}</Button>
           : (
-            <Button key={action.id} size="small" variant="outlined" disabled={!!busy} title={action.description} onClick={() => void run(action)}
+            <Button key={action.id} size="small" variant="outlined" color={action.effect === 'write' ? 'warning' : 'primary'} disabled={!!busy} title={action.description} onClick={() => void run(action)}
               startIcon={busy === action.id ? <CircularProgress size={12} /> : undefined}>
-              {action.label}
+              {action.effect === 'write' || action.params ? `${action.label}...` : action.label}
             </Button>
           ))}
       </Box>

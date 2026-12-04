@@ -3,8 +3,9 @@ import path from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Node, Payload, PayloadSchema } from '../../../contract'
 import World from '../../../compose/World'
-import { buildRegistry } from '../../sources'
+import { buildRegistry, portOf } from '../../sources'
 import OracleRegistry from '../../sources/OracleRegistry'
+import { DEFAULT_POLICY, SourcePolicy } from '../../sources/boundary'
 import { SourcesConfigSchema } from '../../sources/config'
 import { defineOracle } from '../../sources/inprocess/defineOracle'
 import { FROZEN, fakeFetch, summaryOf } from '../../sources/builtin/__tests__/fixtures'
@@ -83,19 +84,15 @@ describe('viewers of a composite context', () => {
     }],
   })
 
-  const registryWith = (cap?: number) => {
+  const registryWith = (cap?: number, policy?: SourcePolicy) => {
     const registry = new OracleRegistry()
-    registry.register(demo())
+    registry.register(demo(), policy)
     const config = SourcesConfigSchema.parse({ composites: [{
       id: 'services', label: 'Services', sources: [{ id: 'net', label: 'Network', oracle: 'demo', context: 'live' }], fields: { node: ['owner'] }, ...(cap ? { cap } : {}),
       intents: [{ intent: 'expand', on: 'service', label: 'Dependencies', effect: 'read', result: 'facts', decomposition: 'owner' }],
       bindings: [{ intent: 'expand', source: 'net', action: 'expand' }],
     }] })
-    registry.register(new CompositeOracle(config.composites, {
-      context: (oracle, context) => registry.servedContext(oracle, context),
-      open: async (request, sink, subscriber) => (await registry.prepare(request)).start(sink, undefined, subscriber),
-      run: async (source, request, target, caller) => (await registry.prepareAction({ oracleId: source.oracle, contextId: source.context }, request, target, caller)).run(),
-    }, { now: () => Date.now() }))
+    registry.register(new CompositeOracle(config.composites, portOf(registry), { now: () => Date.now() }))
     return registry
   }
 
@@ -121,6 +118,17 @@ describe('viewers of a composite context', () => {
     expect(nodesOf(second.payloads).has('service:c')).toBe(false)
     first.close()
     second.close()
+  })
+
+  it('refuse to run a member\'s read that its operator classifies as a write, since a composite cannot ask for confirmation', async () => {
+    const registry = registryWith(undefined, { ...DEFAULT_POLICY, actions: { allow: ['describe'], write: ['expand'], allowWrite: ['expand'] } })
+    const first = await open(registry, 'services', 's1', 'f1')
+    await vi.advanceTimersByTimeAsync(500)
+    const target = nodesOf(first.payloads).get('service:a') as Node
+    await expect(registry.prepareAction({ oracleId: 'composite', contextId: 'services' }, { feed: 'f1', intent: 'net.expand', target: { node: 'service:a' }, params: {} }, target, { session: 's1', by: 'viewer' }).then((prepared) => prepared.run()))
+      .rejects.toThrow('expand is a write, and a composite runs no writes')
+    expect(nodesOf(first.payloads).has('service:c')).toBe(false)
+    first.close()
   })
 
   it('audit an intent with the caller who asked for it', async () => {

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { Manifest, RunIntentRequest } from '../../../contract'
 import { tools } from '../../../contract/tools'
 import { assistantTools } from '../assistantTools'
+import { DECLINED } from '../../viewmodel/actions'
 import { SceneCommands } from '../../viewmodel/sceneCommands'
 import { EntityDetails } from '../../viewmodel/EntityDetails'
 import type { ResolvedToolCall } from '../../viewmodel/assistant/ports'
@@ -61,6 +62,8 @@ const setup = (overrides: Partial<Parameters<typeof assistantTools>[0]> = {}) =>
     commands: scene,
     open: async (request) => { key = `${request.oracle}/${request.context}`; return { ok: true, feed: 'f2' } },
     runIntent: async (request) => { sent.push(request); return { ok: true, result: { type: 'delta', changed: 3 } } },
+    settle: async () => ({ ok: false, reason: 'unused' }),
+    cancel: () => {},
     feed: () => 'f1',
     manifests: () => [manifest],
     contextKey: () => key,
@@ -145,6 +148,26 @@ describe('the assistant tool executor', () => {
     expect(sleeps).toEqual([500])
     expect(sent.every((r) => r.by === 'assistant')).toBe(true)
     expect(await tools.run(callOf('run_read', { action: 'expand' }, { node: 'browser:mine' }), signal)).toMatchObject({ ok: false, reason: expect.stringContaining('viewer\'s own data') })
+  })
+
+  const confirm = { ok: true as const, result: { type: 'confirm' as const, token: 't1', text: 'Restarts it', expiresAt: '2026-12-03T00:01:00.000Z' } }
+
+  it('shows a proposed write on the viewer\'s card, and reports whether they agreed and what the source answered', async () => {
+    const shown: Array<[string, string]> = []
+    const agreed = setup({ runIntent: async () => confirm, settle: async (c, label) => { shown.push([c.token, label]); return { ok: true, result: { type: 'message', text: 'restarted' } } } })
+    expect(await agreed.tools.run(callOf('propose_write', { action: 'expand' }, { node: 'a' }), signal)).toEqual({ ok: true, result: { agreed: true, message: 'restarted' }, summary: 'the viewer agreed to expand: restarted' })
+    expect(shown).toEqual([['t1', 'Expand']])
+    const declined = setup({ runIntent: async () => confirm, settle: async () => ({ ok: false, reason: DECLINED }) })
+    expect(await declined.tools.run(callOf('propose_write', { action: 'expand' }, { node: 'a' }), signal)).toEqual({ ok: true, result: { agreed: false }, summary: 'the viewer declined expand' })
+  })
+
+  it('cancels a read the server asks to confirm, since the operator treats it as a write, and never shows the card', async () => {
+    const cancelled: string[] = []
+    let shown = false
+    const { tools } = setup({ runIntent: async () => confirm, cancel: (token) => { cancelled.push(token) }, settle: async () => { shown = true; return { ok: false, reason: 'unused' } } })
+    expect(await tools.run(callOf('run_read', { action: 'expand' }, { node: 'a' }), signal)).toEqual({ ok: false, reason: 'expand is a write here: propose it with propose_write, and the viewer decides' })
+    expect(cancelled).toEqual(['t1'])
+    expect(shown).toBe(false)
   })
 
   it('opens a listed context with checked params, waits for it, and ends the conversation', async () => {

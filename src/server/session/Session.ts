@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto'
 import {
   ACTION_DEADLINE_MS, ActionCaller, ActionResult, CONTRACT_VERSION, FeedHealth, Link, Message, Node, OpenFeedAnswer, OpenFeedRequest, Payload, RunIntentAnswer, RunIntentRequest,
 } from '../../contract'
@@ -22,8 +23,21 @@ export type { ActionCaller }
 // The port intents run through, satisfied structurally by source integration: preparing checks the intent against
 // the operator's policy and the source's declaration, and refuses by throwing; nothing runs until `run`.
 export interface ActionRunner {
-  prepareAction(context: ContextRef, request: RunIntentRequest, target: Node | Link | undefined, caller: { session: string, by: ActionCaller }):
-    Promise<{ effect: 'read' | 'write', run(signal?: AbortSignal): Promise<ActionResult> }>
+  prepareAction(context: ContextRef, request: RunIntentRequest, target: Node | Link | undefined, caller: { session: string, by: ActionCaller }): Promise<PreparedRun>
+}
+
+type PreparedRun = { effect: 'read' | 'write', confirm?: string, run(signal?: AbortSignal, options?: { idempotencyKey?: string }): Promise<ActionResult> }
+
+// How long the page has to send a write's token back before the person must ask again.
+export const CONFIRM_TTL_MS: number = 60000
+
+interface PendingWrite {
+  token: string
+  idempotencyKey: string
+  prepared: PreparedRun
+  request: RunIntentRequest
+  by: ActionCaller
+  expiresAt: number
 }
 
 export const ACTION_LIMITS = { inFlight: 4, writesInFlight: 1, perSecond: 5 }
@@ -73,6 +87,10 @@ export interface SessionOptions {
   graphLimits?: GraphLimits
   healthIntervalMs?: number
   actionDeadlineMs?: number
+  confirmTtlMs?: number
+  // Single-use confirmation tokens and idempotency keys.
+  token?: () => string
+  now?: () => number
 }
 
 /**
@@ -100,6 +118,8 @@ export default class Session {
   private _budgets        : { shared: ActionBudget, assistant: ActionBudget } = { shared: budget(ACTION_LIMITS), assistant: budget(ASSISTANT_ACTION_LIMITS) }
 
   private _writesInFlight : number                          = 0
+
+  private _pending        : PendingWrite | undefined
 
   private _opens          : Bucket                          = { tokens: FEED_OPEN_LIMITS.burst, refill: Date.now() }
 
@@ -211,7 +231,7 @@ export default class Session {
     if (spent.inFlight >= spent.limits.inFlight) { refuse(`at most ${spent.limits.inFlight} ${who} at a time`); return }
     if (!take(spent, spent.limits.perSecond, spent.limits.perSecond)) { refuse(`at most ${spent.limits.perSecond} ${who} a second`); return }
 
-    let prepared: Awaited<ReturnType<ActionRunner['prepareAction']>>
+    let prepared: PreparedRun
     try {
       prepared = await runner.prepareAction(sub.context, request, target, { session: this.id, by })
     } catch (err) {
@@ -220,11 +240,54 @@ export default class Session {
       return
     }
 
-    if (prepared.effect === 'write' && this._writesInFlight >= ACTION_LIMITS.writesInFlight) { refuse('another write is still running'); return }
+    if (prepared.effect === 'write') {
+      const token = this._token(), expiresAt = this._now() + (this._options.confirmTtlMs ?? CONFIRM_TTL_MS)
+      // At most one write waits per session; asking for another replaces it.
+      this._pending = { token, idempotencyKey: this._token(), prepared, request, by, expiresAt }
+      answer({ ok: true, result: { type: 'confirm', token, text: prepared.confirm ?? request.intent, expiresAt: new Date(expiresAt).toISOString() } })
+      return
+    }
 
+    await this._execute(sub, prepared, request, answer, spent, started)
+  }
+
+  /**
+   * confirmIntent
+   *
+   * @description Runs the write this session's page was shown, once: the token must be the one it was given, still
+   *              unexpired and unused, and no other write may be running. What runs is what was prepared; nothing in
+   *              this request can change its target or params.
+   */
+
+  async confirmIntent(token: string, answer: (result: RunIntentAnswer) => void = () => {}): Promise<void> {
+    const started = Date.now()
+    const refuse = (reason: string): void => { answer({ ok: false, reason }) }
+    const pending = this._pending
+    if (!pending || pending.token !== token) { refuse('no write is waiting for that confirmation'); return }
+    this._pending = undefined
+    if (this._now() > pending.expiresAt) { refuse('the confirmation expired; ask again'); return }
+    const sub = this._feeds.get(pending.request.feed)
+    if (!sub || !sub.isOpen) { refuse('that feed is no longer open'); return }
+    if (this._writesInFlight >= ACTION_LIMITS.writesInFlight) { refuse('another write is still running'); return }
+    const spent = pending.by === 'assistant' ? this._budgets.assistant : this._budgets.shared
+    await this._execute(sub, pending.prepared, pending.request, answer, spent, started, pending.idempotencyKey)
+  }
+
+  cancelIntent(token: string): boolean {
+    if (this._pending?.token !== token) { return false }
+    this._pending = undefined
+    return true
+  }
+
+  private _token(): string { return (this._options.token ?? randomUUID)() }
+
+  private _now(): number { return (this._options.now ?? Date.now)() }
+
+  private async _execute(sub: FeedSubscription, prepared: PreparedRun, request: RunIntentRequest, answer: (result: RunIntentAnswer) => void, spent: ActionBudget, started: number, idempotencyKey?: string): Promise<void> {
+    const refuse = (reason: string): void => { answer({ ok: false, reason }) }
     spent.inFlight++
     const controller = new AbortController()
-    const running = prepared.run(controller.signal)
+    const running = prepared.run(controller.signal, idempotencyKey ? { idempotencyKey } : {})
     // A write's slot is held until the source has really finished, even after the deadline has answered the page.
     if (prepared.effect === 'write') {
       this._writesInFlight++

@@ -18,9 +18,9 @@ export const DEFAULT_LIMITS: ContractLimits = {
 }
 
 // What the server says to viewers. Manifests from sources may say any of SOURCE_VERSIONS.
-export const CONTRACT_VERSION = '8' as const
+export const CONTRACT_VERSION = '9' as const
 
-export const SOURCE_VERSIONS = ['2', '3', '4', '5', '6', '7', '8'] as const
+export const SOURCE_VERSIONS = ['2', '3', '4', '5', '6', '7', '8', '9'] as const
 
 export const MAX_LINK_KINDS: number = 32
 

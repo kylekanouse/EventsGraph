@@ -14,7 +14,7 @@ export const policyFor = (config: RemoteSourceConfig | McpSourceConfig | Transla
   ...DEFAULT_POLICY,
   limits: DEFAULT_LIMITS,
   fieldPolicy: config.fieldPolicy,
-  actions: { allow: config.actions.allow, write: config.actions.write },
+  actions: { allow: config.actions.allow, write: config.actions.write, ...(config.adapter === 'http-sse' ? { allowWrite: config.actions.allowWrite } : {}) },
   maxPayloadsPerSecond: config.adapter === 'http-sse' ? config.maxMessagesPerSecond : DEFAULT_POLICY.maxPayloadsPerSecond,
 })
 
@@ -26,10 +26,15 @@ export interface RegistryDeps {
 }
 
 // The composite oracle reaches members through the registry, so their payloads pass their own boundary and policy.
-const portOf = (registry: OracleRegistry): SourcePort => ({
+export const portOf = (registry: OracleRegistry): SourcePort => ({
   context: (oracle, context) => registry.servedContext(oracle, context),
   open: async (request, sink, subscriber) => (await registry.prepare(request)).start(sink, undefined, subscriber),
-  run: async (source, request, target, caller) => (await registry.prepareAction({ oracleId: source.oracle, contextId: source.context }, request, target, caller)).run(),
+  run: async (source, request, target, caller) => {
+    const prepared = await registry.prepareAction({ oracleId: source.oracle, contextId: source.context }, request, target, caller)
+    // A write runs only through a session, after the person agrees; a composite has no way to ask.
+    if (prepared.effect === 'write') { throw new Error(`${request.intent} is a write, and a composite runs no writes`) }
+    return prepared.run()
+  },
 })
 
 // The in-process oracles, then the configured sources in file order; a configured id already taken is ignored.

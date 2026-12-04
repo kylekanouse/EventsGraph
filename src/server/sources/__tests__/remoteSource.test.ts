@@ -57,13 +57,14 @@ describe('remote source protocol: the example source', () => {
 
   it('answers its declared actions within the contract', async () => {
     const manifest = SourceManifestSchema.parse(await (await fetch(`${base}/eventsgraph/v2/manifest`)).json())
-    expect(manifest.contexts.find((c) => c.id === 'topology')?.intents?.map((i) => i.intent)).toEqual(['describe', 'expand', 'dashboard'])
+    expect(manifest.contexts.find((c) => c.id === 'topology')?.intents?.map((i) => i.intent)).toEqual(['describe', 'expand', 'acknowledge', 'dashboard'])
     const post = async (action: string) => ActionResultSchema.parse(await (await fetch(`${base}/eventsgraph/v2/contexts/topology/actions/${action}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: { node: 'svc-1' }, params: {} }),
     })).json())
     expect((await post('describe')).type).toBe('details')
     const expanded = await post('expand')
     expect(expanded.type === 'delta' && expanded.delta.upsertLinks?.every((l) => l.source === 'svc-1')).toBe(true)
+    expect(await post('acknowledge')).toMatchObject({ type: 'message', text: expect.stringContaining('for 30 minutes') })
     expect((await fetch(`${base}/eventsgraph/v2/contexts/topology/actions/toString`, { method: 'POST', body: '{"target":{"node":"a"}}' })).status).toBe(404)
   })
 

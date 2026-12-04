@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "/contract/v8/details-document.schema.json",
-  "title": "Events Graph contract 8: Details document, the answer to a read whose result is details",
+  "$id": "/contract/v9/details-document.schema.json",
+  "title": "Events Graph contract 9: Details document, the answer to a read whose result is details",
   "$comment": "Cross-field rules are not expressible here; run npm run check-source -- <baseUrl> for the full check.",
   "type": "object",
   "properties": {

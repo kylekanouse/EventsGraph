@@ -1,8 +1,9 @@
-// A remote Events Graph source in one file with no dependencies. It speaks contract v8 over HTTP:
+// A remote Events Graph source in one file with no dependencies. It speaks contract v9 over HTTP:
 //   GET  /eventsgraph/v2/manifest
 //   POST /eventsgraph/v2/contexts/{contextId}/query          (body: params JSON)   -> a snapshot message
 //   GET  /eventsgraph/v2/contexts/{contextId}/feed?params=..   -> text/event-stream of messages
 //   POST /eventsgraph/v2/contexts/topology/actions/{id}    (body: { target, params })  -> an action result
+//        A write (acknowledge) answers a repeated Idempotency-Key with its first answer and does nothing again.
 //   GET  /eventsgraph/v2/health
 // Run: node server.mjs [--port 8070]. Set EXAMPLE_REMOTE_TOKEN to require "Authorization: Bearer <token>".
 
@@ -16,7 +17,7 @@ const TOKEN = process.env.EXAMPLE_REMOTE_TOKEN
 const HEARTBEAT_MS = 15000
 const STATUSES = ['ok', 'ok', 'ok', 'degraded', 'down']
 
-const VERSION = '8'
+const VERSION = '9'
 
 const manifest = {
   contractVersion: VERSION,
@@ -49,6 +50,11 @@ const manifest = {
       intents: [
         { intent: 'describe', label: 'Describe', on: 'service', effect: 'read', result: 'details' },
         { intent: 'expand', label: 'Show dependencies', description: 'Adds the service\'s downstream dependencies to the scene', on: 'service', effect: 'read', result: 'delta' },
+        {
+          intent: 'acknowledge', label: 'Acknowledge alerts', description: 'Marks the service\'s alerts as seen for a while', on: 'service', effect: 'write', result: 'message',
+          params: { type: 'object', properties: { minutes: { type: 'integer', title: 'Minutes', minimum: 5, maximum: 240, default: 30 } } },
+          confirm: 'Acknowledge the alerts on {label} for {params.minutes} minutes?',
+        },
         // A placeholder: example.com is reserved for documentation, so the link goes nowhere real.
         { intent: 'dashboard', label: 'Open dashboard', on: 'service', effect: 'navigate', url: 'https://dashboards.example.com/services/{id}?owner={attrs.owner}' },
       ],
@@ -88,7 +94,12 @@ const inventory = (region) => ({
 
 // Answers for the topology context's actions, keyed by action id.
 let dependencies = 0
+let acknowledgements = 0
 const actions = {
+  acknowledge: (node, params) => {
+    const minutes = Math.round(clamp(params?.minutes, 5, 240, 30))
+    return { type: 'message', text: `Acknowledged the alerts on ${node} for ${minutes} minutes (acknowledgement ${++acknowledgements}).` }
+  },
   describe: (node) => ({
     type: 'details',
     details: {
@@ -110,6 +121,19 @@ const actions = {
       },
     }
   },
+}
+
+// A write's first answer per Idempotency-Key, so a retried request changes nothing twice.
+const IDEMPOTENCY_KEYS = 1000
+const answered = new Map()
+const once = (key, run) => {
+  if (key && answered.has(key)) { return answered.get(key) }
+  const answer = run()
+  if (key) {
+    answered.set(key, answer)
+    if (answered.size > IDEMPOTENCY_KEYS) { answered.delete(answered.keys().next().value) }
+  }
+  return answer
 }
 
 const authorised = (req) => !TOKEN || req.headers.authorization === `Bearer ${TOKEN}`
@@ -210,11 +234,12 @@ const server = http.createServer(async (req, res) => {
   const actionPath = url.pathname.match(/^\/eventsgraph\/v2\/contexts\/topology\/actions\/([^/]+)$/)
   if (actionPath && req.method === 'POST') {
     try {
-      const { target } = JSON.parse((await readBody(req)) || '{}')
+      const { target, params } = JSON.parse((await readBody(req)) || '{}')
       const answer = Object.hasOwn(actions, actionPath[1]) ? actions[actionPath[1]] : undefined
       if (!answer) { return json(res, 404, { error: 'unknown action' }) }
       if (typeof target?.node !== 'string') { return json(res, 400, { error: 'a node target is required' }) }
-      return json(res, 200, answer(target.node))
+      const key = actionPath[1] === 'acknowledge' ? req.headers['idempotency-key'] : undefined
+      return json(res, 200, once(key, () => answer(target.node, params)))
     } catch {
       return json(res, 400, { error: 'invalid body' })
     }

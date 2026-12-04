@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "/contract/v8/intent-result.schema.json",
-  "title": "Events Graph contract 8: Answer a source gives to an intent request",
+  "$id": "/contract/v9/intent-result.schema.json",
+  "title": "Events Graph contract 9: Answer a source gives to an intent request",
   "$comment": "Cross-field rules are not expressible here; run npm run check-source -- <baseUrl> for the full check.",
   "oneOf": [
     {

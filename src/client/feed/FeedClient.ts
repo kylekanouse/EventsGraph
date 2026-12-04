@@ -106,6 +106,16 @@ export default class FeedClient {
     })
   }
 
+  confirmIntent(token: string): Promise<RunIntentAnswer> {
+    return new Promise((resolve) => {
+      this._socket.timeout(ACTION_TIMEOUT_MS).emit('confirmIntent', { token }, (err: Error | null, answer: RunIntentAnswer): void => {
+        resolve(err ? { ok: false, reason: 'the server did not answer' } : answer)
+      })
+    })
+  }
+
+  cancelIntent(token: string): void { this._socket.emit('cancelIntent', { token }) }
+
   close(): void {
     if (this._current) { this._socket.emit('closeFeed', { feed: this._current }) }
     this._current = undefined

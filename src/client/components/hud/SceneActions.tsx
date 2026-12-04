@@ -39,9 +39,9 @@ const SceneActions = ({ viewer }: { viewer: Viewer }) => {
           </FormControl>
         ) : (
           <Tooltip key={action.id} title={action.description ?? ''}>
-            <span><Button size="small" variant="outlined" disabled={running !== undefined}
+            <span><Button size="small" variant="outlined" color={action.effect === 'write' ? 'warning' : 'primary'} disabled={running !== undefined}
               onClick={() => { if (action.params) { viewer.actions.form.open({ intent: action.id, label: action.label, description: action.description, params: action.params }, 'scene') } else { void viewer.actions.runScene(action.id, {}) } }}>
-              {action.params ? `${action.label}...` : action.label}
+              {action.params || action.effect === 'write' ? `${action.label}...` : action.label}
             </Button></span>
           </Tooltip>
         ))}

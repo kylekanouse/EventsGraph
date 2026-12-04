@@ -28,7 +28,7 @@ import { MessageBy, fieldChanges } from '../viewmodel/EventLog'
 import { layerRows } from '../viewmodel/paging'
 import { DetailsInputs, buildDetails, buildHoverSummary, buildOverview, nodeOrder } from '../viewmodel/EntityDetails'
 import { legendFromGrammar, soundSection } from '../viewmodel/legend'
-import ActionClient, { availableActions, canDescribe, sceneActions } from '../viewmodel/actions'
+import ActionClient, { DECLINED, availableActions, canDescribe, sceneActions } from '../viewmodel/actions'
 import IntentForm from '../viewmodel/intentForm'
 import { EntityRef, isNodeRef, refKey, sameRef } from '../viewmodel/refs'
 import { Rgb, SceneEncoding } from '../engine/scene/SceneRenderer'
@@ -248,17 +248,31 @@ export const compose = ({ element, socket, search = window.location.search, onSh
   let encoding: SceneEncoding = createDefaultEncoding(identityColour())
   const swatch = (node: Parameters<SceneEncoding['node']>[0]): Rgb => encoding.node(node).color
   // A read's text stays in the event log after its note has gone, whoever asked, unless the feed changed meanwhile.
-  const runIntent = async (request: RunIntentRequest, by: MessageBy): Promise<RunIntentAnswer> => {
-    const answer = await feeds.runIntent(request)
+  const intentOf = (id: string) => semantics.get().context?.intents?.find((intent) => intent.intent === id)
+  const labelOf = (id: string): string => intentOf(id)?.label ?? id
+  const logAnswer = (request: RunIntentRequest, answer: RunIntentAnswer, by: MessageBy): void => {
     if (answer.ok && answer.result.type === 'message' && feeds.current === request.feed) {
       const { target: on } = request
       const target = 'node' in on ? { node: on.node } : 'link' in on ? { link: { ...on.link } } : undefined
-      const label = semantics.get().context?.intents?.find((intent) => intent.intent === request.intent)?.label ?? request.intent
-      log.message({ intent: request.intent, label, ...(target ? { target } : {}), text: answer.result.text, by })
+      log.message({ intent: request.intent, label: labelOf(request.intent), ...(target ? { target } : {}), text: answer.result.text, by })
     }
+  }
+  // The write the server is waiting on, so its answer is logged as the request that asked for it.
+  let waiting: { token: string, request: RunIntentRequest, by: MessageBy } | undefined
+  const runIntent = async (request: RunIntentRequest, by: MessageBy): Promise<RunIntentAnswer> => {
+    const answer = await feeds.runIntent(request)
+    if (answer.ok && answer.result.type === 'confirm') { waiting = { token: answer.result.token, request, by } }
+    logAnswer(request, answer, by)
     return answer
   }
-  const actionClient = new ActionClient((request) => runIntent(request, 'viewer'))
+  const confirmIntent = async (token: string): Promise<RunIntentAnswer> => {
+    const asked = waiting?.token === token ? waiting : undefined
+    waiting = undefined
+    const answer = await feeds.confirmIntent(token)
+    if (asked) { logAnswer(asked.request, answer, asked.by) }
+    return answer
+  }
+  const actionClient = new ActionClient((request) => runIntent(request, 'viewer'), { confirm: confirmIntent, cancel: (token) => feeds.cancelIntent(token) })
   const form = new IntentForm()
   const recordOf = (ref: EntityRef) => isNodeRef(ref) ? renderer.record(ref.node) : renderer.linkRecord(ref.link.source, ref.link.target)
   const algorithm = createStore<AlgorithmState>({})
@@ -276,7 +290,8 @@ export const compose = ({ element, socket, search = window.location.search, onSh
       const feed = feeds.current
       if (!feed) { status.notify('warning', 'No feed is open'); return undefined }
       if (!askable(ref)) { status.notify('warning', `${action}: only the server's own entities can be asked of it`); return undefined }
-      const outcome = await actionClient.run(feed, action, ref, params)
+      const outcome = await actionClient.run(feed, action, ref, params, labelOf(action))
+      if (!outcome.ok && outcome.reason === DECLINED) { return undefined }
       playSystem(outcome.ok ? 'actionDone' : 'actionFailed')
       if (!outcome.ok) { status.notify('error', `${action}: ${outcome.reason}`); return undefined }
       if (outcome.text) { status.notify('info', outcome.text) }
@@ -289,11 +304,14 @@ export const compose = ({ element, socket, search = window.location.search, onSh
     runScene: async (intent, params) => {
       const feed = feeds.current
       if (!feed) { status.notify('warning', 'No feed is open'); return }
-      const outcome = await actionClient.runScene(feed, intent, params)
+      const outcome = await actionClient.runScene(feed, intent, params, labelOf(intent))
+      if (!outcome.ok && outcome.reason === DECLINED) { return }
       playSystem(outcome.ok ? 'actionDone' : 'actionFailed')
       if (!outcome.ok) { status.notify('error', outcome.reason); return }
       if (outcome.text) { status.notify('info', outcome.text) }
     },
+    agree: () => actionClient.agree(),
+    decline: () => actionClient.decline(),
     form,
     submitForm: async () => {
       const ready = form.check()
@@ -301,7 +319,8 @@ export const compose = ({ element, socket, search = window.location.search, onSh
       const { state, params } = ready, feed = feeds.current
       if (!feed) { form.refuse('No feed is open'); return undefined }
       if (state.target !== 'scene' && !askable(state.target)) { form.refuse('Only the server\'s own entities can be asked of it'); return undefined }
-      const outcome = state.target === 'scene' ? await actionClient.runScene(feed, state.intent, params) : await actionClient.run(feed, state.intent, state.target, params)
+      const outcome = state.target === 'scene' ? await actionClient.runScene(feed, state.intent, params, labelOf(state.intent)) : await actionClient.run(feed, state.intent, state.target, params, labelOf(state.intent))
+      if (!outcome.ok && outcome.reason === DECLINED) { return undefined }
       playSystem(outcome.ok ? 'actionDone' : 'actionFailed')
       if (!outcome.ok) { form.refuse(outcome.reason); return undefined }
       form.close()
@@ -801,8 +820,11 @@ export const compose = ({ element, socket, search = window.location.search, onSh
     runIntent: async (intent, target, params) => {
       const feed = feeds.current
       if (!feed) { return { ok: false, reason: 'no feed is open' } }
+      if (intentOf(intent)?.effect === 'write') { return { ok: false, reason: `${intent} is a write, and lessons never run writes` } }
       const answer = await runIntent({ feed, intent, target: target === 'scene' ? { scene: true } : isNodeRef(target) ? { node: target.node } : { link: { ...target.link } }, params }, 'lesson')
       if (!answer.ok) { return answer }
+      // The operator may treat a declared read as a write: the server then asks for a confirmation a lesson never gives.
+      if (answer.result.type === 'confirm') { waiting = undefined; feeds.cancelIntent(answer.result.token); return { ok: false, reason: `${intent} is a write, and lessons never run writes` } }
       if (answer.result.type === 'details') { return { ok: true, details: answer.result.details } }
       if (answer.result.type === 'delta') { return { ok: true, text: `${answer.result.changed} changes added to the scene` } }
       return { ok: true, text: answer.result.text }
@@ -867,6 +889,8 @@ export const compose = ({ element, socket, search = window.location.search, onSh
     directory: new ProviderDirectory(credentialStore()).add(proxyProvider(socket)),
     open: openFor,
     runIntent: (request) => runIntent(request, 'assistant'),
+    settle: (confirm, label) => actionClient.settle(confirm, label, 'assistant'),
+    cancel: (token) => { waiting = undefined; feeds.cancelIntent(token) },
     feed: () => feeds.current,
     manifests: () => manifests,
     contextKey: () => contextKey,

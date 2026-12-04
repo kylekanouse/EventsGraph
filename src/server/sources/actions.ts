@@ -1,5 +1,6 @@
+import { createHash } from 'crypto'
 import {
-  ActionCaller, ActionResult, ActionResultSchema, EMPTY_PARAMS_SCHEMA, Intent, Link, ManifestContext, Node, RunIntentRequest, appliesTo, checkParams,
+  ActionCaller, ActionResult, ActionResultSchema, ConfirmTarget, EMPTY_PARAMS_SCHEMA, Intent, Link, ManifestContext, Node, RunIntentRequest, appliesTo, checkParams, renderConfirm,
 } from '../../contract'
 import { logger } from '../platform/logger'
 import { SourcePolicy, payloadSchema } from './boundary'
@@ -9,7 +10,9 @@ import { applyUrlPolicy } from '../../compose/policy/urlPolicy'
 
 export interface PreparedAction {
   effect: 'read' | 'write'
-  run(signal?: AbortSignal): Promise<ActionResult>
+  // For a write: the text the person agrees to before it runs.
+  confirm?: string
+  run(signal?: AbortSignal, options?: { idempotencyKey?: string }): Promise<ActionResult>
 }
 
 export interface ActionCall {
@@ -45,8 +48,10 @@ export const checkAction = (call: ActionCall): { intent: Intent, effect: 'read' 
 
   const effect = classify(intent, policy)
   if (effect === 'navigate') { throw new Error('a navigate intent opens in the browser and never runs on the server') }
-  if (effect === 'write') { throw new Error(`${intent.intent} is a write, and writes are not enabled`) }
-  if (policy.actions && !policy.actions.allow.includes(intent.intent)) { throw new Error(`the operator has not allowed ${intent.intent} for this source`) }
+  if (effect === 'write') {
+    if (call.caller.by === 'agent') { throw new Error(`${intent.intent} is a write, and agents never start a write`) }
+    if (!policy.actions?.allowWrite?.includes(intent.intent)) { throw new Error(`${intent.intent} is a write, and the operator has not allowed it for this source`) }
+  } else if (policy.actions && !policy.actions.allow.includes(intent.intent)) { throw new Error(`the operator has not allowed ${intent.intent} for this source`) }
 
   const kind = intent.target ?? 'node'
   if (kind !== targetType(request)) { throw new Error(`${intent.intent} runs on a ${kind}, not a ${targetType(request)}`) }
@@ -77,7 +82,9 @@ const checkResult = (raw: unknown, intent: Intent, call: ActionCall): ActionResu
   return { type: 'delta', delta: safe.delta, ...(result.at ? { at: result.at } : {}) }
 }
 
-const audit = (call: ActionCall, effect: string, outcome: 'ok' | 'refused' | 'failed', started: number, reason?: string): void => {
+interface WriteAudit { confirmed: true, idempotencyKey?: string, confirmTextHash: string }
+
+const audit = (call: ActionCall, effect: string, outcome: 'ok' | 'refused' | 'failed', started: number, reason?: string, write?: WriteAudit): void => {
   logger.info({
     audit: 'action',
     session: call.caller.session,
@@ -91,6 +98,7 @@ const audit = (call: ActionCall, effect: string, outcome: 'ok' | 'refused' | 'fa
     paramKeys: Object.keys(call.request.params || {}),
     outcome,
     ...(reason ? { reason } : {}),
+    ...(write ?? {}),
     ms: Date.now() - started,
   }, 'intent')
 }
@@ -114,17 +122,24 @@ export const prepareAction = (call: ActionCall): PreparedAction => {
   }
 
   const { intent, effect, params } = checked
+  const confirm = effect === 'write' ? renderConfirm(intent, call.target as ConfirmTarget | undefined, params) : undefined
   return {
     effect,
-    run: async (signal?: AbortSignal): Promise<ActionResult> => {
+    ...(confirm !== undefined ? { confirm } : {}),
+    run: async (signal?: AbortSignal, options: { idempotencyKey?: string } = {}): Promise<ActionResult> => {
+      const write: WriteAudit | undefined = confirm !== undefined
+        ? { confirmed: true, ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}), confirmTextHash: createHash('sha256').update(confirm).digest('hex') }
+        : undefined
       try {
-        const raw = await (call.adapter.run as NonNullable<OracleAdapter['run']>)(call.context, intent, call.target, params, { session: call.caller.session, feed: call.request.feed, by: call.caller.by, ...(signal ? { signal } : {}) })
+        const raw = await (call.adapter.run as NonNullable<OracleAdapter['run']>)(call.context, intent, call.target, params, {
+          session: call.caller.session, feed: call.request.feed, by: call.caller.by, ...(signal ? { signal } : {}), ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
+        })
         if (signal?.aborted) { throw new Error('timed out') }
         const result = checkResult(raw, intent, call)
-        audit(call, effect, 'ok', started)
+        audit(call, effect, 'ok', started, undefined, write)
         return result
       } catch (err) {
-        audit(call, effect, 'failed', started, signal?.aborted ? 'timed out' : (err as Error).message)
+        audit(call, effect, 'failed', started, signal?.aborted ? 'timed out' : (err as Error).message, write)
         throw err
       }
     },
