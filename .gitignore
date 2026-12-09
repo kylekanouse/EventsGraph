@@ -30,3 +30,6 @@ test/*.log
 
 # Reference documents kept local until cleared for the public repo
 /docs/authoratative-references/
+
+# Local working notes and agent task lists
+/docs/instructions/todos/
