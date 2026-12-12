@@ -2,8 +2,8 @@ node_modules
 .cache/
 build
 dist/
-.env
-.env.bak
+.env*
+!.env.example
 *.env.bak
 .DS_Store
 .nyc_output/
@@ -31,5 +31,12 @@ test/*.log
 # Reference documents kept local until cleared for the public repo
 /docs/authoratative-references/
 
-# Local working notes and agent task lists
-/docs/instructions/todos/
+# Development meta material: working notes, agent task lists and instruction files, scratch output
+/docs/instructions/
+/outputs/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+.claude/
+.cursor/
+*.local.md

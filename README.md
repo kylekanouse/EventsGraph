@@ -157,7 +157,7 @@ Every source's kinds and fields are its implicit ontology. A deployment can name
 every source, in `src/server/ontology.json` (template: `src/server/ontology.example.json`): labels, layer defaults, looks, value
 labels, merge rules and retention per type, which win over each source's own.
 
-To build a source, read [`docs/instructions/ai/EVENTSGRAPH_API_CONNECTOR_SPEC.md`](docs/instructions/ai/EVENTSGRAPH_API_CONNECTOR_SPEC.md):
+To build a source, read [`docs/CONNECTOR_SPEC.md`](docs/CONNECTOR_SPEC.md):
 the graph contract (version 9), the source protocols, how data becomes the scene, the viewer protocol, agent control and rooms.
 
 ## Code

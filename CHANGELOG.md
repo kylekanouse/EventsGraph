@@ -8,6 +8,7 @@ conventions.
 
 ### Changed
 
+- **The connector spec is at `docs/CONNECTOR_SPEC.md`**, moved from `docs/instructions/ai/`.
 - **Contract 9: writes behind a confirmation.** A write intent runs once a person agrees to the source's own
   `confirm` text, which the server fills in from the target and parameters (`{label}`, `{kind}`, `{attrs.<key>}`,
   `{params.<key>}`, as plain text) and binds to a single-use token that expires after 60 s. The viewer sends
