@@ -6,6 +6,13 @@ conventions.
 
 ## [Unreleased]
 
+### Security
+
+- **Dependencies past their advisories.** `socket.io-client` 4.8.4 (`ws` 8.23), `@typescript-eslint` 8.76 (`minimatch`
+  11), `cross-spawn` 7.1 and `semver` 7.8 in the lockfile, and overrides for what has no upstream fix: `got` 11.8 under
+  `nice-color-palettes` (only its update script uses it) and `minimatch` 11 under `nodemon`. The example MCP source
+  asks for `zod` 4.
+
 ### Changed
 
 - **The camera no longer jumps after a graph loads.** A `fit` view whose space places every node inside its extent

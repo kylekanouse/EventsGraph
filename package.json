@@ -50,7 +50,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "socket.io": "^4.8.3",
-    "socket.io-client": "^4.8.3",
+    "socket.io-client": "^4.8.4",
     "stats.js": "^0.17.0",
     "three": "^0.170.0",
     "three-mesh-ui": "^6.5.4",
@@ -69,8 +69,8 @@
     "@types/stats.js": "^0.17.0",
     "@types/three": "^0.173.0",
     "@types/uuid": "^8.3.0",
-    "@typescript-eslint/eslint-plugin": "^8.58.2",
-    "@typescript-eslint/parser": "^8.58.2",
+    "@typescript-eslint/eslint-plugin": "^8.76.0",
+    "@typescript-eslint/parser": "^8.76.0",
     "@vitejs/plugin-react": "^6.3.0",
     "@vitest/coverage-v8": "^4.1.4",
     "concurrently": "^6.1.0",
@@ -88,6 +88,12 @@
   "overrides": {
     "aframe-extras": {
       "three": "$three"
+    },
+    "nice-color-palettes": {
+      "got": "^11.8.5"
+    },
+    "nodemon": {
+      "minimatch": "^11.0.8"
     }
   }
 }
