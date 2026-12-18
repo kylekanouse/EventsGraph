@@ -24,6 +24,8 @@ conventions.
 - **The camera centres on what the panels leave uncovered.** On a desktop the projection is offset to the part of the
   scene between the left and right panels, so the gaze reticle, framing, picking and the hover card under pointer
   lock line up with what the viewer sees, and follow the panels and the window as they open, close and resize.
+- **One reticle in scene focus.** The page's own CSS ring at the window's centre is gone; it stayed there while the
+  gaze reticle moved, so scene focus showed two.
 - **Switching between HUD mode and scene focus shows and hides the mouse cursor entity**, found by its
   `rayOrigin: mouse`. It took the first element with a `cursor`, which was the gaze reticle, and left the mouse cursor
   alone. The reticle is added to the camera once only.
