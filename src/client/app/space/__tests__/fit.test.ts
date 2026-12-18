@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Pose, ViewSpecSchema } from '../../../../contract'
 import type { Scheduler } from '../../../viewmodel/store'
 import { FIT_WAIT_MS, fitOnce } from '../fitOnce'
-import { cameraBounds, clampCamera, desktopHome, fitPose } from '../systems'
+import { cameraBounds, clampCamera, desktopHome, fitPose, pinnedToExtent } from '../systems'
 
 const round = (pose: Pose | undefined) => pose && { position: pose.position.map((v) => Math.round(v)), target: pose.target.map((v) => Math.round(v)) }
 
@@ -26,10 +26,29 @@ describe('fitPose', () => {
   })
 })
 
+describe('pinnedToExtent', () => {
+
+  const space = (spec: unknown) => ViewSpecSchema.parse({ id: 'v', label: 'V', space: spec }).space!
+
+  it('holds when every declared axis is pinned to a range, so the extent frames the nodes', () => {
+    expect(pinnedToExtent(space({ system: 'cartesian', x: { property: 'a', range: [0, 100] }, y: { property: 'b', range: [0, 50], constraint: 'pin' } }))).toBe(true)
+    expect(pinnedToExtent(space({ system: 'spherical', lat: { property: 'lat' }, lon: { property: 'lon' } }))).toBe(true)
+    expect(pinnedToExtent(space({ system: 'polar', radius: { property: 'r', range: [0, 100] }, angle: { property: 'a' } }))).toBe(true)
+  })
+
+  it('does not hold when an axis pulls, has no range, or a ring leaves its angle to the layout', () => {
+    expect(pinnedToExtent(space({ system: 'cartesian', x: { property: 'a', range: [0, 100], constraint: 'pull' } }))).toBe(false)
+    expect(pinnedToExtent(space({ system: 'cartesian', x: { property: 'a', range: [0, 100] }, y: { property: 'b' } }))).toBe(false)
+    expect(pinnedToExtent(space({ system: 'cartesian' }))).toBe(false)
+    expect(pinnedToExtent(space({ system: 'polar', radius: { property: 'r', range: [0, 100] } }))).toBe(false)
+    expect(pinnedToExtent(space({ system: 'polar', radius: { property: 'r', range: [0, 100] }, angle: { property: 'a' }, height: { property: 'h' } }))).toBe(false)
+  })
+})
+
 describe('fitOnce', () => {
 
   const harness = (drawn = false) => {
-    const listeners = { settled: [] as Array<() => void>, loaded: [] as Array<() => void> }
+    const listeners = { settled: [] as Array<() => void>, loaded: [] as Array<() => void>, input: [] as Array<() => void> }
     const timers: Array<{ cb: () => void, ms: number, cleared: boolean }> = []
     const scheduler: Scheduler = {
       now: () => 0,
@@ -37,21 +56,23 @@ describe('fitOnce', () => {
       clearTimeout: (handle) => { timers[handle as number].cleared = true },
     }
     let visible: Pose | undefined
-    const applied: Pose[] = []
+    const applied: Pose[] = [], moves: boolean[] = []
     const cancel = fitOnce({
       onSettled: (l) => { listeners.settled.push(l); return () => { listeners.settled = listeners.settled.filter((x) => x !== l) } },
       onLoaded: (l) => { listeners.loaded.push(l); return () => { listeners.loaded = listeners.loaded.filter((x) => x !== l) } },
+      onInput: (l) => { listeners.input.push(l); return () => { listeners.input = listeners.input.filter((x) => x !== l) } },
       pose: () => visible,
-      apply: (pose) => { applied.push(pose) },
+      apply: (pose, move) => { applied.push(pose); moves.push(move) },
       drawn: () => drawn,
     }, scheduler)
     const pose: Pose = { position: [0, 0, 100], target: [0, 0, 0] }
     return {
-      listeners, timers, applied, cancel,
+      listeners, timers, applied, moves, cancel,
       show: () => { visible = pose },
       settle: () => [...listeners.settled].forEach((l) => l()),
       load: () => [...listeners.loaded].forEach((l) => l()),
       fire: () => timers.filter((t) => !t.cleared).forEach((t) => { t.cleared = true; t.cb() }),
+      touch: () => [...listeners.input].forEach((l) => l()),
     }
   }
 
@@ -61,7 +82,8 @@ describe('fitOnce', () => {
     expect(h.applied).toEqual([])
     h.show(); h.settle(); h.settle(); h.load(); h.fire()
     expect(h.applied).toHaveLength(1)
-    expect(h.listeners.settled.length + h.listeners.loaded.length).toBe(0)
+    expect(h.moves).toEqual([true])
+    expect(h.listeners.settled.length + h.listeners.loaded.length + h.listeners.input.length).toBe(0)
   })
 
   it('frames anyway a while after data arrives when the layout does not settle', () => {
@@ -70,6 +92,13 @@ describe('fitOnce', () => {
     expect(h.timers.map((t) => t.ms)).toEqual([FIT_WAIT_MS])
     h.show(); h.fire()
     expect(h.applied).toHaveLength(1)
+  })
+
+  it('only sets home, without moving the camera, once the person has moved it', () => {
+    const h = harness()
+    h.load(); h.touch(); h.show(); h.fire()
+    expect(h.applied).toHaveLength(1)
+    expect(h.moves).toEqual([false])
   })
 
   it('starts waiting at once on a scene already drawn, and does nothing once cancelled', () => {

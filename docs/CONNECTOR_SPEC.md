@@ -1122,9 +1122,15 @@ the catalogue beside the manifests.
 The viewer switches views in the Layers panel or over the scene; `?view=<id>` picks one when the page opens. A
 view's default home pose looks straight at a globe or a tall cartesian space, and from above and in front at a
 table, a polar disc or a cartesian space much wider than it is tall. `home.desktop: 'fit'` starts there too, then,
-once the layout first settles with something drawn (or 3 seconds after data arrives, if it does not settle), moves
-the camera to frame what is visible, and *Home* returns there. It frames once, and does not follow the layout
-afterwards. A context with no view is framed the same way.
+once the layout first settles with something drawn (or 3 seconds after data arrives, if it does not settle), eases
+the camera over to frame what is visible, and *Home* returns there. It frames once, and does not follow the layout
+afterwards; if the viewer has already moved the camera, the framing becomes *Home* without moving it. A space that
+pins every axis it declares to a `range` (a globe or table, a polar disc with an `angle` and a radius `range`, or a
+cartesian space with no `pull` axis and no axis without a `range`) is framed by its extent at once and does not wait
+for the layout. A context with no view is framed the same way as `fit`.
+
+On a desktop the camera centres on the part of the scene the side panels leave uncovered, so the gaze reticle and a
+framed graph sit in the middle of what the viewer can see.
 
 **Layers.** What the viewer sees is a set of layers, all viewer state with no effect on the server or other viewers:
 

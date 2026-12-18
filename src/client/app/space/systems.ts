@@ -95,6 +95,23 @@ export const place = (space: SpaceSpec, attrs: Record<string, unknown> | undefin
 export const pinsAxes = (space: SpaceSpec): boolean =>
   space.system !== 'cartesian' || (['x', 'y', 'z'] as const).some((axis) => space[axis] && space[axis]?.constraint !== 'pull')
 
+const pinnedToRange = (spec: AxisSpec): boolean => spec.constraint !== 'pull' && spec.range !== undefined
+
+/**
+ * pinnedToExtent
+ *
+ * @description Whether the space pins every axis it declares to a range, so where its nodes go is known from the view
+ *              alone: a globe or table, a polar disc with an angle and a radius range, or a cartesian space whose
+ *              declared axes all pin to ranges.
+ */
+
+export const pinnedToExtent = (space: SpaceSpec): boolean => {
+  if (space.system === 'spherical') { return true }
+  if (space.system === 'polar') { return space.angle !== undefined && space.radius.range !== undefined && (!space.height || space.height.range !== undefined) }
+  const axes = [space.x, space.y, space.z].filter((axis): axis is AxisSpec => axis !== undefined)
+  return axes.length > 0 && axes.every(pinnedToRange)
+}
+
 const axisHalf = (spec: AxisSpec | undefined): number => {
   if (!spec?.range) { return 0 }
   return Math.abs(spec.range[1] - spec.range[0]) / 2
@@ -137,7 +154,8 @@ const fitDistance = (radius: number, fovDeg: number): number => 1.1 * radius / M
  *
  * @description The view's desktop home pose, or one that fits its extent: a globe or a tall cartesian space seen
  *              straight on, a table, a polar disc or a flat cartesian space seen from above and in front. A view
- *              whose home is `fit` starts here until what it shows is framed (`fitPose`).
+ *              whose home is `fit` starts here until what it shows is framed (`fitPose`), and stays here when its
+ *              space is pinned to its extent (`pinnedToExtent`).
  */
 
 export const desktopHome = (view: ViewSpec, fovDeg: number = 80): Pose => {

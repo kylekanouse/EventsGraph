@@ -234,13 +234,15 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     const camera = document.querySelector('[camera]') as any
     if (!camera) { return this }
 
-    const cursor = document.createElement('a-cursor')
-    cursor.setAttribute('color', 'lavender')
-    cursor.setAttribute('opacity', '0.5')
-    // The reticle only shows gaze; NodeInteractionManager does the picking.
-    cursor.setAttribute('raycaster', 'objects: __none__')
-    cursor.setAttribute('fuse', 'false')
-    camera.appendChild(cursor)
+    if (!camera.querySelector('a-cursor')) {
+      const cursor = document.createElement('a-cursor')
+      cursor.setAttribute('color', 'lavender')
+      cursor.setAttribute('opacity', '0.5')
+      // The reticle only shows gaze; NodeInteractionManager does the picking.
+      cursor.setAttribute('raycaster', 'objects: __none__')
+      cursor.setAttribute('fuse', 'false')
+      camera.appendChild(cursor)
+    }
 
     // Enable pointer lock on look-controls once. A-Frame's update() has a bug
     // (operator precedence on line 93) that prevents re-registration when
@@ -489,6 +491,24 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
 
   home(): EventsGraph {
     this._navigation().home()
+    return this
+  }
+
+  // Where Home goes, without moving the camera.
+  setHome(home: HomePose): EventsGraph {
+    this._navigation().setHome(home)
+    return this
+  }
+
+  // Takes the desktop camera to a pose over `ms`; false in a headset.
+  travelTo(pose: HomePose, ms: number): boolean { return this._navigation().travel(pose, ms) }
+
+  // The person moving the desktop camera themselves.
+  onCameraInput(listener: () => void): () => void { return this._navigation().onInput(listener) }
+
+  // CSS pixels of the canvas the page covers at its left and right; the camera centres on the rest.
+  setCovered(left: number, right: number): EventsGraph {
+    this._navigation().setCovered(left, right)
     return this
   }
 

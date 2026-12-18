@@ -168,17 +168,13 @@ export default class InteractionModeManager {
   /**
    * _toggleForceGraphCursor
    *
-   * @description Shows or hides the ForceGraphVR mouse cursor entity
+   * @description Shows or hides the scene's mouse cursor entity
    * @param {boolean} visible
    * @private
    */
   private static _toggleForceGraphCursor(visible: boolean): void {
-    const mouseCursor = document.querySelector('a-scene [cursor]') as HTMLElement
-    if (!mouseCursor) { return }
-
-    // Avoid hiding the a-cursor we created (it has color="lavender")
-    if (mouseCursor.getAttribute('color') === 'lavender') { return }
-
-    mouseCursor.setAttribute('visible', String(visible))
+    // The gaze reticle is an a-cursor and carries the cursor component too.
+    const mouseCursor = Array.from(document.querySelectorAll<HTMLElement>('a-scene [cursor]')).find((element) => element.tagName !== 'A-CURSOR')
+    mouseCursor?.setAttribute('visible', String(visible))
   }
 }

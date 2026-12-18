@@ -91,7 +91,15 @@ export default class AFramePointerSource {
     const camera = this._getCamera()
     if (!camera) { return undefined }
 
-    this._raycaster.setFromCamera((source === 'gaze') ? new Vector2(0, 0) : this._mouse, camera)
+    if (source === 'gaze') {
+      // Straight ahead, where the reticle is: the projection may be offset, so the screen's centre is not.
+      this._raycaster.camera = camera
+      camera.getWorldPosition(this._raycaster.ray.origin)
+      camera.getWorldDirection(this._raycaster.ray.direction)
+      return this._raycaster.ray
+    }
+
+    this._raycaster.setFromCamera(this._mouse, camera)
     return this._raycaster.ray
   }
 

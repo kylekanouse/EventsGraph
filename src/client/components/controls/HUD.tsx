@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Box } from '@mui/material'
 import IHUDProps from '../../domain/IHUDProps'
 import StatusBar from '../hud/StatusBar'
@@ -30,6 +30,26 @@ const HUD = ({ onRequestControlsUpdate, room, selectedRequest, viewer }: IHUDPro
   const [rail, setRail] = useState<RailPanel>('sources')
   const [dock, setDock] = useState(false)
   const [errorsOnly, setErrorsOnly] = useState(false)
+  const leftRef = useRef<HTMLDivElement>(null)
+  const rightRef = useRef<HTMLDivElement>(null)
+
+  // The panels cover the scene's sides, so the camera centres on what is left between them.
+  useEffect(() => {
+    if (!viewer) { return }
+    const measure = (): void => {
+      const left = leftRef.current?.getBoundingClientRect().right ?? 0
+      const right = rightRef.current ? window.innerWidth - rightRef.current.getBoundingClientRect().left : 0
+      viewer.setCovered(left, right)
+    }
+    const observer = new ResizeObserver(measure)
+    ;[leftRef.current, rightRef.current].forEach((element) => { if (element) { observer.observe(element) } })
+    window.addEventListener('resize', measure)
+    measure()
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [viewer, panels])
 
   useEffect(() => {
     if (!viewer) { return }
@@ -63,11 +83,11 @@ const HUD = ({ onRequestControlsUpdate, room, selectedRequest, viewer }: IHUDPro
     <div id='hud'>
       {viewer && <div className='hud-status'><StatusBar viewer={viewer} onShowErrors={showErrors} /></div>}
       {panels && (
-        <div className='hud-left'>
+        <div className='hud-left' ref={leftRef}>
           <LeftRail panel={rail} onPanel={setRail} onOpen={onRequestControlsUpdate} selectedRequest={selectedRequest} room={room} composition={viewer?.composition} assistant={viewer?.assistant} lessons={viewer?.lessons} />
         </div>
       )}
-      {viewer && panels && <div className='hud-right'><ContextPanel viewer={viewer} /></div>}
+      {viewer && panels && <div className='hud-right' ref={rightRef}><ContextPanel viewer={viewer} /></div>}
       {viewer && <div className='hud-keys'><SceneKeys viewer={viewer} /></div>}
       {viewer && (
         <Box className='hud-bottom'>

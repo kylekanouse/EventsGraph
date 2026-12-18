@@ -44,7 +44,7 @@ import { browserMemory } from './remember'
 import { operatorHttp, sessionTokens } from './operatorHttp'
 import { axisKeyOf, northBearing } from './space/keys'
 import { TRAVEL_MS, spaceControl } from './space/spaceControl'
-import { cameraBounds, clampCamera, desktopHome, fitPose, flatPlane, headsetTransform, unplace } from './space/systems'
+import { cameraBounds, clampCamera, desktopHome, fitPose, flatPlane, headsetTransform, pinnedToExtent, unplace } from './space/systems'
 import { fitOnce } from './space/fitOnce'
 import { PredictionResult, predictionActivity } from '../viewmodel/Prediction'
 import { axisWriting, predictionTerms } from './predictionTerms'
@@ -576,6 +576,8 @@ export const compose = ({ element, socket, search = window.location.search, onSh
   }
 
   let cancelFit: (() => void) | undefined
+  // Long enough to read as the camera easing in, not a jump.
+  const FIT_TRAVEL_MS: number = 1200
   const framed = () => records().filter((record) => layers.visibleNode(record)).flatMap((record) => {
     const handle = renderer.node(record.id), at = handle?.position()
     return handle && at ? [{ position: [at.x, at.y, at.z] as [number, number, number], radius: handle.radius() }] : []
@@ -597,12 +599,17 @@ export const compose = ({ element, socket, search = window.location.search, onSh
       ? { desktop: locked ? 'orbit' as const : 'fly' as const, home: desktopHome(view), headset: view.navigation?.headset ?? 'fly' as const, frame: headsetTransform(view) }
       : { desktop: 'fly' as const, headset: 'fly' as const }
     scene.setNavigation(navigation)
-    if (!view || view.home?.desktop === 'fit') {
+    // A space pinned to its extent is framed by its home already, so nothing waits for the layout.
+    if (!view || (view.home?.desktop === 'fit' && !pinnedToExtent(view.space))) {
       cancelFit = fitOnce({
         onSettled: (listener) => renderer.on('settled', listener),
         onLoaded: (listener) => renderer.on('loaded', listener),
+        onInput: (listener) => scene.onCameraInput(listener),
         pose: () => fitPose(framed()),
-        apply: (home) => { scene.setNavigation({ ...navigation, home }) },
+        apply: (home, move) => {
+          scene.setHome(home)
+          if (move) { scene.travelTo(home, FIT_TRAVEL_MS) }
+        },
         drawn: () => records().length > 0,
       })
     }
@@ -974,6 +981,7 @@ export const compose = ({ element, socket, search = window.location.search, onSh
     chooseView: switchView,
     setLocked,
     home: (): void => { scene.home() },
+    setCovered: (left, right): void => { scene.setCovered(left, right) },
     find: (query) => find(renderer, query),
     useHud: (): void => { InteractionModeManager.enterHudMode() },
     hudActive: (): boolean => InteractionModeManager.mode === 'hud',
