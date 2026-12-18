@@ -16,6 +16,12 @@ const _animate = (obj: SpriteText): void => {
   obj.text = _getAnimatedTextValue()
 }
 
+// three-spritetext sizes its canvas to the text, and WebGL cannot upload a canvas with no width.
+const _show = (sprite: SpriteText, text: string): void => {
+  sprite.visible = text.length > 0
+  if (text) { sprite.text = text }
+}
+
 /**
  * _getAnimatedIconValue
  *
@@ -74,7 +80,7 @@ export default class Loader {
     this._textSprite.textHeight         = this._defaultTextHeight
 
     // Create animated icon
-    this._animatedSprite                = new SpriteText()
+    this._animatedSprite                = new SpriteText('.')
     this._animatedSprite.color          = this._fontColor
     this._animatedSprite.textHeight     = this._defaultTextHeight
     this._animatedSprite.padding        = 3
@@ -123,7 +129,7 @@ export default class Loader {
   updateProgress(progress?: number): void {
 
     if (progress== undefined) {
-      this._progressSprite.text = ''
+      _show(this._progressSprite, '')
       return
     }
 
@@ -132,8 +138,7 @@ export default class Loader {
     }
 
     if(progress<=100) {
-      const proggressString: string = progress.toFixed(0).concat('%')
-      this._progressSprite.text = proggressString
+      _show(this._progressSprite, progress.toFixed(0).concat('%'))
     }
   }
 
@@ -144,6 +149,7 @@ export default class Loader {
    */
 
   start(): Loader {
+    if (this._animator !== undefined) { return this }
     this._animator = setInterval( () => { 
         _animate(this._animatedSprite)
       }, this._animateTime )
@@ -157,8 +163,9 @@ export default class Loader {
    */
 
   stop(): Loader {
-    if (this._animator) {
-      clearTimeout(this._animator)
+    if (this._animator !== undefined) {
+      clearInterval(this._animator)
+      this._animator = undefined
     }
     return this
   }
