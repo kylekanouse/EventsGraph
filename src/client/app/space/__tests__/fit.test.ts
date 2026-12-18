@@ -15,6 +15,13 @@ describe('fitPose', () => {
     expect(pose?.position[2]).toBeCloseTo(reach, 6)
   })
 
+  it('stands further back when the visible area is narrower than it is tall, and no further when it is wider', () => {
+    const nodes = [{ position: [0, 0, 0] as [number, number, number], radius: 50 }]
+    const wide = fitPose(nodes, 80, 1.75)!, square = fitPose(nodes, 80, 1)!, narrow = fitPose(nodes, 80, 0.5)!
+    expect(wide.position[2]).toBeCloseTo(square.position[2], 9)
+    expect(narrow.position[2]).toBeCloseTo(1.1 * 50 / Math.sin(Math.atan(Math.tan(40 * Math.PI / 180) * 0.5)), 6)
+  })
+
   it('frames at least a small sphere, so one node does not fill the screen, and nothing when there is nothing', () => {
     expect(round(fitPose([{ position: [5, 5, 5], radius: 1 }]))).toEqual({ position: [5, 5, 39], target: [5, 5, 5] })
     expect(fitPose([])).toBeUndefined()
@@ -30,16 +37,22 @@ describe('pinnedToExtent', () => {
 
   const space = (spec: unknown) => ViewSpecSchema.parse({ id: 'v', label: 'V', space: spec }).space!
 
-  it('holds when every declared axis is pinned to a range, so the extent frames the nodes', () => {
-    expect(pinnedToExtent(space({ system: 'cartesian', x: { property: 'a', range: [0, 100] }, y: { property: 'b', range: [0, 50], constraint: 'pin' } }))).toBe(true)
+  const ranged = (property: string) => ({ property, range: [0, 100] })
+
+  it('holds when the space puts every node it places inside its extent, so the extent frames them', () => {
+    expect(pinnedToExtent(space({ system: 'cartesian', x: ranged('a'), y: { ...ranged('b'), constraint: 'pin' }, z: ranged('c') }))).toBe(true)
     expect(pinnedToExtent(space({ system: 'spherical', lat: { property: 'lat' }, lon: { property: 'lon' } }))).toBe(true)
+    expect(pinnedToExtent(space({ system: 'spherical', lat: { property: 'lat' }, lon: { property: 'lon' }, radius: { property: 'd', range: [0.5, 1] } }))).toBe(true)
     expect(pinnedToExtent(space({ system: 'polar', radius: { property: 'r', range: [0, 100] }, angle: { property: 'a' } }))).toBe(true)
   })
 
-  it('does not hold when an axis pulls, has no range, or a ring leaves its angle to the layout', () => {
-    expect(pinnedToExtent(space({ system: 'cartesian', x: { property: 'a', range: [0, 100], constraint: 'pull' } }))).toBe(false)
-    expect(pinnedToExtent(space({ system: 'cartesian', x: { property: 'a', range: [0, 100] }, y: { property: 'b' } }))).toBe(false)
+  it('does not hold when an axis pulls, has no range, is left to the layout, or a radius reaches past the surface', () => {
+    expect(pinnedToExtent(space({ system: 'cartesian', x: { ...ranged('a'), constraint: 'pull' }, y: ranged('b'), z: ranged('c') }))).toBe(false)
+    expect(pinnedToExtent(space({ system: 'cartesian', x: ranged('a'), y: { property: 'b' }, z: ranged('c') }))).toBe(false)
+    expect(pinnedToExtent(space({ system: 'cartesian', x: ranged('a'), z: ranged('c') }))).toBe(false)
     expect(pinnedToExtent(space({ system: 'cartesian' }))).toBe(false)
+    expect(pinnedToExtent(space({ system: 'spherical', lat: { property: 'lat' }, lon: { property: 'lon' }, radius: { property: 'alt', range: [1, 3] } }))).toBe(false)
+    expect(pinnedToExtent(space({ system: 'spherical', lat: { property: 'lat' }, lon: { property: 'lon' }, radius: { property: 'alt' } }))).toBe(false)
     expect(pinnedToExtent(space({ system: 'polar', radius: { property: 'r', range: [0, 100] } }))).toBe(false)
     expect(pinnedToExtent(space({ system: 'polar', radius: { property: 'r', range: [0, 100] }, angle: { property: 'a' }, height: { property: 'h' } }))).toBe(false)
   })

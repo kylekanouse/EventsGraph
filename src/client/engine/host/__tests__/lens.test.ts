@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { between, filmOffsetFor } from '../lens'
+import { between, filmOffsetFor, visibleCover } from '../lens'
 
 // Where the point straight ahead of the camera lands on the canvas, in CSS pixels from its left edge.
 const centreOnCanvas = (width: number, height: number, covered: { left: number, right: number }): number => {
@@ -26,6 +26,14 @@ describe('filmOffsetFor', () => {
   it('centres on the whole canvas when the panels would leave too little of it', () => {
     expect(filmOffsetFor({ left: 300, right: 250 }, { width: 600, height: 900 }, { fov: 80, zoom: 1, filmGauge: 35 })).toBe(0)
     expect(filmOffsetFor({ left: 10, right: 0 }, { width: 0, height: 0 }, { fov: 80, zoom: 1, filmGauge: 35 })).toBe(0)
+  })
+})
+
+describe('visibleCover', () => {
+
+  it('keeps what the panels cover, and nothing when they would leave less than a quarter of the canvas', () => {
+    expect(visibleCover({ left: 365, right: -20 }, { width: 1600, height: 900 })).toEqual({ left: 365, right: 0 })
+    expect(visibleCover({ left: 700, right: 550 }, { width: 1600, height: 900 })).toEqual({ left: 0, right: 0 })
   })
 })
 

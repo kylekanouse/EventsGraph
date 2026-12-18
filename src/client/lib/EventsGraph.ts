@@ -494,22 +494,30 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
     return this
   }
 
-  // Where Home goes, without moving the camera.
   setHome(home: HomePose): EventsGraph {
     this._navigation().setHome(home)
     return this
   }
 
-  // Takes the desktop camera to a pose over `ms`; false in a headset.
+  // False in a headset.
   travelTo(pose: HomePose, ms: number): boolean { return this._navigation().travel(pose, ms) }
 
-  // The person moving the desktop camera themselves.
   onCameraInput(listener: () => void): () => void { return this._navigation().onInput(listener) }
 
-  // CSS pixels of the canvas the page covers at its left and right; the camera centres on the rest.
-  setCovered(left: number, right: number): EventsGraph {
-    this._navigation().setCovered(left, right)
+  setUncovered(from: number, to: number): EventsGraph {
+    this._navigation().setUncovered(from, to)
     return this
+  }
+
+  visibleAspect(): number | undefined { return this._navigation().visibleAspect() }
+
+  // Where the gaze reticle is on the page; with the projection offset it is not the canvas's centre.
+  gazeOnPage(): { x: number, y: number } | undefined {
+    const canvas = (this._host.sceneElement as HTMLElement & { canvas?: HTMLCanvasElement }).canvas, camera = this.camera
+    if (!canvas || !camera) { return undefined }
+    const ahead = camera.getWorldPosition(new Vector3()).add(camera.getWorldDirection(new Vector3())).project(camera)
+    const rect = canvas.getBoundingClientRect()
+    return { x: rect.left + (ahead.x + 1) / 2 * rect.width, y: rect.top + (1 - ahead.y) / 2 * rect.height }
   }
 
   // False in a headset, where the person's head is the camera.

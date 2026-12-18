@@ -173,8 +173,9 @@ export default class InteractionModeManager {
    * @private
    */
   private static _toggleForceGraphCursor(visible: boolean): void {
-    // The gaze reticle is an a-cursor and carries the cursor component too.
-    const mouseCursor = Array.from(document.querySelectorAll<HTMLElement>('a-scene [cursor]')).find((element) => element.tagName !== 'A-CURSOR')
+    // The gaze reticle and every connected laser hand carry the cursor component too.
+    const mouseCursor = Array.from(document.querySelectorAll<HTMLElement>('a-scene [cursor]'))
+      .find((element) => (element as HTMLElement & { components?: { cursor?: { data?: { rayOrigin?: string } } } }).components?.cursor?.data?.rayOrigin === 'mouse')
     mouseCursor?.setAttribute('visible', String(visible))
   }
 }

@@ -97,19 +97,22 @@ export const pinsAxes = (space: SpaceSpec): boolean =>
 
 const pinnedToRange = (spec: AxisSpec): boolean => spec.constraint !== 'pull' && spec.range !== undefined
 
+// A radius outside 0 to 1 puts nodes beyond the globe or table the extent describes.
+const withinSphere = (radius: AxisSpec | undefined): boolean =>
+  !radius || (radius.range !== undefined && Math.min(...radius.range) >= 0 && Math.max(...radius.range) <= 1)
+
 /**
  * pinnedToExtent
  *
- * @description Whether the space pins every axis it declares to a range, so where its nodes go is known from the view
- *              alone: a globe or table, a polar disc with an angle and a radius range, or a cartesian space whose
- *              declared axes all pin to ranges.
+ * @description Whether the space puts every node it places inside its extent on all three axes, so where they go is
+ *              known from the view alone: a globe or table whose radius stays within the surface, a polar disc with an
+ *              angle and a radius range, or a cartesian space that pins x, y and z to ranges.
  */
 
 export const pinnedToExtent = (space: SpaceSpec): boolean => {
-  if (space.system === 'spherical') { return true }
+  if (space.system === 'spherical') { return withinSphere(space.radius) }
   if (space.system === 'polar') { return space.angle !== undefined && space.radius.range !== undefined && (!space.height || space.height.range !== undefined) }
-  const axes = [space.x, space.y, space.z].filter((axis): axis is AxisSpec => axis !== undefined)
-  return axes.length > 0 && axes.every(pinnedToRange)
+  return [space.x, space.y, space.z].every((axis) => axis !== undefined && pinnedToRange(axis))
 }
 
 const axisHalf = (spec: AxisSpec | undefined): number => {
@@ -147,7 +150,11 @@ const flat = (space: SpaceSpec): boolean => {
   return hx > 0 && hz > 0 && hy < 0.25 * Math.max(hx, hz)
 }
 
-const fitDistance = (radius: number, fovDeg: number): number => 1.1 * radius / Math.sin(fovDeg * Math.PI / 360)
+// `aspect` is the visible area's width over its height; narrower than tall, the horizontal angle is the tighter one.
+const fitDistance = (radius: number, fovDeg: number, aspect: number): number => {
+  const vertical = fovDeg * Math.PI / 360, horizontal = Math.atan(Math.tan(vertical) * aspect)
+  return 1.1 * radius / Math.sin(Math.min(vertical, horizontal))
+}
 
 /**
  * desktopHome
@@ -158,15 +165,15 @@ const fitDistance = (radius: number, fovDeg: number): number => 1.1 * radius / M
  *              space is pinned to its extent (`pinnedToExtent`).
  */
 
-export const desktopHome = (view: ViewSpec, fovDeg: number = 80): Pose => {
+export const desktopHome = (view: ViewSpec, fovDeg: number = 80, aspect: number = 1): Pose => {
   if (view.home?.desktop && view.home.desktop !== 'fit') { return view.home.desktop }
   const extent = extentOf(view.space)
   const [cx, cy, cz] = extent.centre
   if (flat(view.space)) {
-    const d = fitDistance(extent.half[0] * (view.space.system === 'polar' ? 1 : 0.8), fovDeg), elevation = 55 * DEG
+    const d = fitDistance(extent.half[0] * (view.space.system === 'polar' ? 1 : 0.8), fovDeg, aspect), elevation = 55 * DEG
     return { position: [cx, cy + d * Math.sin(elevation), cz + d * Math.cos(elevation)], target: [cx, cy, cz] }
   }
-  return { position: [cx, cy, cz + fitDistance(extent.radius, fovDeg)], target: [cx, cy, cz] }
+  return { position: [cx, cy, cz + fitDistance(extent.radius, fovDeg, aspect)], target: [cx, cy, cz] }
 }
 
 // The smallest sphere framed, so one node or a tight cluster does not fill the screen.
@@ -191,11 +198,11 @@ const boundingSphere = (nodes: Drawn): { centre: [number, number, number], radiu
   return { centre, radius }
 }
 
-export const fitPose = (nodes: Drawn, fovDeg: number = 80): Pose | undefined => {
+export const fitPose = (nodes: Drawn, fovDeg: number = 80, aspect: number = 1): Pose | undefined => {
   const sphere = boundingSphere(nodes)
   if (!sphere) { return undefined }
   const { centre, radius } = sphere
-  return { position: [centre[0], centre[1], centre[2] + fitDistance(radius, fovDeg)], target: centre }
+  return { position: [centre[0], centre[1], centre[2] + fitDistance(radius, fovDeg, aspect)], target: centre }
 }
 
 export interface CameraBounds {

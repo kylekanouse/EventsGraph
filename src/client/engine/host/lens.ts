@@ -12,7 +12,6 @@ const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a
 
 const easeInOut = (t: number): number => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
 
-// Part way from one pose to another, eased at both ends; `t` from 0 to 1.
 export const between = (from: Pose, to: Pose, t: number): Pose => {
   const k = easeInOut(Math.min(1, Math.max(0, t)))
   return { position: lerp(from.position, to.position, k), target: lerp(from.target, to.target, k) }
@@ -24,18 +23,22 @@ export interface Lens {
   filmGauge: number
 }
 
-/**
- * filmOffsetFor
- *
- * @description The three.js PerspectiveCamera filmOffset that puts the camera's centre at the middle of the canvas left
- *              uncovered by `left` and `right` CSS pixels at its sides. Zero when too little would be left.
- */
+type Cover = { left: number, right: number }
 
-export const filmOffsetFor = (covered: { left: number, right: number }, size: { width: number, height: number }, lens: Lens): number => {
+type Size = { width: number, height: number }
+
+// What the camera treats as covered: nothing, when the panels would leave too little of the canvas.
+export const visibleCover = (covered: Cover, size: Size): Cover => {
+  const left = Math.max(0, covered.left), right = Math.max(0, covered.right)
+  return size.width > 0 && size.width - left - right >= MIN_UNCOVERED * size.width ? { left, right } : { left: 0, right: 0 }
+}
+
+// The three.js PerspectiveCamera filmOffset that centres the camera between the covered sides.
+export const filmOffsetFor = (covered: Cover, size: Size, lens: Lens): number => {
   const { width, height } = size
   if (width <= 0 || height <= 0) { return 0 }
-  const left = Math.max(0, covered.left), right = Math.max(0, covered.right)
-  if (width - left - right < MIN_UNCOVERED * width) { return 0 }
+  const { left, right } = visibleCover(covered, size)
+  if (left === right) { return 0 }
   const aspect = width / height, shift = (left - right) / width
   return -shift * aspect * Math.tan(lens.fov * Math.PI / 360) / lens.zoom * lens.filmGauge * Math.min(aspect, 1)
 }

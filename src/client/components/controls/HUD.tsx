@@ -37,9 +37,7 @@ const HUD = ({ onRequestControlsUpdate, room, selectedRequest, viewer }: IHUDPro
   useEffect(() => {
     if (!viewer) { return }
     const measure = (): void => {
-      const left = leftRef.current?.getBoundingClientRect().right ?? 0
-      const right = rightRef.current ? window.innerWidth - rightRef.current.getBoundingClientRect().left : 0
-      viewer.setCovered(left, right)
+      viewer.setUncovered(leftRef.current?.getBoundingClientRect().right ?? -Infinity, rightRef.current?.getBoundingClientRect().left ?? Infinity)
     }
     const observer = new ResizeObserver(measure)
     ;[leftRef.current, rightRef.current].forEach((element) => { if (element) { observer.observe(element) } })

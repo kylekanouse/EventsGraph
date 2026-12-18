@@ -596,7 +596,7 @@ export const compose = ({ element, socket, search = window.location.search, onSh
     const locked = view ? lockedIn(view) : undefined
     views.set({ options: viewList.map(({ id, label }) => ({ id, label })), current: view?.id, compass: view?.space.system === 'spherical', scale: axisKeyOf(view), locked })
     const navigation = view
-      ? { desktop: locked ? 'orbit' as const : 'fly' as const, home: desktopHome(view), headset: view.navigation?.headset ?? 'fly' as const, frame: headsetTransform(view) }
+      ? { desktop: locked ? 'orbit' as const : 'fly' as const, home: desktopHome(view, undefined, scene.visibleAspect()), headset: view.navigation?.headset ?? 'fly' as const, frame: headsetTransform(view) }
       : { desktop: 'fly' as const, headset: 'fly' as const }
     scene.setNavigation(navigation)
     // A space pinned to its extent is framed by its home already, so nothing waits for the layout.
@@ -605,7 +605,7 @@ export const compose = ({ element, socket, search = window.location.search, onSh
         onSettled: (listener) => renderer.on('settled', listener),
         onLoaded: (listener) => renderer.on('loaded', listener),
         onInput: (listener) => scene.onCameraInput(listener),
-        pose: () => fitPose(framed()),
+        pose: () => fitPose(framed(), undefined, scene.visibleAspect()),
         apply: (home, move) => {
           scene.setHome(home)
           if (move) { scene.travelTo(home, FIT_TRAVEL_MS) }
@@ -981,7 +981,8 @@ export const compose = ({ element, socket, search = window.location.search, onSh
     chooseView: switchView,
     setLocked,
     home: (): void => { scene.home() },
-    setCovered: (left, right): void => { scene.setCovered(left, right) },
+    setUncovered: (from, to): void => { scene.setUncovered(from, to) },
+    gaze: () => scene.gazeOnPage(),
     find: (query) => find(renderer, query),
     useHud: (): void => { InteractionModeManager.enterHudMode() },
     hudActive: (): boolean => InteractionModeManager.mode === 'hud',

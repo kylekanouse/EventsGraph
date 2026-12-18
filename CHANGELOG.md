@@ -8,14 +8,18 @@ conventions.
 
 ### Changed
 
-- **The camera no longer jumps after a graph loads.** A `fit` view whose space pins every axis it declares to a
-  `range` is framed by its extent at once, without waiting for the layout. Any other `fit` framing eases the camera
-  over instead of snapping it, and once the viewer has moved the camera it only sets *Home*.
+- **The camera no longer jumps after a graph loads.** A `fit` view whose space places every node inside its extent
+  (a cartesian space pinning x, y and z to ranges, a globe or table whose radius stays within 0 to 1, or a polar disc
+  with an angle and a radius range) is framed by its extent at once, without waiting for the layout. Any other `fit`
+  framing eases the camera over instead of snapping it. Once the viewer moves the camera (a drag, a key, a gamepad
+  or touch, not a click), the framing stops where it is, or never starts, and only sets *Home*. Framing allows for
+  the width the panels leave.
 - **The camera centres on what the panels leave uncovered.** On a desktop the projection is offset to the part of the
-  scene between the left and right panels, so the gaze reticle, framing and picking line up with what the viewer
-  sees, and follow the panels as they open, close and resize.
-- **Entering HUD mode hides the mouse cursor, not the gaze reticle.** It took the first element with a `cursor`, which
-  was the reticle, and left the mouse cursor alone. The reticle is added to the camera once only.
+  scene between the left and right panels, so the gaze reticle, framing, picking and the hover card under pointer
+  lock line up with what the viewer sees, and follow the panels and the window as they open, close and resize.
+- **Switching between HUD mode and scene focus shows and hides the mouse cursor entity**, found by its
+  `rayOrigin: mouse`. It took the first element with a `cursor`, which was the gaze reticle, and left the mouse cursor
+  alone. The reticle is added to the camera once only.
 - **The connector spec is at `docs/CONNECTOR_SPEC.md`**, moved from `docs/instructions/ai/`.
 - **Contract 9: writes behind a confirmation.** A write intent runs once a person agrees to the source's own
   `confirm` text, which the server fills in from the target and parameters (`{label}`, `{kind}`, `{attrs.<key>}`,

@@ -38,8 +38,8 @@ const HoverCard = ({ viewer }: { viewer: Viewer }) => {
   const summary = viewer.inspector.hover(hovered)
   if (!summary) { return null }
 
-  const locked = !!document.pointerLockElement
-  const x = locked ? window.innerWidth / 2 : at.x, y = locked ? window.innerHeight / 2 : at.y
+  const locked = !!document.pointerLockElement, gaze = locked ? viewer.gaze() : undefined
+  const x = locked ? gaze?.x ?? window.innerWidth / 2 : at.x, y = locked ? gaze?.y ?? window.innerHeight / 2 : at.y
 
   return (
     <Paper className="eg-hover-card" elevation={8} sx={{ position: 'fixed', left: Math.min(x + 18, window.innerWidth - 260), top: Math.min(y + 18, window.innerHeight - 140), width: 240, p: 1.25, pointerEvents: 'none', zIndex: 3 }}>

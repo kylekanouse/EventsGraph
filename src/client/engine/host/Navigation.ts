@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { IDENTITY_TRANSFORM, WorldTransform } from '../scene/SceneRenderer'
 import { GrabStart, Point, floorHit, grabbed } from './grab'
 import { aimAt } from './aim'
-import { Pose, between, filmOffsetFor } from './lens'
+import { Pose, between, filmOffsetFor, visibleCover } from './lens'
 
 export type DesktopMode = 'orbit' | 'fly'
 
@@ -31,8 +31,10 @@ const HINTS: Record<DesktopMode, string> = {
   fly: 'Mouse drag: look, gamepad/arrow/wasd keys: move',
 }
 
-// The keys wasd-controls moves the camera with.
-const MOVE_KEYS: ReadonlySet<string> = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
+// Smaller changes between frames are rounding, not a person moving the camera.
+const MOVED_DISTANCE: number = 1e-3
+
+const TURNED_DOT: number = 1 - 1e-7
 
 const point = (object: Object3D | undefined): Point => (object?.getWorldPosition(new Vector3()) ?? new Vector3()).toArray() as Point
 
@@ -72,24 +74,16 @@ export default class Navigation {
 
   private _inputListeners : Set<() => void>           = new Set()
 
-  private _covered        : { left: number, right: number } = { left: 0, right: 0 }
+  private _uncovered      : { from: number, to: number } = { from: -Infinity, to: Infinity }
 
   private _lensKey        : string                    = ''
 
-  private _offInput       : () => void
+  private _seen           : { position: Vector3, direction: Vector3 } | undefined
+
+  private _selfMoved      : boolean                   = false
 
   constructor(parts: NavigationParts) {
     this._parts = parts
-    const input = (): void => this._input()
-    const key = (event: KeyboardEvent): void => { if (this._focused && !this._inHeadset && MOVE_KEYS.has(event.code)) { this._input() } }
-    parts.scene.addEventListener('pointerdown', input)
-    parts.scene.addEventListener('wheel', input, { passive: true })
-    window.addEventListener('keydown', key)
-    this._offInput = (): void => {
-      parts.scene.removeEventListener('pointerdown', input)
-      parts.scene.removeEventListener('wheel', input)
-      window.removeEventListener('keydown', key)
-    }
     parts.scene.addEventListener('enter-vr', () => this._enterHeadset())
     parts.scene.addEventListener('exit-vr', () => this._exitHeadset())
     parts.hands.forEach((hand, i) => {
@@ -116,6 +110,7 @@ export default class Navigation {
   switchDesktop(mode: DesktopMode): void {
     if (mode === this._desktop) { return }
     this._travel = undefined
+    this._selfMoved = true
     this._desktop = mode
     if (this._inHeadset) { return }
     const rig = this._parts.rig.object3D, entity = this._parts.camera.object3D, camera = this._lens, canvas = this._parts.scene.canvas
@@ -160,11 +155,9 @@ export default class Navigation {
     if (this._inHeadset) { this._parts.setWorld(frame ?? IDENTITY_TRANSFORM) }
   }
 
-  // Where Home goes from now on, without moving the camera.
   setHome(home: HomePose): void { this._home = home }
 
-  // Takes the desktop camera to a pose over `ms`, orbiting or flying as now, until the person moves it. False in a
-  // headset.
+  // False in a headset. Stops where it is if the person moves the camera on the way.
   travel(pose: HomePose, ms: number): boolean {
     if (this._inHeadset) { return false }
     const from = this._current(pose.target)
@@ -173,14 +166,23 @@ export default class Navigation {
     return true
   }
 
-  // The person moving the desktop camera themselves: a press or wheel on the scene, or a movement key.
+  // The desktop camera moving or turning when Navigation did not move it: a drag, a key, a gamepad, a touch or an
+  // animation from elsewhere. A click that does not move the camera is not input.
   onInput(listener: () => void): () => void {
     this._inputListeners.add(listener)
     return (): void => { this._inputListeners.delete(listener) }
   }
 
-  // CSS pixels of the canvas covered at its left and right; the desktop camera centres on the rest.
-  setCovered(left: number, right: number): void { this._covered = { left, right } }
+  // Page x from which and to which nothing covers the scene; the desktop camera centres between them.
+  setUncovered(from: number, to: number): void { this._uncovered = { from, to } }
+
+  // Width over height of the part of the scene the camera centres on.
+  visibleAspect(): number | undefined {
+    const view = this._visible()
+    if (!view) { return undefined }
+    const { covered, size } = view
+    return size.height > 0 ? (size.width - covered.left - covered.right) / size.height : undefined
+  }
 
   home(): void {
     this._travel = undefined
@@ -201,6 +203,7 @@ export default class Navigation {
     const orbit = this._orbit, camera = this._lens
     if (!orbit || !camera) { return false }
     this._travel = undefined
+    this._selfMoved = true
     const away = camera.position.clone().sub(orbit.target).normalize().multiplyScalar(distance)
     orbit.target.copy(target)
     camera.position.copy(target).add(away)
@@ -210,7 +213,9 @@ export default class Navigation {
 
   tick(): void {
     this._fitLens()
+    this._watch()
     this._step()
+    this._remember()
     if (!this._grab || this._headset !== 'grab') { return }
     const hands = [...this._gripping].sort().map((i) => point(this._parts.hands[i].object3D))
     this._parts.setWorld(grabbed(this._grab, hands))
@@ -218,16 +223,27 @@ export default class Navigation {
 
   dispose(): void {
     this._stopOrbit()
-    this._offInput()
     this._inputListeners.clear()
   }
 
-  private _input(): void {
+  // Compares the camera with where the last tick left it; Navigation's own moves since then set _selfMoved.
+  private _watch(): void {
+    const seen = this._seen, camera = this._lens
+    if (!seen || !camera || this._inHeadset || this._selfMoved) { return }
+    const moved = camera.getWorldPosition(new Vector3()).distanceTo(seen.position) > MOVED_DISTANCE
+    const turned = camera.getWorldDirection(new Vector3()).dot(seen.direction) < TURNED_DOT
+    if (!moved && !turned) { return }
     this._travel = undefined
     this._inputListeners.forEach((listener) => listener())
   }
 
-  // Where the desktop camera is and what it looks at: the orbit's target, or the point ahead as far as `towards`.
+  private _remember(): void {
+    const camera = this._lens
+    this._selfMoved = false
+    this._seen = camera && !this._inHeadset ? { position: camera.getWorldPosition(new Vector3()), direction: camera.getWorldDirection(new Vector3()) } : undefined
+  }
+
+  // Flying has no target, so one is made ahead of the camera as far away as `towards`.
   private _current(towards: Point): Pose | undefined {
     const camera = this._lens
     if (!camera) { return undefined }
@@ -246,7 +262,6 @@ export default class Navigation {
     if (t >= 1) { this._travel = undefined }
   }
 
-  // One frame of a travel: the camera at a pose without changing how it is controlled.
   private _place(pose: Pose): void {
     const rig = this._parts.rig.object3D, entity = this._parts.camera.object3D, camera = this._lens
     if (!rig || !entity || !camera) { return }
@@ -261,12 +276,21 @@ export default class Navigation {
     this._aim(entity, aimAt(pose.position, pose.target))
   }
 
+  // The canvas may be wider than the window, so what lies past the window's edges counts as covered too.
+  private _visible(): { covered: { left: number, right: number }, size: { width: number, height: number } } | undefined {
+    const canvas = this._parts.scene.canvas
+    if (!canvas) { return undefined }
+    const rect = canvas.getBoundingClientRect(), size = { width: rect.width, height: rect.height }
+    if (this._inHeadset) { return { covered: { left: 0, right: 0 }, size } }
+    const from = Math.max(rect.left, 0, this._uncovered.from), to = Math.min(rect.right, window.innerWidth, this._uncovered.to)
+    return { covered: visibleCover({ left: from - rect.left, right: rect.right - to }, size), size }
+  }
+
   // Off in a headset, where the session sets the projection.
   private _fitLens(): void {
-    const camera = this._lens as PerspectiveCamera | undefined, canvas = this._parts.scene.canvas
-    if (!camera?.isPerspectiveCamera || !canvas) { return }
-    const covered = this._inHeadset ? { left: 0, right: 0 } : this._covered
-    const size = { width: canvas.clientWidth, height: canvas.clientHeight }
+    const camera = this._lens as PerspectiveCamera | undefined, view = this._visible()
+    if (!camera?.isPerspectiveCamera || !view) { return }
+    const { covered, size } = view
     const key = `${covered.left},${covered.right},${size.width},${size.height},${camera.aspect},${camera.fov},${camera.zoom}`
     if (key === this._lensKey) { return }
     this._lensKey = key
@@ -289,6 +313,7 @@ export default class Navigation {
   private _applyDesktop(pose: HomePose | undefined = this._home): void {
     const rig = this._parts.rig.object3D as Group | undefined, entity = this._parts.camera.object3D, camera = this._lens
     if (!rig || !entity || !camera) { return }
+    this._selfMoved = true
     this._parts.hint.textContent = HINTS[this._desktop]
 
     if (this._desktop === 'orbit' && pose) {

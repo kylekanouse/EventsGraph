@@ -115,8 +115,10 @@ export interface Viewer {
   // Overrides the current view's desktop navigation for this session: orbit when locked, fly when not.
   setLocked(locked: boolean): void
   home(): void
-  // CSS pixels of the scene the HUD covers at its left and right; the camera centres on the rest.
-  setCovered(left: number, right: number): void
+  // Page x from which and to which the HUD leaves the scene uncovered; the camera centres between them.
+  setUncovered(from: number, to: number): void
+  // Where the gaze reticle is on the page.
+  gaze(): { x: number, y: number } | undefined
   find(query: string): FindResult[]
   // Frees the pointer for the HUD, or gives it back to the scene.
   useHud(): void

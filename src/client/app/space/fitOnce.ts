@@ -7,7 +7,6 @@ export const FIT_WAIT_MS: number = 3000
 export interface FitPorts {
   onSettled(listener: () => void): () => void
   onLoaded(listener: () => void): () => void
-  // The person moving the camera themselves.
   onInput(listener: () => void): () => void
   // The pose that frames what is visible now, or undefined while nothing is.
   pose(): Pose | undefined
