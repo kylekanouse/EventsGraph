@@ -12,6 +12,9 @@ conventions.
   11), `cross-spawn` 7.1 and `semver` 7.8 in the lockfile, and overrides for what has no upstream fix: `got` 11.8 under
   `nice-color-palettes` (only its update script uses it) and `minimatch` 11 under `nodemon`. The example MCP source
   asks for `zod` 4.
+- **`hono` 4.13.28 and `parse5` 8.1.1 in the lockfile.** `hono` arrives with the MCP SDK; its advisory
+  (GHSA-fchq-xxfc-3c5m) concerns the AWS Lambda adapters, which nothing here loads. `parse5` serves only the DOM the
+  tests run in (GHSA-wp8c-jm64-5g84).
 
 ### Changed
 
