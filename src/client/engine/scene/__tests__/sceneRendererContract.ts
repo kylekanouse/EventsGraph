@@ -51,6 +51,34 @@ const rayToward = (renderer: SceneRenderer, id: string): Ray => {
   throw new Error(`no ray reaches ${id} before every other node: the nodes overlap, so the layout has not separated them`)
 }
 
+// A ray that passes through the link and nowhere near anything else: clear of every node's sphere, since a node under
+// the ray is picked before any link, and clear of every other link. Undefined when the layout leaves no such ray.
+const rayOntoLink = (renderer: SceneRenderer, source: string, target: string): Ray | undefined => {
+  const NODE_MARGIN = 1, LINK_CLEARANCE = 3,
+        nodes = [...renderer.nodes()].map((n) => ({ id: n.id, p: n.position() as Vector3, r: n.radius() })),
+        at = (id: string): Vector3 => nodes.find((n) => n.id === id)?.p as Vector3,
+        a = at(source), b = at(target), along = b.clone().sub(a),
+        others = nodes.flatMap((n) => [...renderer.links(n.id)].filter((end) => end.direction === 'out').map((end) => end.link))
+          .filter((link) => linkKey(link.source, link.target) !== linkKey(source, target))
+          .map((link) => ({ start: at(link.source), end: at(link.target) })),
+        axes = [[0, 0, 1], [1, 0, 0], [0, 1, 0]].map(([x, y, z]) => new Vector3(x, y, z)),
+        // Across the link first: the normal of each plane the link makes with another node keeps the ray farthest from it.
+        across = [...nodes.filter((n) => n.id !== source && n.id !== target).map((n) => along.clone().cross(n.p.clone().sub(a))),
+                  ...axes.map((axis) => along.clone().cross(axis))],
+        directions = [...across, ...axes].filter((d) => d.lengthSq() > 1e-6).flatMap((d) => [d.clone().normalize(), d.clone().normalize().negate()])
+
+  for (const t of [0.5, 0.25, 0.75, 0.125, 0.875]) {
+    const point = a.clone().lerp(b, t)
+    for (const d of directions) {
+      const ray = new Ray(point.clone().addScaledVector(d, 500), d.clone().negate())
+      if (nodes.every(({ p, r }) => entry(ray, p, r + NODE_MARGIN) === undefined)
+        && others.every(({ start, end }) => ray.distanceSqToSegment(start, end) > LINK_CLEARANCE * LINK_CLEARANCE)) { return ray }
+    }
+  }
+
+  return undefined
+}
+
 // Every SceneRenderer adapter must pass this suite.
 export const describeSceneRendererContract = (name: string, harness: SceneRendererHarness): void => {
 
@@ -217,30 +245,27 @@ export const describeSceneRendererContract = (name: string, harness: SceneRender
       expect(renderer.pickPlane(new Ray(new Vector3(0, 100, 0), new Vector3(0, 1, 0)), { axis: 'y', at: 0 })).toBeUndefined()
     })
 
-    it('picks a link when no node is under the ray', async () => {
+    it('picks a link when no node is under the ray', async ({ skip }) => {
       renderer.applySnapshot(snapshot())
       await harness.settle(renderer)
 
-      const a = renderer.node('a')?.position() as Vector3,
-            b = renderer.node('b')?.position() as Vector3,
-            gap = a.distanceTo(b) - renderer.node('a')!.radius() - renderer.node('b')!.radius()
+      const ray = rayOntoLink(renderer, 'a', 'b')
+      if (!ray) { return skip('the layout left no ray onto the link that is clear of every node') }
 
-      if (gap < 4) { return }
-
-      const hit = renderer.pick(rayAt(a.clone().lerp(b, 0.5)))
+      const hit = renderer.pick(ray)
       expect(hit?.kind).toBe('link')
       expect(hit?.id).toBe(linkKey('a', 'b'))
     })
 
-    it('neither picks a link to a hidden node nor counts its activity as rejected', async () => {
+    it('neither picks a link to a hidden node nor counts its activity as rejected', async ({ skip }) => {
       renderer.applySnapshot(snapshot())
       await harness.settle(renderer)
 
-      const a = renderer.node('a')?.position() as Vector3,
-            b = renderer.node('b')?.position() as Vector3,
-            ray = rayAt(a.clone().lerp(b, 0.5)),
-            pickable = renderer.pick(ray)?.id === linkKey('a', 'b'),
-            rejected = renderer.stats().activitiesRejected
+      const ray = rayOntoLink(renderer, 'a', 'b')
+      if (!ray) { return skip('the layout left no ray onto the link that is clear of every node') }
+
+      const rejected = renderer.stats().activitiesRejected
+      expect(renderer.pick(ray)?.id).toBe(linkKey('a', 'b'))
 
       renderer.setNodeState('b', 'hidden')
       expect(renderer.pick(ray)?.id).not.toBe(linkKey('a', 'b'))
@@ -248,7 +273,7 @@ export const describeSceneRendererContract = (name: string, harness: SceneRender
       expect(renderer.stats().activitiesRejected).toBe(rejected)
 
       renderer.setNodeState('b', 'default')
-      expect(renderer.pick(ray)?.id === linkKey('a', 'b')).toBe(pickable)
+      expect(renderer.pick(ray)?.id).toBe(linkKey('a', 'b'))
     })
 
     it('ignores a snapshot or delta whose seq is not after the last one on its feed', async () => {
