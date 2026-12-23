@@ -1,6 +1,7 @@
 {
   "name": "eventsgraph",
   "version": "1.0.0",
+  "private": true,
   "description": "EventsGraph",
   "main": "server/server/index.js",
   "scripts": {
@@ -26,6 +27,23 @@
   },
   "author": "Kyle Kanouse",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kylekanouse/EventsGraph.git"
+  },
+  "homepage": "https://github.com/kylekanouse/EventsGraph#readme",
+  "bugs": {
+    "url": "https://github.com/kylekanouse/EventsGraph/issues"
+  },
+  "keywords": [
+    "threejs",
+    "webxr",
+    "aframe",
+    "graph-visualization",
+    "data-visualization",
+    "model-context-protocol",
+    "typescript"
+  ],
   "engines": {
     "node": "^20.19.0 || >=22.12.0"
   },
