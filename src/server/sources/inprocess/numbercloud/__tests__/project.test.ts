@@ -9,14 +9,13 @@ describe('the number cloud projection', () => {
     const declared = { node: new Set(fields.node?.map(fieldKey)), link: new Set(fields.link?.map(fieldKey)) }
     const { nodes, links } = graphFor('xl')
     expect(nodes).toHaveLength(19999)
-    nodes.forEach((node) => {
-      expect(node.id).toMatch(/^[1-9]\d*$/)
-      Object.keys(node.attrs ?? {}).forEach((key) => expect(declared.node.has(key)).toBe(true))
-      const r = node.attrs?.spiralR as number
-      expect(r).toBeGreaterThan(0)
-      expect(r).toBeLessThanOrEqual(1)
-    })
-    links.forEach((link) => Object.keys(link.attrs ?? {}).forEach((key) => expect(declared.link.has(key)).toBe(true)))
+    // One assertion per rule, not per node: an expect call for every attribute of 19,999 nodes outruns the
+    // test timeout on a slow machine.
+    const undeclared = (attrs: object | undefined, keys: Set<string>): string[] => Object.keys(attrs ?? {}).filter((key) => !keys.has(key))
+    expect(nodes.filter((node) => !/^[1-9]\d*$/.test(node.id)).map((node) => node.id)).toEqual([])
+    expect([...new Set(nodes.flatMap((node) => undeclared(node.attrs, declared.node)))]).toEqual([])
+    expect(nodes.filter((node) => { const r = node.attrs?.spiralR as number; return !(r > 0 && r <= 1) }).map((node) => node.id)).toEqual([])
+    expect([...new Set(links.flatMap((link) => undeclared(link.attrs, declared.link)))]).toEqual([])
   })
 
   it('describes a number by its factorisation, level and smallest prime', () => {
