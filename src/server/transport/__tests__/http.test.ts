@@ -6,7 +6,7 @@ import OracleRegistry from '../../sources/OracleRegistry'
 import { defineOracle } from '../../sources/inprocess/defineOracle'
 import fs from 'fs'
 import path from 'path'
-import { createApiRouter, healthz } from '../http'
+import { createApiRouter, healthz, unknownRoute } from '../http'
 import { Ontology } from '../../../contract'
 
 let server: Server | undefined
@@ -27,6 +27,7 @@ const serve = async (token: string | undefined, ontology?: Ontology, reload?: Pa
   app.use(express.json())
   app.get('/healthz', healthz(registry))
   app.use('/api', createApiRouter(registry, token, undefined, undefined, reload))
+  app.get('*', unknownRoute)
   server = app.listen(0)
   await new Promise((resolve) => server?.once('listening', resolve))
   return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`, connected: () => connected }
@@ -63,6 +64,21 @@ describe('readiness and start-up', () => {
     const oracles = await (await fetch(`${base}/oracles`)).json()
     const body = await (await fetch(`${base}/bootstrap`)).json()
     expect(body).toEqual({ ...oracles, featured: [], lessons: [] })
+  })
+})
+
+describe('unknown paths', () => {
+
+  it('are answered with a 404, under /api and outside it', async () => {
+    const { base } = await serve(undefined)
+    const status = async (url: string) => (await fetch(url, { signal: AbortSignal.timeout(2000) })).status
+    expect(await status(`${base}/nowhere`)).toBe(404)
+    expect(await status(`${base.replace(/\/api$/, '')}/nowhere`)).toBe(404)
+  })
+
+  it('are handled on the app after every other route', () => {
+    const index = fs.readFileSync(path.resolve(__dirname, '../../index.ts'), 'utf8')
+    expect(index.indexOf("app.get('*', unknownRoute)")).toBeGreaterThan(index.indexOf("app.use('/api', createApiRouter("))
   })
 })
 

@@ -4,6 +4,7 @@ import OracleRegistry from '../sources/OracleRegistry'
 import { FeaturedContexts } from '../sources/featured'
 import type { Reloaded } from '../sources'
 import { Lessons } from '../lessons/repository'
+import { logger } from '../platform/logger'
 import requestLogger from '../platform/requestLogger'
 import { CONTRACT_VERSION, Gap, Manifest } from '../../contract'
 import { curationGaps, gapsOf } from '../../compose/gaps'
@@ -27,6 +28,12 @@ const operatorOnly = (token: string | undefined) => (req: Request, res: Response
 
 export const healthz = (registry: OracleRegistry) => (_req: Request, res: Response): void => {
   res.json({ ok: true, contract: CONTRACT_VERSION, sources: registry.readiness() })
+}
+
+// Mounted after every other route. Passing the request on is what gets it Express's 404.
+export const unknownRoute = (req: Request, _res: Response, next: NextFunction): void => {
+  logger.warn({ path: req.path }, 'Unknown route')
+  next()
 }
 
 // The HTTP API under /api: the contract version the server speaks to viewers, the manifests of every oracle that can

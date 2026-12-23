@@ -16,7 +16,7 @@ import { loadSourcesConfig } from './sources/config'
 import { featuredFor } from './sources/featured'
 import { loadLessons } from './lessons/repository'
 import { loadOperatorOntology } from './sources/ontology'
-import { createApiRouter, healthz } from './transport/http'
+import { createApiRouter, healthz, unknownRoute } from './transport/http'
 import SceneControl from './agent/SceneControl'
 import { startControlServer } from './agent/ControlServer'
 import ModelProxy from './assistant/ModelProxy'
@@ -98,9 +98,7 @@ app.get('/healthz', healthz(registry))
 const featured = featuredFor(sources)
 app.use('/api', createApiRouter(registry, process.env.EVENTSGRAPH_OPERATOR_TOKEN || undefined, featured, loadLessons(), () => reloadSources({ registry, featured })))
 
-app.get('*', function(req) {
-  logger.warn({ path: req.path }, 'Unknown route')
-})
+app.get('*', unknownRoute)
 
 // START THE SERVER
 // =============================================================================

@@ -654,6 +654,8 @@ conventions.
 
 ### Fixed
 
+- **A GET for an unknown path is answered with a 404.** The server logged it and never replied, so the request hung
+  until the client gave up.
 - **Swatches were drawn darker than the nodes.** The HUD read the scene's linear-light colours as sRGB; it now converts
   them, so a kind's swatch is its nodes' colour.
 - **Health rings were drawn lighter than the HUD showed them.** The scene blends colour in linear light, but ring
