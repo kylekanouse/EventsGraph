@@ -240,8 +240,6 @@ manifests knows every channel a profile could set, so none is dropped unreported
 ## Known gaps
 
 - One scene per page: `ObserverController` is static, so two scenes side by side need two windows.
-- The audio files in `public/assets/audio/` have no recorded licence. The first-load sound uses one of them; cues
-  are synthesised and need none.
 - Sound has been checked headless in Chromium with audio allowed to start, not by ear: the voice set, intervals,
   loudness, background, flood and repeat values are provisional until listening tests, and positional cues have not
   been tried in a headset. Selection and isolation do not yet raise or duck cues, an off-screen major cue has no
@@ -354,7 +352,9 @@ manifests knows every channel a profile could set, so none is dropped unreported
 Apache License 2.0; see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Foundation assets in `public/assets/foundation/` keep their own terms and are credited in the context panel's
 footer while shown: coastlines, land and country borders from Natural Earth (public domain), and plate boundaries from Peter Bird (2003), PB2002, converted by
 Hugo Ahlenius, Nordpil (ODC-By 1.0). The sample floor plan, and the reference curves and landmarks built by
-`npm run build:reference`, are Events Graph's own (Apache-2.0). Routing data is credited to
+`npm run build:reference`, are Events Graph's own (Apache-2.0), as are the sample data's icons in `public/assets/images/`.
+The headset menu's font texture (`public/assets/fonts/Roboto-msdf.*`) comes from three-mesh-ui (MIT; its notice is in `NOTICE`) and
+draws Google's Roboto. Routing data is credited to
 CAIDA AS Rank and to the RIPE NCC (RIPEstat, RIS Live) while shown. `npm run build:foundation` rebuilds them from their sources.
 The supply network demo's places, ports and airports (`src/server/sources/inprocess/supplynetwork/data/places.json`)
 are from Natural Earth (public domain), rebuilt by `npm run build:demo-places`; the demo's data is synthetic and

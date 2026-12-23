@@ -6,7 +6,7 @@
       "kind": "service",
       "group": 1,
       "val": 5,
-      "icon": "./assets/images/ingestion.icon.png",
+      "icon": "./assets/images/ingestion.icon.svg",
       "desc": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Morbi commodo viverra neque, quis blandit turpis tincidunt ut. V",
       "url": "https://catalog.oly.cloud/"
     },

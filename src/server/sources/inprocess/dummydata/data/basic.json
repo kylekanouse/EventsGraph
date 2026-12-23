@@ -6,7 +6,7 @@
       "kind": "service",
       "group": 1,
       "val": 5,
-      "icon": "./assets/images/ingestion.icon.png",
+      "icon": "./assets/images/ingestion.icon.svg",
       "url": "https://google.com"
     },
     {
@@ -23,7 +23,7 @@
       "kind": "process",
       "group": 3,
       "val": 10,
-      "icon": "./assets/images/assets-service.icon.png",
+      "icon": "./assets/images/assets-service.icon.svg",
       "url": "https://duckduckgo.com/"
     }
   ],

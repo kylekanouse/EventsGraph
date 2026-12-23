@@ -18,6 +18,8 @@ conventions.
 
 ### Changed
 
+- **The sample data's service icons are new SVGs**, drawn for this project. They replace seven PNGs with no recorded
+  source.
 - **The camera no longer jumps after a graph loads.** A `fit` view whose space places every node inside its extent
   (a cartesian space pinning x, y and z to ranges, a globe or table whose radius stays within 0 to 1, or a polar disc
   with an angle and a radius range) is framed by its extent at once, without waiting for the layout. Any other `fit`
@@ -106,6 +108,9 @@ conventions.
 
 ### Removed
 
+- **The audio files, and images and fonts nothing used.** None of the audio had a recorded licence. The viewer
+  synthesises its cues; `INIT_GRAPH_LOAD_SOUND_URL` still plays a sound of the operator's own when a graph first
+  loads.
 - The profile path in the viewer: `createProfileEncoding`, the profile legend, the decorator that added meaning over
   a profile, and the buzz every activity made.
 
