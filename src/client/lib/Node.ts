@@ -166,7 +166,7 @@ export default class Node extends GraphEntity<Node, NodeHandle> {
    * @param {MouseEvent} event
    */
 
-  private _onClick(event: MouseEvent): void {}
+  private _onClick(_event: MouseEvent): void {}
 
   /**
    * _updateHoverPosition

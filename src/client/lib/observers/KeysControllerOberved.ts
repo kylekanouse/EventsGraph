@@ -1,5 +1,4 @@
 import Observer from "../Observer"
-import { constants } from "../../constants"
 import { CommandMessage } from "../../types/CommandMessage"
 import KeysController from '../KeysController'
 
@@ -8,7 +7,6 @@ import KeysController from '../KeysController'
  */
 
 const idPostFix               : string = 'KeysControllerObserved',
-      SEP                     : string = constants.SEP,
       CHANNELID               : string = __OBSERVER_KEYS_CONTROLS_CHANNEL_ID__,
       COMMANDS_CHANNEL_ID     : string = __OBSERVER_COMMANDS_CHANNEL_ID__
 

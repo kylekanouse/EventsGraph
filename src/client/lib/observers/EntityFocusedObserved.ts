@@ -90,7 +90,7 @@ export default abstract class EntityFocusedObserved {
    * @static
    */
 
-  public static send<EntityType>(message: EntityFocusedMessage): void {
+  public static send(message: EntityFocusedMessage): void {
 
     EntityFocusedObserved
       ._observer

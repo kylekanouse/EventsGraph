@@ -7,8 +7,6 @@
 
 import InteractionModeManager from './InteractionModeManager'
 
-declare const AFRAME: any
-
 export default class FocusManager {
 
   /**

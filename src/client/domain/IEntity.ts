@@ -1,5 +1,3 @@
-import Node from "../lib/Node";
-
 /**
  * IEntity
  *

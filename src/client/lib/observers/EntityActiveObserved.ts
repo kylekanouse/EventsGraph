@@ -44,8 +44,7 @@ export default abstract class EntityActiveObserved {
     EntityActiveObserved._callbacks.forEach((cb: IEntityConditionalCallback): void => {
 
       const conditions    = cb.conditions,
-            callback      = cb.cb,
-            entity        = message.entity
+            callback      = cb.cb
 
       // Check to make sure any conditions are met before calling callback
       if (!conditions || CONDITIONAL.isConditional(message, conditions)) {

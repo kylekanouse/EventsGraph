@@ -1,5 +1,3 @@
-import Observed from '../lib/Observer'
-
 /**
  * IObserverReceiver
  *

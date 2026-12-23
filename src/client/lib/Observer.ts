@@ -76,7 +76,7 @@ export default class Observer<T extends {}> {
   mutate<TProps>(event: string, cb: IObserverReducer<T, TProps>): Observer<T> {
 
     // Setup mutation event on uboot
-    const sub = this._uBoot
+    this._uBoot
                       .radio(event)
                       .mutate<TProps>((state, message): T => {
                         return cb(state as T, message as TProps)
@@ -95,7 +95,7 @@ export default class Observer<T extends {}> {
   subscribe<TProps>(event: string, cb: IObserverReceiver<TProps>): Observer<T> {
 
     // Setup recieve event on uboot
-    const sub = this._uBoot
+    this._uBoot
                       .radio(event)
                       .receive<TProps>((sub: Uboot, pub: Uboot, msg: TProps) => {
                         // Callback with passing message along with Observers

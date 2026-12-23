@@ -92,7 +92,6 @@ export default class Loader {
 
     // Setup coordinates
     const loadingTextWidth: number      = this._textSprite.scale.x
-    const animedWidth: number           = this._animatedSprite.scale.x
     const percentTextWidth: number      = this._progressSprite.scale.x
     const animeOffset: number           = (loadingTextWidth/2) + (this._serperationPadding/2)
     const percentoOffset: number        = animeOffset + this._serperationPadding + percentTextWidth

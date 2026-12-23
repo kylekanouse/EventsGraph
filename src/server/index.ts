@@ -98,7 +98,7 @@ app.get('/healthz', healthz(registry))
 const featured = featuredFor(sources)
 app.use('/api', createApiRouter(registry, process.env.EVENTSGRAPH_OPERATOR_TOKEN || undefined, featured, loadLessons(), () => reloadSources({ registry, featured })))
 
-app.get('*', function(req, res) {
+app.get('*', function(req) {
   logger.warn({ path: req.path }, 'Unknown route')
 })
 

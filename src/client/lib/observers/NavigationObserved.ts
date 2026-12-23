@@ -60,11 +60,12 @@ export default abstract class NavigationObserved {
     let NavMap: INavigation
 
     switch(id) {
-      case NAVBY_TYPE_ID:
+      case NAVBY_TYPE_ID: {
         const NavMapType: NavMapByType = new NavMapByType(NavigationObserved._entities)
         NavMapType.selectedTypes = NavigationObserved._selectedTypes
         NavMap = NavMapType
-        break 
+        break
+      }
       case NAVBY_INDEX_ID:
       default:
         NavMap = new NavMapByIndex(NavigationObserved._entities)

@@ -1,4 +1,4 @@
-import { Camera, Mesh, MeshBasicMaterial, Object3D, Scene, SphereGeometry, Sprite, SpriteMaterial, TextureLoader, Material, MeshPhongMaterial, DoubleSide, DodecahedronGeometry, Sphere, BufferGeometry, PlaneGeometry } from "three"
+import { Camera, Mesh, MeshBasicMaterial, Object3D, Scene, SphereGeometry, TextureLoader, Material, MeshPhongMaterial, DoubleSide, DodecahedronGeometry, Sphere, BufferGeometry, PlaneGeometry } from "three"
 import SpriteText from "three-spritetext"
 import { constants } from "../constants"
 import { normalize } from "./math"

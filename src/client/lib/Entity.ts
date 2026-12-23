@@ -132,7 +132,7 @@ export default abstract class Entity<T> implements IEntity<T> {
    * @param {EntityPointerEventMessage} event
    */
 
-  private _clicked(event: EntityPointerEventMessage): void {}
+  private _clicked(_event: EntityPointerEventMessage): void {}
 
   /**
    * _deactivateEntity

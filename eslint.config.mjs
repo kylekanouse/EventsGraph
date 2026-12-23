@@ -73,7 +73,7 @@ export default [
     rules: {
       // Disable rules that TypeScript handles
       'no-unused-vars': 'off',
-      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', ignoreRestSiblings: true }],
       'no-undef': 'off', // TypeScript handles this
       'no-redeclare': 'off', // TypeScript handles this (namespaces, overloads)
       '@typescript-eslint/no-redeclare': 'off',

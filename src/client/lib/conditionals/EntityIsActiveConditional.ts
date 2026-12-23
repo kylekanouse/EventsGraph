@@ -22,7 +22,6 @@ export default class EntityIsActiveConditional extends EntityConditional {
 
   public isConditional(message: EntityActiveMessage, conditions: EntityConditions): boolean {
 
-    const entity = message.entity
     let pass: boolean
 
     // Switch through each condition to test

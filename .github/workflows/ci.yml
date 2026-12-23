@@ -15,7 +15,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run lint
+      - run: npm run lint -- --max-warnings 0
       - run: npx tsc -p tsconfig.server.json --noEmit
       - run: npx tsc -p tsconfig.json --noEmit
       - run: npm test

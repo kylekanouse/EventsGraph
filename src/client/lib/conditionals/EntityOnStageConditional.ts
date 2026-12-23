@@ -22,7 +22,6 @@ export default class EntityOnStageConditional extends EntityConditional {
 
   public isConditional(message: EntityOnStageMessage, conditions: EntityConditions): boolean {
 
-    const entity = message.entity
     let pass: boolean
 
     // Switch through each condition to test
