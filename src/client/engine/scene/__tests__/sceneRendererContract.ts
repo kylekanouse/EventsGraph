@@ -79,6 +79,18 @@ const rayOntoLink = (renderer: SceneRenderer, source: string, target: string): R
   return undefined
 }
 
+// The layout is still spreading when settle first returns, and a link can lie wholly inside its end nodes' spheres
+// until it has spread further. Keeps settling, for up to two seconds, until a ray onto the link exists.
+const openRayOntoLink = async (harness: SceneRendererHarness, renderer: SceneRenderer, source: string, target: string): Promise<Ray | undefined> => {
+  const end = Date.now() + 2000
+  let ray = rayOntoLink(renderer, source, target)
+  while (!ray && Date.now() < end) {
+    await harness.settle(renderer)
+    ray = rayOntoLink(renderer, source, target)
+  }
+  return ray
+}
+
 // Every SceneRenderer adapter must pass this suite.
 export const describeSceneRendererContract = (name: string, harness: SceneRendererHarness): void => {
 
@@ -249,7 +261,7 @@ export const describeSceneRendererContract = (name: string, harness: SceneRender
       renderer.applySnapshot(snapshot())
       await harness.settle(renderer)
 
-      const ray = rayOntoLink(renderer, 'a', 'b')
+      const ray = await openRayOntoLink(harness, renderer, 'a', 'b')
       if (!ray) { return skip('the layout left no ray onto the link that is clear of every node') }
 
       const hit = renderer.pick(ray)
@@ -261,7 +273,7 @@ export const describeSceneRendererContract = (name: string, harness: SceneRender
       renderer.applySnapshot(snapshot())
       await harness.settle(renderer)
 
-      const ray = rayOntoLink(renderer, 'a', 'b')
+      const ray = await openRayOntoLink(harness, renderer, 'a', 'b')
       if (!ray) { return skip('the layout left no ray onto the link that is clear of every node') }
 
       const rejected = renderer.stats().activitiesRejected
