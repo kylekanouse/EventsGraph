@@ -2,121 +2,10 @@
 
 All notable changes to this project are documented here. This
 project adheres to [Keep a Changelog](https://keepachangelog.com/)
-conventions.
+conventions. An entry marked *Breaking* changes something that code or configuration written for an
+earlier version relies on.
 
 ## [Unreleased]
-
-### Security
-
-- **Dependencies past their advisories.** `socket.io-client` 4.8.4 (`ws` 8.23), `@typescript-eslint` 8.76 (`minimatch`
-  11), `cross-spawn` 7.1 and `semver` 7.8 in the lockfile, and overrides for what has no upstream fix: `got` 11.8 under
-  `nice-color-palettes` (only its update script uses it) and `minimatch` 11 under `nodemon`. The example MCP source
-  asks for `zod` 4.
-- **`hono` 4.13.28 and `parse5` 8.1.1 in the lockfile.** `hono` arrives with the MCP SDK; its advisory
-  (GHSA-fchq-xxfc-3c5m) concerns the AWS Lambda adapters, which nothing here loads. `parse5` serves only the DOM the
-  tests run in (GHSA-wp8c-jm64-5g84).
-
-### Changed
-
-- **Node 20 is no longer supported.** It reached its end of life in April 2026. Events Graph needs Node 22.13 or later
-  in the 22 line, or 24 or later, and CI runs 24.
-- **The README opens with what Events Graph is and the idea behind it.** Its known gaps are
-  now in `docs/LIMITATIONS.md`, shortened to what affects someone using it.
-- **The sample data's service icons are new SVGs**, drawn for this project. They replace seven PNGs with no recorded
-  source.
-- **The camera no longer jumps after a graph loads.** A `fit` view whose space places every node inside its extent
-  (a cartesian space pinning x, y and z to ranges, a globe or table whose radius stays within 0 to 1, or a polar disc
-  with an angle and a radius range) is framed by its extent at once, without waiting for the layout. Any other `fit`
-  framing eases the camera over instead of snapping it. Once the viewer moves the camera (a drag, a key, a gamepad
-  or touch, not a click), the framing stops where it is, or never starts, and only sets *Home*. Framing allows for
-  the width the panels leave.
-- **The camera centres on what the panels leave uncovered.** On a desktop the projection is offset to the part of the
-  scene between the left and right panels, so the gaze reticle, framing, picking and the hover card under pointer
-  lock line up with what the viewer sees, and follow the panels and the window as they open, close and resize.
-- **No WebGL warnings while a graph loads.** The loading text drew its percentage, and its animation before the first
-  tick, as sprites with empty text, whose zero-width canvases WebGL refused (`texSubImage2D: no canvas`); those
-  sprites are now hidden until they have text. Starting the loader again while it runs no longer adds a second timer.
-- **One reticle in scene focus.** The page's own CSS ring at the window's centre is gone; it stayed there while the
-  gaze reticle moved, so scene focus showed two.
-- **Switching between HUD mode and scene focus shows and hides the mouse cursor entity**, found by its
-  `rayOrigin: mouse`. It took the first element with a `cursor`, which was the gaze reticle, and left the mouse cursor
-  alone. The reticle is added to the camera once only.
-- **The connector spec is at `docs/CONNECTOR_SPEC.md`**, moved from `docs/instructions/ai/`.
-- **Contract 9: writes behind a confirmation.** A write intent runs once a person agrees to the source's own
-  `confirm` text, which the server fills in from the target and parameters (`{label}`, `{kind}`, `{attrs.<key>}`,
-  `{params.<key>}`, as plain text) and binds to a single-use token that expires after 60 s. The viewer sends
-  `confirmIntent` or `cancelIntent`; nothing in the confirmation can change what runs. Only remote sources write, and
-  only intents the operator lists in the new `actions.allowWrite`, empty by default. Each request carries a fresh
-  `Idempotency-Key`, and a session runs one write at a time. Agents never start a write, lessons never run one, and
-  the in-app assistant can only propose one with `propose_write`, which the viewer agrees to or declines on the same
-  card. A composite refuses a member's read its operator treats as a write. Write audit lines add `confirmed`,
-  `idempotencyKey` and a hash of the text agreed to. Viewers on contract 8 must reload; sources declaring 2 to 8 keep
-  working. The example remote source adds an `acknowledge` write that answers a repeated `Idempotency-Key` with its
-  first answer, and `check-source` never runs writes.
-- **Every read can be asked from the HUD.** A read that declares `params`, on a node, a link or the scene, opens a
-  form built from its schema, under the panel's buttons or the Overview's *Scene* section; the values are checked as
-  the server checks them, and a refusal stays on the form. Scene reads whose parameters are not a single enumeration
-  were left to the assistant and agents. The headset says *open on desktop* for these reads. The request menu's form
-  and these share one `ParamsForm`.
-- **`recent_events` lists the text reads answered**, as `entry: message`, with the read, the entity it was asked of,
-  and who asked; on the MCP tool too.
-- **One deadline for reads.** The server waits at most 30 s for an intent's answer (`ACTION_DEADLINE_MS`), then
-  aborts the source's request, answers the viewer that the source did not answer, and audits the run as `timed out`;
-  the viewer waits 5 s longer, so page and audit log agree. Before, the viewer gave up after 20 s while the server
-  could wait up to a source's `timeoutMs`. A source that answered an intent slowly but within its own timeout now
-  has 30 s; long work belongs in a query or a feed. MCP intents are aborted the same way.
-- **Remote sources learn who asked.** An intent request carries `EventsGraph-Caller: viewer | agent | assistant`; the
-  body is unchanged, so a source can ignore it.
-- **The page starts with one request.** `GET /api/bootstrap` gives the oracles, featured contexts and lessons in one
-  body; later re-reads still use `/api/oracles`.
-- **The spec says what a field policy serves.** A context that declares no field list is served none.
-
-
-- **Curation's gaps report what would close them.** A field policy narrows a context's declared fields and no longer
-  stands in for a declaration, so a context that declares none gains no inferred field gaps and no ontology
-  properties from the policy. A dropped profile channel says what replaces it (`instead`). Types one context shows in
-  the same identity colour come with the free slots and a proposed slot for each type but one, never applied; a
-  declared identity slot past the palette's 8 is reported as a `wrapped` gap. The spec states the palette's size, the
-  wrapping and that a domain given high to low inverts.
-- **Views for MCP contexts.** An MCP source's context in `sources.json` may declare `views`, served as its own; the
-  operator's view overlays apply to it as to every source.
-- **The assistant reads each read's parameters.** The context it is shown gives one example call for every read that
-  takes parameters, built from the read's schema, and `list_sources` returns each read's parameters. A read missing a
-  required parameter, or given one of the wrong type, is refused before the viewer is asked to approve it, and the
-  refusal shows where the value goes. A turn ends when the model repeats a call that was refused, and a turn stopped
-  by its budget lists what was refused. The MCP tool `run_intent` points agents to `list_oracles`.
-- **The request menu in two steps.** A viewer chooses a source, then one of its contexts, so neither list runs
-  past the panel; a source with one context chooses it, and each menu is at most half the window tall.
-- **Contract 8: provenance is a node field.** Who reports a node, whether fewer sources report it than its type,
-  what they dispute, and whether it is known only by reference travel as `provenance` on the node.
-- **Contract 8: intents are the one declaration.** A context declares `intents`: what a viewer or agent may ask of a
-  node, a link or the scene, with its type, condition, link, parameters and result. The viewer sends `runIntent`, and
-  the agent tool `run_intent` runs any read intent on a node, a link or the scene; `run_action` is gone. An older
-  source's `actions` are translated to intents at the port, losing nothing, and the remote protocol's endpoint keeps
-  its path. The example remote source declares intents.
-- **The operator's say over facets.** An entity type may withhold facets, require them, and pair a role several of
-  its fields share with the one that carries it. The operator's gaps list a required facet a type cannot earn (with
-  the contexts that could supply the missing role), a role several fields share with no pairing, and types one
-  context shows in the same identity colour.
-
-- **Contract 7: no encoding profiles.** Sources say what their data means and Events Graph draws and sounds it; a
-  source can no longer choose colours or sounds. A source declaring version 7 with an `encoding` is refused. Older
-  sources (versions 2 to 6) keep working: at the port, a size rule for one kind becomes that kind's magnitude, and
-  every other profile channel is dropped, logged once and listed in the operator's gaps. Every served manifest and
-  message says version 7, and the viewer refuses a server on another version.
-- **Native colours only where marked.** A node's own `color` is drawn only for types the operator marks with
-  `nativeColours`.
-- **Layout on types.** The operator's fixed repulsion and rest length move from a type's `encoding` to `layout`; an
-  older operator ontology is translated when it loads.
-- **The example remote source** speaks contract 7 and says what its data means instead of sending a profile.
-
-### Removed
-
-- **The audio files, and images and fonts nothing used.** None of the audio had a recorded licence. The viewer
-  synthesises its cues; `INIT_GRAPH_LOAD_SOUND_URL` still plays a sound of the operator's own when a graph first
-  loads.
-- The profile path in the viewer: `createProfileEncoding`, the profile legend, the decorator that added meaning over
-  a profile, and the buzz every activity made.
 
 ### Added
 
@@ -491,22 +380,113 @@ conventions.
   `ne-110m-land`, drawn by a new `areas` foundation primitive as a translucent fill between the surface and the lines,
   and `ne-110m-borders`, the borders countries share. A foundation line set can be `style.dashed`.
 
-### Changed (BREAKING)
+### Changed
 
-- **Apache License 2.0 instead of MIT.** The README and `package.json` named MIT; the project, its examples and the
+- **Node 20 is no longer supported.** It reached its end of life in April 2026. Events Graph needs Node 22.13 or later
+  in the 22 line, or 24 or later, and CI runs 24.
+- **The README opens with what Events Graph is and the idea behind it.** Its known gaps are
+  now in `docs/LIMITATIONS.md`, shortened to what affects someone using it.
+- **The sample data's service icons are new SVGs**, drawn for this project. They replace seven PNGs with no recorded
+  source.
+- **The camera no longer jumps after a graph loads.** A `fit` view whose space places every node inside its extent
+  (a cartesian space pinning x, y and z to ranges, a globe or table whose radius stays within 0 to 1, or a polar disc
+  with an angle and a radius range) is framed by its extent at once, without waiting for the layout. Any other `fit`
+  framing eases the camera over instead of snapping it. Once the viewer moves the camera (a drag, a key, a gamepad
+  or touch, not a click), the framing stops where it is, or never starts, and only sets *Home*. Framing allows for
+  the width the panels leave.
+- **The camera centres on what the panels leave uncovered.** On a desktop the projection is offset to the part of the
+  scene between the left and right panels, so the gaze reticle, framing, picking and the hover card under pointer
+  lock line up with what the viewer sees, and follow the panels and the window as they open, close and resize.
+- **No WebGL warnings while a graph loads.** The loading text drew its percentage, and its animation before the first
+  tick, as sprites with empty text, whose zero-width canvases WebGL refused (`texSubImage2D: no canvas`); those
+  sprites are now hidden until they have text. Starting the loader again while it runs no longer adds a second timer.
+- **One reticle in scene focus.** The page's own CSS ring at the window's centre is gone; it stayed there while the
+  gaze reticle moved, so scene focus showed two.
+- **Switching between HUD mode and scene focus shows and hides the mouse cursor entity**, found by its
+  `rayOrigin: mouse`. It took the first element with a `cursor`, which was the gaze reticle, and left the mouse cursor
+  alone. The reticle is added to the camera once only.
+- **The connector spec is at `docs/CONNECTOR_SPEC.md`**, moved from `docs/instructions/ai/`.
+- **Contract 9: writes behind a confirmation.** A write intent runs once a person agrees to the source's own
+  `confirm` text, which the server fills in from the target and parameters (`{label}`, `{kind}`, `{attrs.<key>}`,
+  `{params.<key>}`, as plain text) and binds to a single-use token that expires after 60 s. The viewer sends
+  `confirmIntent` or `cancelIntent`; nothing in the confirmation can change what runs. Only remote sources write, and
+  only intents the operator lists in the new `actions.allowWrite`, empty by default. Each request carries a fresh
+  `Idempotency-Key`, and a session runs one write at a time. Agents never start a write, lessons never run one, and
+  the in-app assistant can only propose one with `propose_write`, which the viewer agrees to or declines on the same
+  card. A composite refuses a member's read its operator treats as a write. Write audit lines add `confirmed`,
+  `idempotencyKey` and a hash of the text agreed to. Viewers on contract 8 must reload; sources declaring 2 to 8 keep
+  working. The example remote source adds an `acknowledge` write that answers a repeated `Idempotency-Key` with its
+  first answer, and `check-source` never runs writes.
+- **Every read can be asked from the HUD.** A read that declares `params`, on a node, a link or the scene, opens a
+  form built from its schema, under the panel's buttons or the Overview's *Scene* section; the values are checked as
+  the server checks them, and a refusal stays on the form. Scene reads whose parameters are not a single enumeration
+  were left to the assistant and agents. The headset says *open on desktop* for these reads. The request menu's form
+  and these share one `ParamsForm`.
+- **`recent_events` lists the text reads answered**, as `entry: message`, with the read, the entity it was asked of,
+  and who asked; on the MCP tool too.
+- **One deadline for reads.** The server waits at most 30 s for an intent's answer (`ACTION_DEADLINE_MS`), then
+  aborts the source's request, answers the viewer that the source did not answer, and audits the run as `timed out`;
+  the viewer waits 5 s longer, so page and audit log agree. Before, the viewer gave up after 20 s while the server
+  could wait up to a source's `timeoutMs`. A source that answered an intent slowly but within its own timeout now
+  has 30 s; long work belongs in a query or a feed. MCP intents are aborted the same way.
+- **Remote sources learn who asked.** An intent request carries `EventsGraph-Caller: viewer | agent | assistant`; the
+  body is unchanged, so a source can ignore it.
+- **The page starts with one request.** `GET /api/bootstrap` gives the oracles, featured contexts and lessons in one
+  body; later re-reads still use `/api/oracles`.
+- **The spec says what a field policy serves.** A context that declares no field list is served none.
+
+
+- **Curation's gaps report what would close them.** A field policy narrows a context's declared fields and no longer
+  stands in for a declaration, so a context that declares none gains no inferred field gaps and no ontology
+  properties from the policy. A dropped profile channel says what replaces it (`instead`). Types one context shows in
+  the same identity colour come with the free slots and a proposed slot for each type but one, never applied; a
+  declared identity slot past the palette's 8 is reported as a `wrapped` gap. The spec states the palette's size, the
+  wrapping and that a domain given high to low inverts.
+- **Views for MCP contexts.** An MCP source's context in `sources.json` may declare `views`, served as its own; the
+  operator's view overlays apply to it as to every source.
+- **The assistant reads each read's parameters.** The context it is shown gives one example call for every read that
+  takes parameters, built from the read's schema, and `list_sources` returns each read's parameters. A read missing a
+  required parameter, or given one of the wrong type, is refused before the viewer is asked to approve it, and the
+  refusal shows where the value goes. A turn ends when the model repeats a call that was refused, and a turn stopped
+  by its budget lists what was refused. The MCP tool `run_intent` points agents to `list_oracles`.
+- **The request menu in two steps.** A viewer chooses a source, then one of its contexts, so neither list runs
+  past the panel; a source with one context chooses it, and each menu is at most half the window tall.
+- **Contract 8: provenance is a node field.** Who reports a node, whether fewer sources report it than its type,
+  what they dispute, and whether it is known only by reference travel as `provenance` on the node.
+- **Contract 8: intents are the one declaration.** A context declares `intents`: what a viewer or agent may ask of a
+  node, a link or the scene, with its type, condition, link, parameters and result. The viewer sends `runIntent`, and
+  the agent tool `run_intent` runs any read intent on a node, a link or the scene; `run_action` is gone. An older
+  source's `actions` are translated to intents at the port, losing nothing, and the remote protocol's endpoint keeps
+  its path. The example remote source declares intents.
+- **The operator's say over facets.** An entity type may withhold facets, require them, and pair a role several of
+  its fields share with the one that carries it. The operator's gaps list a required facet a type cannot earn (with
+  the contexts that could supply the missing role), a role several fields share with no pairing, and types one
+  context shows in the same identity colour.
+
+- **Contract 7: no encoding profiles.** Sources say what their data means and Events Graph draws and sounds it; a
+  source can no longer choose colours or sounds. A source declaring version 7 with an `encoding` is refused. Older
+  sources (versions 2 to 6) keep working: at the port, a size rule for one kind becomes that kind's magnitude, and
+  every other profile channel is dropped, logged once and listed in the operator's gaps. Every served manifest and
+  message says version 7, and the viewer refuses a server on another version.
+- **Native colours only where marked.** A node's own `color` is drawn only for types the operator marks with
+  `nativeColours`.
+- **Layout on types.** The operator's fixed repulsion and rest length move from a type's `encoding` to `layout`; an
+  older operator ontology is translated when it loads.
+- **The example remote source** speaks contract 7 and says what its data means instead of sending a profile.
+- *Breaking.* **Apache License 2.0 instead of MIT.** The README and `package.json` named MIT; the project, its examples and the
   sample floor plan are now under the Apache License 2.0, in `LICENSE`, with the copyright notice in `NOTICE`.
-- **The server listens on `127.0.0.1` by default.** It used to listen on every interface. Set `EVENTSGRAPH_HOST`
+- *Breaking.* **The server listens on `127.0.0.1` by default.** It used to listen on every interface. Set `EVENTSGRAPH_HOST`
   (`0.0.0.0`, or a LAN address) to reach it from a headset or another device; the server warns at startup when it is
   reachable from the network. Vite's dev proxy targets `127.0.0.1:8050`.
-- **Contract 5.** `runAction` takes `by: 'assistant'`, and the assistant's actions have their own budget (2 running,
+- *Breaking.* **Contract 5.** `runAction` takes `by: 'assistant'`, and the assistant's actions have their own budget (2 running,
   2 a second) so they never use up the viewer's; audit lines name `assistant`. The model proxy's events are part of
   the viewer protocol. Sources may declare 2 to 5; viewers on contract 4 are refused with the version message.
-- **Contract 6: several relations on one link.** A link may carry `kinds`, every relation type joining its pair,
+- *Breaking.* **Contract 6: several relations on one link.** A link may carry `kinds`, every relation type joining its pair,
   starting with its `kind`. A World merges a pair's relations into one link, kinds in name order. The viewer draws up
   to four as strands side by side across the line of sight, each in its kind's look and hidden with its kind's layer;
   the panel names every relation. Sources may declare 2 to 6; viewers on contract 5 are refused with the version
   message.
-- **The viewer protocol.** Requests and answers are acknowledged
+- *Breaking.* **The viewer protocol.** Requests and answers are acknowledged
   Socket.IO events; requests are objects, not JSON strings.
 
   | Before | Now |
@@ -520,73 +500,12 @@ conventions.
   | `error` (for feed problems) | a refused `openFeed` answer |
 
   The server answers an open before the feed's first message.
-- **Requests name an `oracle`, not a `collection`.** `isStream` and
+- *Breaking.* **Requests name an `oracle`, not a `collection`.** `isStream` and
   `requestId` are gone: the manifest says whether a context streams,
   and the open's answer names the feed.
-- **MCP control tools** take and report `oracle` instead of
+- *Breaking.* **MCP control tools** take and report `oracle` instead of
   `collection`; `open_feed` reports the feed id the viewer's page
   opened.
-
-### Removed (BREAKING)
-
-- **Contract v1.** `getGraphData` and `getGraphDataStream` are gone,
-  with the `graphData` and `graphStream` events, v1 responses
-  (`graphData` / `eventData` / `meta`) and the client's v1 → v2
-  conversion. Every request opens a feed with `getGraphFeed` and is
-  answered with contract messages; a context that does not stream sends
-  one snapshot and completes. The client no longer adds links between
-  nodes that a source did not link.
-- **`contractVersion` on requests and on manifest contexts.** A remote
-  source whose manifest names a version per context is now rejected.
-- **`Link.id`.** A link is identified by its source and target only.
-- **The BasicNetwork operations context**; BasicNetwork live replaces
-  it.
-- **The hand-written DummyData and BasicNetwork request forms.** Every
-  context's form is generated from its manifest.
-- **The Twitter oracle**, its five contexts, its request forms, icons,
-  constants, build-time globals and environment variables, and the
-  `twitter-v2` dependency. Requests for the `twitter` collection now
-  fail with `Unable to find collection twitter`.
-- **The `/api/graphdata` placeholder route and the unmounted
-  `/api/test` routes.** The first answered with a fixed greeting; the
-  others needed a MongoDB connection that nothing opened.
-- **Removed an experimental third-party oracle connector** and all
-  of its supporting code, constants, and environment variables. It
-  was feature-flagged off by default and is no longer part of the
-  project.
-
-  Any external client still requesting that collection over
-  socket.io will now receive an `Unable to find collection …`
-  error. No replacement is provided.
-
-### Removed
-
-- **The bottom drawer** and its "ActiveType(s)" select: the legend's kind rows replace them.
-- **The old 3D details panel, URL button, prev/next buttons and head-locked tooltip** (`NodeDisplay`, `VRPanel`,
-  `NodeUrl`, `VRControlsUI`), and double-click's *active* toggle. The HUD and the headset panel replace them.
-- **The `@seregpie/three.text-sprite` dependency**, which nothing uses any more.
-- **The bundled Semantic UI stylesheet**, its icon fonts and flag images, which no markup used. The built CSS drops
-  from about 529 kB to about 5 kB, and pages no longer fetch the Lato font from Google Fonts, so the Content
-  Security Policy no longer allows `fonts.googleapis.com`. The few base rules the HUD relied on are kept in
-  `style.css`, and the HUD renders as before. The unused `public/index.html` is gone too.
-- The `src/server/README.md` and `src/client/README.md` boilerplate,
-  which described MongoDB, Less and webpack.
-- Source files nothing imported, including the MongoDB configuration
-  and model, a request throttler, the client `Event` / `LinkEvent` /
-  `Sound` classes, mock activity data and unused domain interfaces.
-- Unused dependencies: `mongoose`, `immutable`, `limiter`,
-  `troika-three-text`, `aframe-mouse-cursor-component`,
-  `@types/react-redux`.
-- `webpack.config.js` (the client builds with Vite), the root
-  `.env.example` (nothing read its variables), and empty READMEs.
-- The `window.InteractionModeManager` global.
-- The server `Entity` / `EntityCollection` framework and the graph
-  helpers only the Twitter oracle used.
-- Client build-time globals nothing read (`__ENV__`,
-  `__API_SERVICE_URL__`, `__API_BASE_PATH__`, `__MAIN_FONT_URL__`).
-
-### Changed
-
 - **No meaning from a kind's name.** An activity kind that declares no outcome is ok, whatever it is called; the event
   log and the selection panel follow its declared outcome. Sources that mean error declare it.
 - **Colours by identity, not by arrival.** Group, link and hull colours come from identity slots by a stable hash of
@@ -663,6 +582,66 @@ conventions.
 - `src/server/.env.example` lists only the variables the server and the
   client build read.
 
+### Removed
+
+- **The audio files, and images and fonts nothing used.** None of the audio had a recorded licence. The viewer
+  synthesises its cues; `INIT_GRAPH_LOAD_SOUND_URL` still plays a sound of the operator's own when a graph first
+  loads.
+- The profile path in the viewer: `createProfileEncoding`, the profile legend, the decorator that added meaning over
+  a profile, and the buzz every activity made.
+- *Breaking.* **Contract v1.** `getGraphData` and `getGraphDataStream` are gone,
+  with the `graphData` and `graphStream` events, v1 responses
+  (`graphData` / `eventData` / `meta`) and the client's v1 → v2
+  conversion. Every request opens a feed with `getGraphFeed` and is
+  answered with contract messages; a context that does not stream sends
+  one snapshot and completes. The client no longer adds links between
+  nodes that a source did not link.
+- *Breaking.* **`contractVersion` on requests and on manifest contexts.** A remote
+  source whose manifest names a version per context is now rejected.
+- *Breaking.* **`Link.id`.** A link is identified by its source and target only.
+- *Breaking.* **The BasicNetwork operations context**; BasicNetwork live replaces
+  it.
+- *Breaking.* **The hand-written DummyData and BasicNetwork request forms.** Every
+  context's form is generated from its manifest.
+- *Breaking.* **The Twitter oracle**, its five contexts, its request forms, icons,
+  constants, build-time globals and environment variables, and the
+  `twitter-v2` dependency. Requests for the `twitter` collection now
+  fail with `Unable to find collection twitter`.
+- *Breaking.* **The `/api/graphdata` placeholder route and the unmounted
+  `/api/test` routes.** The first answered with a fixed greeting; the
+  others needed a MongoDB connection that nothing opened.
+- *Breaking.* **Removed an experimental third-party oracle connector** and all
+  of its supporting code, constants, and environment variables. It
+  was feature-flagged off by default and is no longer part of the
+  project.
+
+  Any external client still requesting that collection over
+  socket.io will now receive an `Unable to find collection …`
+  error. No replacement is provided.
+- **The bottom drawer** and its "ActiveType(s)" select: the legend's kind rows replace them.
+- **The old 3D details panel, URL button, prev/next buttons and head-locked tooltip** (`NodeDisplay`, `VRPanel`,
+  `NodeUrl`, `VRControlsUI`), and double-click's *active* toggle. The HUD and the headset panel replace them.
+- **The `@seregpie/three.text-sprite` dependency**, which nothing uses any more.
+- **The bundled Semantic UI stylesheet**, its icon fonts and flag images, which no markup used. The built CSS drops
+  from about 529 kB to about 5 kB, and pages no longer fetch the Lato font from Google Fonts, so the Content
+  Security Policy no longer allows `fonts.googleapis.com`. The few base rules the HUD relied on are kept in
+  `style.css`, and the HUD renders as before. The unused `public/index.html` is gone too.
+- The `src/server/README.md` and `src/client/README.md` boilerplate,
+  which described MongoDB, Less and webpack.
+- Source files nothing imported, including the MongoDB configuration
+  and model, a request throttler, the client `Event` / `LinkEvent` /
+  `Sound` classes, mock activity data and unused domain interfaces.
+- Unused dependencies: `mongoose`, `immutable`, `limiter`,
+  `troika-three-text`, `aframe-mouse-cursor-component`,
+  `@types/react-redux`.
+- `webpack.config.js` (the client builds with Vite), the root
+  `.env.example` (nothing read its variables), and empty READMEs.
+- The `window.InteractionModeManager` global.
+- The server `Entity` / `EntityCollection` framework and the graph
+  helpers only the Twitter oracle used.
+- Client build-time globals nothing read (`__ENV__`,
+  `__API_SERVICE_URL__`, `__API_BASE_PATH__`, `__MAIN_FONT_URL__`).
+
 ### Fixed
 
 - **A GET for an unknown path is answered with a 404.** The server logged it and never replied, so the request hung
@@ -708,3 +687,13 @@ conventions.
   shared `logger.ts` and `domain/schemas.ts` — were never committed
   and `master`'s server typecheck failed. The rule is now
   `/server/`, anchored to the repo root.
+
+### Security
+
+- **Dependencies past their advisories.** `socket.io-client` 4.8.4 (`ws` 8.23), `@typescript-eslint` 8.76 (`minimatch`
+  11), `cross-spawn` 7.1 and `semver` 7.8 in the lockfile, and overrides for what has no upstream fix: `got` 11.8 under
+  `nice-color-palettes` (only its update script uses it) and `minimatch` 11 under `nodemon`. The example MCP source
+  asks for `zod` 4.
+- **`hono` 4.13.28 and `parse5` 8.1.1 in the lockfile.** `hono` arrives with the MCP SDK; its advisory
+  (GHSA-fchq-xxfc-3c5m) concerns the AWS Lambda adapters, which nothing here loads. `parse5` serves only the DOM the
+  tests run in (GHSA-wp8c-jm64-5g84).
