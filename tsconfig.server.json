@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  "display": "Node 20",
+  "display": "Node 22",
   "compilerOptions": {
     "module": "commonjs",
     "target": "ES2022",

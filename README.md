@@ -35,7 +35,7 @@ Adding a source means describing it to an oracle, not changing the viewer: see [
 
 ## Run it
 
-Requires Node 20.19 or later, or 22.12 or later; CI runs the Node version in `.nvmrc`.
+Requires Node 22.13 or later in the 22 line, or 24 or later. CI runs Node 24, the version in `.nvmrc`.
 
 ```sh
 npm install

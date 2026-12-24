@@ -18,6 +18,8 @@ conventions.
 
 ### Changed
 
+- **Node 20 is no longer supported.** It reached its end of life in April 2026. Events Graph needs Node 22.13 or later
+  in the 22 line, or 24 or later, and CI runs 24.
 - **The README opens with what Events Graph is and the idea behind it.** Its known gaps are
   now in `docs/LIMITATIONS.md`, shortened to what affects someone using it.
 - **The sample data's service icons are new SVGs**, drawn for this project. They replace seven PNGs with no recorded
