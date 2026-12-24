@@ -2,7 +2,7 @@
   "name": "eventsgraph",
   "version": "1.0.0",
   "private": true,
-  "description": "EventsGraph",
+  "description": "Live 3D and VR interface for graph data that changes while you watch.",
   "main": "server/server/index.js",
   "scripts": {
     "build": "vite build",
