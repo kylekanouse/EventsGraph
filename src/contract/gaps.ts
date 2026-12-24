@@ -1,5 +1,5 @@
-// A need that no supplier meets, reported to the operator, who can close it (IDIOMATIC_ARCHITECTURE.md §6). Served
-// on the operator API, not to viewers.
+// A need that no supplier meets, reported to the operator, who can close it. Served on the operator API, not to
+// viewers.
 export type Gap =
   // A field with no description: the viewer guesses what it means and how prominent it is.
   | { kind: 'inferred', of: 'field', oracle: string, context: string, entity: 'node' | 'link' | 'activity', property: string }

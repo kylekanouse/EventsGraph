@@ -12,7 +12,7 @@ import { CONTRACT_VERSION, FACETS, Manifest, NOMINAL_SLOTS, SLOT_OPERATOR, Salie
 import { curationGaps } from '../compose/gaps'
 import { effectiveOntology } from '../compose/ontology'
 
-// The pattern's laws as checks (IDIOMATIC_ARCHITECTURE.md §15). Where a law fails today, the known violators are
+// Rules every source, merge and drawing must keep, whatever the data. Where one fails today, the known violators are
 // listed; the list may only shrink.
 
 const shuffled = <T>(items: ReadonlyArray<T>, seed: number): T[] => {

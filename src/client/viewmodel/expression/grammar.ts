@@ -54,7 +54,7 @@ const SALIENCE_LABELS: Record<Salience, string> = { routine: 'Routine', notable:
  *
  * @description The one mapping from meaning to expression, the same for every source and theme: each meaning's cues,
  *              by channel, dimension and colour role. Data, so the legend is generated from it and tests can check
- *              every row against the pattern's laws.
+ *              every row against the rules in laws.test.ts.
  */
 
 export const GRAMMAR: ReadonlyArray<GrammarRow> = [
