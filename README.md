@@ -1,8 +1,37 @@
 # Events Graph
 
-A 3D and VR interface for graph data that changes while you watch. Sources send a graph, then changes and live
-activity; Events Graph lays it out in space, draws activity as particles and pulses with positional sound, and lets
-people move through it on a desktop or in a headset, alone or together in a shared room.
+[![CI](https://github.com/kylekanouse/EventsGraph/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/kylekanouse/EventsGraph/actions/workflows/ci.yml)
+[![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache_2.0-blue.svg)](LICENSE)
+
+Events Graph shows graph data that changes while you watch (supply chains, earthquakes, number theory) as a 3D world
+you can move through on a desktop or in a VR headset, alone or with others in a shared room. Activity travels as
+particles and pulses with positional sound, so you can see and hear where things are happening. Anything that can
+describe itself as nodes, links and events can feed it: a service over HTTP, an MCP server, or plain configuration.
+
+## The idea
+
+People make sense of a busy world through where things are. Sight and sound arrive from all around, and place tells us
+what belongs together and what just changed. Events Graph maps data onto the same things (place, motion and sound), so
+that live data can be taken in as one scene, in an ordinary browser.
+
+To get there, every source is first brought into one vocabulary: nodes, links and events. A source joins through an
+*oracle*, an adapter that translates the source's own terms into that vocabulary. Everything the oracles send passes
+one checked boundary, and what several sources say about the same thing can be merged into one world under stable ids.
+Adding a source means describing it to an oracle, not changing the viewer: see [Sources](#sources) and the
+[connector spec](docs/CONNECTOR_SPEC.md).
+
+## What's in it
+
+- **Live sources:** earthquakes from two agencies matched into one map or globe, and the Internet's routing around one
+  network.
+- **Generated demos** that need no network: a global supply chain with disruptions, a cloud of integers and their prime
+  factors, and mathematical structures that build as you watch.
+- **[Lessons](#lessons)** that walk through a scene step by step and ask for a prediction before showing the answer.
+- **Shared rooms and VR:** several people in one scene, on desktops or in headsets.
+- **[Your own source](#sources):** a process speaking HTTP, an MCP server, configuration alone, or several merged into
+  one world.
+- **[An optional assistant](#the-in-app-assistant)** that explains the scene, runs on a model you bring, and asks before
+  it reads or writes.
 
 ## Run it
 
@@ -31,7 +60,7 @@ warns at startup that it is reachable from the network.
 URL options:
 
 - `?open=<source>/<context>&p=<JSON>` shows a context in the request menu with its form filled in; you still choose
-  *Get Graph* (spec, §4.7).
+  *Get Graph* ([connector spec](docs/CONNECTOR_SPEC.md), §4.7; "spec" below is the same document).
 - `?view=<id>` picks one of the context's views when it opens.
 - `?room=<name>&name=<you>` joins a shared room.
 - `?agent` lets an MCP agent drive your scene (spec, §8).
@@ -117,22 +146,12 @@ draws Sierpinski's triangle); *Collatz tree* joins the starts' trajectories into
 conjecture is unproved. The request menu
   features the times tables, the growth race and the Galton board.
 
-**Lessons.** The left rail's *Lessons* panel walks through a narrated sequence of steps over one context, each step
-choosing a view, layers, a focus and intents to run, with text that stands without the picture. A step can wait for
-the scene to reach a point, and can ask the learner to predict by clicking in a flat view before the answer is
-revealed and checked. Four are built in: *The sieve*, *Times tables*, *Why a bell curve* and *How big is 2²⁰?*. The
-Overview's *Graph* section runs a breadth-first search, a shortest path or a spanning tree over whatever graph is
-shown. An operator adds or replaces lessons in `src/server/lessons.json`
-(template: `src/server/lessons.example.json`; spec, §7). Changing the view, from the panel or a lesson, moves bodies
-to their new places instead of jumping, and the camera then turns to the selected node.
-
 Others are configured, not compiled:
 
 - **Remote sources** speak HTTP and server-sent events from their own process, in any language. They are the only
   sources whose writes can run: each one the operator lists in `actions.allowWrite`, once the person agrees to the
   source's own description of it (spec, §4.8).
 - **MCP sources** are MCP servers whose tools and resources become contexts.
-
 - **Translated sources** are configuration only: polled JSON, a websocket or a JSON-lines file, read by JMESPath
   bindings and matched by registered resolvers.
 - **Composite contexts** merge contexts of any sources into one shared world, with per-viewer overlays, per-source
@@ -159,6 +178,17 @@ labels, merge rules and retention per type, which win over each source's own.
 
 To build a source, read [`docs/CONNECTOR_SPEC.md`](docs/CONNECTOR_SPEC.md):
 the graph contract (version 9), the source protocols, how data becomes the scene, the viewer protocol, agent control and rooms.
+
+### Lessons
+
+The left rail's *Lessons* panel walks through a narrated sequence of steps over one context, each step
+choosing a view, layers, a focus and intents to run, with text that stands without the picture. A step can wait for
+the scene to reach a point, and can ask the learner to predict by clicking in a flat view before the answer is
+revealed and checked. Four are built in: *The sieve*, *Times tables*, *Why a bell curve* and *How big is 2²⁰?*. The
+Overview's *Graph* section runs a breadth-first search, a shortest path or a spanning tree over whatever graph is
+shown. An operator adds or replaces lessons in `src/server/lessons.json`
+(template: `src/server/lessons.example.json`; spec, §7). Changing the view, from the panel or a lesson, moves bodies
+to their new places instead of jumping, and the camera then turns to the selected node.
 
 ## Code
 
@@ -224,7 +254,7 @@ CI runs all of these on Linux. `src/__tests__/architecture.test.ts` keeps the st
 - a built-in source names a colour or a sound (their views name ground roles, and the theme must have each), or
   generic client code gains a colour value (that count may only fall).
 
-`src/__tests__/laws.test.ts` checks the pattern's laws: the merge and expression do not depend on arrival order; every
+`src/__tests__/laws.test.ts` checks rules that hold for any data: the merge and expression do not depend on arrival order; every
 type in a built-in context has its own identity slot, and each named source its own, apart from the types it reports;
 the same meaning from two sources is drawn the same; different meanings are drawn apart; the normal draws no cue;
 departures from normal have two cues (with the ones still short of that listed); no meaning is read from the spelling
@@ -237,115 +267,14 @@ clause by clause, all five passing. `src/server/sources/__tests__/legacy.test.ts
 manifests knows every channel a profile could set, so none is dropped unreported, and the fixtures in
 `src/contract/__tests__/fixtures/` hold one manifest or message for each version the server accepts.
 
-## Known gaps
+## Status
 
-- One scene per page: `ObserverController` is static, so two scenes side by side need two windows.
-- Sound has been checked headless in Chromium with audio allowed to start, not by ear: the voice set, intervals,
-  loudness, background, flood and repeat values are provisional until listening tests, and positional cues have not
-  been tried in a headset. Selection and isolation do not yet raise or duck cues, an off-screen major cue has no
-  direction marker, and the legend does not say which types share a voice.
-- Frame rates are recorded for one desktop only (*Results* in `src/client/bench/README.md`): there, the map table,
-  the globe, routing and synthetic graphs up to 20,000 nodes held 60 fps, and up to 5,000 nodes held 120 Hz. No
-  frame-rate target has been decided, nothing has been measured on a headset, and no node count or activity rate
-  has yet been found where 60 fps is lost.
-- Hand poses in rooms rely on A-Frame's `tracked-controls` and have not been tried on a headset.
-- The headset details panel and hover tag have not been tried on a headset: their sizes assume a three-mesh-ui
-  `fontSize` in metres that is not yet measured, and their text is limited to the characters in the bundled MSDF
-  font (others show as `?`).
-- Feed opens and intent runs are limited per connection, not per client: a client that reconnects starts with fresh
-  budgets (spec, §7).
-- Writes run from remote sources only; MCP, translated and in-process sources declare none that run.
-- A write cannot be agreed to in a headset: its row says *confirm on desktop*. A read the operator treats as a write,
-  chosen in a headset, shows its card on the desktop page.
-- The operator's status-bar menu runs controls with no parameters or one enumerated parameter; others need the HTTP
-  API.
-- A viewer's *Quakes nearby* answers last until their feed closes; nothing clears them sooner.
-- Reloading the configuration replaces a source whose entry changed in any way, so an MCP source reconnects even
-  when only its policy changed. An action asked on a feed still open on a removed source is refused.
-- The camera frames a scene once, when its layout first settles; a viewer who moves the camera before then is moved.
-- A composite's members can only attach occurrences to their own nodes; a log that names another source's entities
-  belongs in a translated source with that source as an input.
-- The operator menu names controls without their context, so two composites' controls read alike.
-- Data a viewer adds in the browser is not remembered across reloads, is not shared with a room, and its entities
-  cannot be asked of the server. Browser composition has been checked headless in Chromium, not in a headset or
-  other browsers, and its cost at large entity counts is not measured.
-- The headset Layers page and its menu-button binding have not been tried on a headset.
-- The number cloud's views and number lines, and the mathematics contexts, have been checked headless in Chromium
-  with software rendering only; their frame rates on a desktop with a GPU, at `xl` or any other size, are not
-  recorded. The number cloud's declared plots (*Levels over a line*, *Prime count* and *Prime count against its
-  estimate*) span 2 to 20,000 for every size, since a view is the same for every param, so the smaller sizes fill
-  only the left of each plot; the earned number lines fit what is shown. An earned number line holds every body on
-  the line, so bodies close in value overlap; a pull towards the line was tried first, and the repulsion of
-  thousands of bodies still spread them into a band hundreds of units tall.
-- The mathematics contexts' server path, measured on the recorded M1 Max desktop (Node 24, one run after a warm-up):
-  a full snapshot at the largest sizes built in 1 to 14 ms and passed the feed boundary in 23 to 36 ms, the
-  session's graph rules took 2 to 8 ms, and Socket.IO over loopback 7 to 12 ms (random graph, 5,000 vertices and up
-  to 11,250 edges, about 1 MB; Galton board, 20 rows and 10,000 balls, 10,252 nodes, 1.2 MB). The random graph's
-  last batched second at 5,000 vertices updated 3,981 vertices (uniform) or all 5,000 (preferential) in one delta of
-  about 0.5 MB: 12 to 15 ms at the boundary, 1 ms of graph rules and 4 to 5 ms over Socket.IO.
-- The Galton board draws each ball's fall into its bin as one particle; the hops from peg to peg are not drawn. Its
-  expected counts are bodies, pickable and in the legend, because a source cannot yet send ground.
-- The headset Layers page's scene actions have not been tried on a headset. The HUD's *Scene* section reads no
-  meaning from intent ids, so playback is a row of generic buttons, not a playback bar.
-- The built-in lessons have been walked through headless in Chromium, every step applying with no problems; they
-  have not been tried with learners, and nothing here yet shows that they teach. A wait names a count of a kind of
-  node, so a run whose progress no node count shows cannot be waited for.
-- Travel between views has been checked in tests of the layout and the space, and watched headless; its 900 ms and
-  the 20,000-node limit are provisional and unmeasured on a device with a GPU.
-- Predictions have been checked in tests and headless in Chromium, not with learners; they work in flat views only.
-  The graph algorithms run in the viewer over what it shows, with every link weighing 1, and mark at most 500 nodes
-  and edges; they do not change the source's graph and cannot be asked of the server or by agents.
-- Prime intervals give each viewer at most 2,000 added nodes (provisional); the first open sieves to ten million in
-  the server.
-- The Galton board's peg-to-peg hops are not drawn, because an activity cannot be delayed within a step and a tick's
-  payload budget would drop most of them.
-- The mathematics contexts cover discrete structures, processes and probability; calculus appears only as reference
-  curves. There is no coordinate for the complex plane and no param slider. A lesson runs for one viewer, and a room
-  cannot follow it. A prediction on an ordinal axis is reported in axis units.
-- The epicycloid and cusp counts named in the times tables' description, the playback speeds, the 12-payload tick
-  budget, the growth race's 0 to 160 power axis, the Ulam spiral's cell size, the random graph's notable join (20
-  vertices) and shortcut count (n/4), the Galton board's notable landing (1 in 100), the log line's two decades and
-  the once-a-second delta batch are provisional choices, not tested with learners.
-- The routing context's terms: RIPEstat asks that research use be notified to the RIPE NCC, and which CAIDA agreement
-  covers AS Rank has not been confirmed; both must be settled before a public demonstration. CAIDA's `relationship`
-  is read as the far network's role towards the near one, because its counts match CAIDA's own degree figures; the
-  API's documentation was not checked for this. RIPEstat's neighbour `position` is not interpreted.
-- Route trails travel each link's own direction (provider to customer), not the direction the announcement spread,
-  because an activity must name a link as the graph holds it.
-- In the polar *Rings* view, a ring is held by a pull rather than pinned, so dense rings settle a little inside or
-  outside their radius.
-- The supply network demo's frame rates are not measured on any device. Its server path is: on the recorded M1 Max
-  desktop, opening the `xl` world (18,121 nodes, 26,278 links, a 6.5 MB snapshot) through the feed boundary took
-  674 ms, the session's graph rules 24 ms, and Socket.IO over loopback 69 ms. Its storylines are tuned at `small`
-  and `medium`; at `xl` the supplier failure barely reaches stores.
-- An implicit ontology gives every type all of its context's node fields, since contract fields are per context,
-  not per kind; a quake's panel can list a region's empty fields.
-- A node's `provenance` is believed from any source, as its other fields are: a plain remote source could claim
-  sources it does not have (spec, §4.1).
-- Operator configurations (MCP and translated contexts, composite bindings) still spell intents as `actions`, which
-  are translated when the manifest is built; an `encoding` in them is ignored with a log line and is not listed as a
-  gap.
-- The facet band's marks, its four positions, and the pulse sizes and durations by salience were checked headless in
-  Chromium on a desktop, not with people, at a distance, or in a headset; the band's size is provisional.
-- The two-second window in which a source's own occurrence replaces a derived change of health, and the quake
-  salience thresholds (magnitude 4.5 notable, 6 major), are provisional values, not tested with people.
-- Link width has no meaning to carry: no relation type declares a measure, so every link is still one pixel.
-- A viewer's selection following a merge is covered by tests of each part (the World's identity events, the
-  session's rules, the selection), but has not been watched end to end in a live merge.
-- The agencies' terms in the credits (USGS public domain, EMSC CC BY 4.0) have not been checked against the
-  agencies' own published terms.
-- Grabbing, turning, scaling and teleporting in a headset have not been tried on a headset, nor has how large nodes
-  and labels read at tabletop scale.
-- The assistant has no headset panel yet. Its only cloud provider is OpenRouter; its sign-in and calls have been
-  checked against OpenRouter's documentation and with an invalid key, not with a real account.
-- Undoing an assistant's view change restores the selection, layers and view, not the camera; Home cannot be undone.
-- The assistant's live evaluation passed 110 of 110 runs (eleven request types, ten each) with `gemma4:26b` on Ollama
-  0.40.19, thinking off, over a synthetic scene on one machine; it says nothing about other models or versions. That
-  model sometimes ends an answer with a leaked control token, which the panel removes.
-- Looking for LM Studio logs a refused connection in the browser console when it is not running.
-- The Content Security Policy keeps fetches open to any https origin and to localhost, because viewers add their own
-  sources by URL; `EVENTSGRAPH_CSP_CONNECT_SRC` narrows them. It was checked headless in Chromium with the built
-  client (three contexts and the assistant), not in a headset or other browsers.
+Events Graph is tested by its automated suite, headless in Chromium, and on one desktop. The headset paths have not yet
+been tried on a headset, and the sound has not yet been checked by ear. [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md)
+lists what it does not do and what has not been tested.
+
+To report a problem or contribute, see [`CONTRIBUTING.md`](CONTRIBUTING.md); for a security problem,
+[`SECURITY.md`](SECURITY.md).
 
 ## Licence
 

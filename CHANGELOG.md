@@ -18,6 +18,8 @@ conventions.
 
 ### Changed
 
+- **The README opens with what Events Graph is and the idea behind it.** Its known gaps are
+  now in `docs/LIMITATIONS.md`, shortened to what affects someone using it.
 - **The sample data's service icons are new SVGs**, drawn for this project. They replace seven PNGs with no recorded
   source.
 - **The camera no longer jumps after a graph loads.** A `fit` view whose space places every node inside its extent
@@ -116,6 +118,8 @@ conventions.
 
 ### Added
 
+- **`SECURITY.md` and `CONTRIBUTING.md`:** how to report a vulnerability, how to run the server safely, and how to
+  contribute.
 - **Reload the configuration without a restart.** The operator menu's *Reload configuration*, or
   `POST /api/operator/reload`, reads `sources.json` and the ontology file again: unchanged sources keep running,
   added ones start, changed ones are replaced, removed ones go, and views, assets, featured contexts and the operator's

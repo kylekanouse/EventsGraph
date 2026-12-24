@@ -105,6 +105,16 @@ layout stopped within half a second of the snapshot; two *Spiral* samples gave a
 13.3 ms. The largest single frames were 610 to 660 ms in every view; as above, a sample does not record when they
 fell.
 
+**Server path.** On the same desktop, with Node 24, one run after a warm-up, for the largest sizes:
+
+| Context | Graph | Build | Feed boundary | Session's graph rules | Socket.IO, loopback |
+| :-- | :-- | --: | --: | --: | --: |
+| `mathematics`, random graph and Galton board | up to 10,252 nodes, about 1 MB | 1 to 14 ms | 23 to 36 ms | 2 to 8 ms | 7 to 12 ms |
+| `supplynetwork`, xl | 18,121 nodes, 26,278 links, 6.5 MB | not recorded | 674 ms | 24 ms | 69 ms |
+
+The random graph's largest delta, up to 5,000 updated vertices in about 0.5 MB, took 12 to 15 ms at the boundary, 1 ms
+of graph rules and 4 to 5 ms over Socket.IO.
+
 **Headset.** Not recorded. S1, S2 and S4 are to be run on the owner's headset.
 
 Scenarios: **S1** `quakes`, map table, default layers (desktop and headset); **S2** `quakes`, `?view=globe`
