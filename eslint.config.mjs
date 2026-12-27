@@ -104,6 +104,15 @@ export default [
     },
   },
   {
+    files: ['scripts/**/*.mjs', 'examples/**/*.mjs'],
+    languageOptions: {
+      globals: Object.fromEntries([
+        'process', 'console', 'fetch', 'URL', 'URLSearchParams', 'Buffer', 'AbortController', 'AbortSignal', 'TextDecoder', 'TextDecoderStream',
+        'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'structuredClone', 'queueMicrotask',
+      ].map((name) => [name, 'readonly'])),
+    },
+  },
+  {
     ignores: [
       'dist/**',
       'server/**',
