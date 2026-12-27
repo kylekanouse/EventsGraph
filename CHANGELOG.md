@@ -644,6 +644,8 @@ earlier version relies on.
 
 ### Fixed
 
+- **A hover card stayed up after Escape.** Leaving the scene for the panels while pointing at a node or link left its
+  card on screen, following the pointer. The hover now ends with scene mode.
 - **A GET for an unknown path is answered with a 404.** The server logged it and never replied, so the request hung
   until the client gave up.
 - **Swatches were drawn darker than the nodes.** The HUD read the scene's linear-light colours as sRGB; it now converts

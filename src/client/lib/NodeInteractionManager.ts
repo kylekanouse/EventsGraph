@@ -249,7 +249,15 @@ export default class NodeInteractionManager {
 
   update(nowMs: number = performance.now()): void {
 
-    if (InteractionModeManager.mode !== 'scene-focus') { return }
+    if (InteractionModeManager.mode !== 'scene-focus') {
+      // Losing pointer lock mid-press enters HUD mode, and the click that follows still needs its target.
+      if (!this._selectState) {
+        this._isIntersecting = false
+        this._setHover(null)
+        this._setCurrent(undefined)
+      }
+      return
+    }
 
     const rays = this._deps.pointer.rays()
 

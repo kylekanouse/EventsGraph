@@ -101,6 +101,32 @@ describe('NodeInteractionManager', () => {
       expect(pick).not.toHaveBeenCalled()
     })
 
+    it('ends the hover on entering HUD mode', () => {
+      const hover = vi.fn()
+      nim.setHandlers({ hover, select: vi.fn() })
+      pick.mockReturnValue({ kind: 'node', id: 'a', distance: 10 })
+      tick()
+      mockMode = 'hud'
+      tick()
+      expect(setHover).toHaveBeenLastCalledWith(null)
+      expect(hover).toHaveBeenLastCalledWith(null)
+      expect(nodes.get('a').onOut).toHaveBeenCalledOnce()
+      expect(nim.currentNode).toBeUndefined()
+      expect(nim.isIntersecting).toBe(false)
+    })
+
+    it('keeps the target of a press that enters HUD mode until the button is released', () => {
+      pick.mockReturnValue({ kind: 'node', id: 'a', distance: 10 })
+      tick()
+      window.dispatchEvent(new Event('pointerdown'))
+      mockMode = 'hud'
+      tick()
+      expect(nim.currentNode).toBe(nodes.get('a'))
+      window.dispatchEvent(new Event('pointerup'))
+      tick()
+      expect(nim.currentNode).toBeUndefined()
+    })
+
     it('hovers the node the renderer picks, and moves hover when the pick changes', () => {
       pick.mockReturnValue({ kind: 'node', id: 'a', distance: 50 })
       tick()
