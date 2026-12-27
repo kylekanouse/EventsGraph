@@ -1,4 +1,5 @@
 import { spawn } from 'child_process'
+import http from 'http'
 
 export interface Program {
   url: string
@@ -22,3 +23,11 @@ export const program = async (file: string, args: string[] = [], env: Record<str
   })
   return { url, stop: () => { child.kill(); return ended } }
 }
+
+// A request as written, where fetch would tidy the path or refuse the headers. Resolves with its status.
+export const raw = (url: string, method: string, address: string, headers: Record<string, string> = {}, body?: string): Promise<number | undefined> => new Promise((resolve, reject) => {
+  const { hostname, port } = new URL(url)
+  const req = http.request({ hostname, port, method, path: address, headers }, (res) => { res.resume(); resolve(res.statusCode) })
+  req.on('error', reject)
+  req.end(body)
+})

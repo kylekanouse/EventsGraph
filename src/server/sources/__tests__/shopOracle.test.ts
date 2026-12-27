@@ -5,7 +5,7 @@ import { checkSource } from '../../check/checkSource'
 import Session, { SessionEvent } from '../../session/Session'
 import { SourcesConfig, readSourcesConfig } from '../config'
 import { buildRegistry } from '../index'
-import { Program, program } from './programs'
+import { Program, program, raw } from './programs'
 
 const EXAMPLE = path.resolve(__dirname, '../../../../examples/shop-operations')
 const TOKEN = 'a-token-for-this-test'
@@ -187,6 +187,22 @@ describe('the shop, through its oracle and Events Graph', () => {
       await expect.poll(() => ['ledger', 'search', 'warehouse', 'web'].map(viewer.state)).toEqual(['Crashed', 'Crashed', 'Crashed', 'Impaired'])
       expect(viewer.events.filter(({ type }) => type === 'PayloadRejected')).toEqual([])
     }
+  }, 15000)
+
+  it('lets no web page ask it for anything, even with no token set', async () => {
+    const shop = await program(path.join(EXAMPLE, 'system/server.mjs'), ['--port', '0'], { SHOP_INCIDENTS: 'off' })
+    running.push(shop)
+    const oracle = await program(path.join(EXAMPLE, 'oracle/server.mjs'), ['--port', '0'], { SHOP_URL: shop.url, SHOP_ORACLE_TOKEN: '' })
+    running.push(oracle)
+    await crash(shop, 'ledger')
+    const restart = (headers: Record<string, string>) => raw(oracle.url, 'POST', '/eventsgraph/v2/contexts/services/actions/restart-service', headers, JSON.stringify({ target: { node: 'ledger' } }))
+    expect(await restart({ Origin: 'https://elsewhere.example', 'Content-Type': 'text/plain' })).toBe(403)
+    expect(await restart({ Origin: 'null' })).toBe(403)
+    expect(await restart({ Host: 'elsewhere.example' })).toBe(403)
+    expect(await restarts(shop, 'ledger')).toBe(0)
+    expect(await raw(oracle.url, 'GET', '//')).toBe(400)
+    expect(await restart({})).toBe(200)
+    expect(await restarts(shop, 'ledger')).toBe(1)
   }, 15000)
 
   it('ends its feed when the shop stops, and refuses new ones', async () => {

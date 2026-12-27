@@ -101,7 +101,16 @@ const digest = (text) => createHash('sha256').update(text).digest()
 
 const authorised = (req) => !TOKEN || timingSafeEqual(digest(req.headers.authorization ?? ''), digest(`Bearer ${TOKEN}`))
 
+// A page the person has open can reach this address too, and with no token set nothing else would stop it. Browsers say
+// where a request comes from; Events Graph's server is not a browser.
+const fromProgram = (req) => {
+  const { port } = server.address()
+  return req.headers.origin === undefined && [`${HOST}:${port}`, `localhost:${port}`].includes(req.headers.host)
+}
+
 const answer = async (req, res) => {
+  if (!fromProgram(req)) { return json(res, 403, { error: 'only programs on this computer may ask' }) }
+  if (!URL.canParse(req.url, `http://${HOST}`)) { return json(res, 400, { error: 'no such address' }) }
   const path = new URL(req.url, `http://${HOST}`).pathname
   if (path === `${BASE}/health`) { return json(res, 200, { ok: true }) }
   if (!authorised(req)) { return json(res, 401, { error: 'unauthorised' }) }

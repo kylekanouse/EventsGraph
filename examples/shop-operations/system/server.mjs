@@ -78,8 +78,9 @@ const commands = {
   crash: (name) => ({ done: 200, ...fleet.crash(name, 'stopped by hand') }),
 }
 
-const server = http.createServer(async (req, res) => {
+const answer = async (req, res) => {
   if (!ownRequest(req)) { return json(res, 403, { reason: 'requests come from this server\'s own page or from programs on this computer' }) }
+  if (!URL.canParse(req.url, `http://${HOST}`)) { return json(res, 400, { reason: 'no such address' }) }
   const path = new URL(req.url, `http://${HOST}`).pathname
 
   if (req.method === 'GET' && path === '/') {
@@ -102,6 +103,14 @@ const server = http.createServer(async (req, res) => {
   const { ok, reason, done, events: changes } = commands[verb](name, req)
   publish(changes)
   json(res, ok ? done : 409, ok ? { ok } : { ok, reason })
+}
+
+const server = http.createServer((req, res) => {
+  answer(req, res).catch((err) => {
+    if (res.destroyed) { return }
+    console.error(`A request failed: ${err.message}`)
+    if (res.headersSent) { res.end() } else { json(res, 500, { reason: 'the request failed' }) }
+  })
 })
 
 server.listen(PORT, HOST, () => console.log(`Shop operations listening on http://${HOST}:${server.address().port}`))

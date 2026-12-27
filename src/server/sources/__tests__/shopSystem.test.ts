@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync } from 'fs'
 import http from 'http'
 import path from 'path'
-import { Program, program } from './programs'
+import { Program, program, raw } from './programs'
 
 const SYSTEM = path.resolve(__dirname, '../../../../examples/shop-operations/system')
 
@@ -137,6 +137,16 @@ describe('the shop system: its API', () => {
     expect((await post('/services/nothing/crash')).status).toBe(404)
     const { services: now } = await (await fetch(`${shop.url}/services`)).json() as { services: Service[] }
     expect(now.find((s) => s.name === 'search')?.process).toBe('running')
+  })
+
+  it('goes on running after an address it cannot read and a request that breaks off', async () => {
+    expect(await raw(shop.url, 'GET', '//')).toBe(400)
+    await new Promise<void>((resolve) => {
+      const req = http.request(`${shop.url}/services/search/crash`, { method: 'POST', headers: { 'Content-Length': '100' } })
+      req.on('error', () => resolve())
+      req.write('x', () => setTimeout(() => req.destroy(new Error('broken off')), 50))
+    })
+    expect((await fetch(`${shop.url}/services`)).status).toBe(200)
   })
 
   it('knows nothing of Events Graph', () => {

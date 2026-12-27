@@ -79,7 +79,8 @@ and port.
 - [ ] Your system checks again that the change still makes sense when the request arrives, and says why if it does not.
 - [ ] Each write's `confirm` text says what will happen, to what, and what it will interrupt.
 - [ ] `allowWrite` names each write you mean to permit, and nothing else.
-- [ ] The oracle asks for a token, and the token is kept out of the repository.
+- [ ] The oracle asks for a token, and the token is kept out of the repository. The example refuses
+      requests from web pages either way; keep that check, and add your oracle's own address to it if it moves.
 - [ ] Events Graph is reachable only by people who may make these changes. **It has no login and does not tell the oracle
       who agreed,** so your system's log will name the oracle's account, not a person.
 
