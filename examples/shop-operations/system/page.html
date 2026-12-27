@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shop operations</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: .5rem .75rem .5rem 0; border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+  .state::before { content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .5em; border-radius: 50%; background: #2e9e5b; }
+  .state[data-state="impaired"]::before, .state[data-state="starting"]::before { background: #d99a1c; }
+  .state[data-state="crashed"]::before { background: #d6403a; border-radius: 0; }
+  button { font: inherit; padding: .2rem .8rem; }
+  #said { min-height: 1.5em; }
+</style>
+</head>
+<body>
+<h1>Shop operations</h1>
+<p>The shop's services as this system sees them. Crash one, or restart one that has crashed.</p>
+<table>
+  <thead><tr><th>Service</th><th>State</th><th>Needs</th><th>Restarts</th><th></th></tr></thead>
+  <tbody></tbody>
+</table>
+<p id="said" role="status"></p>
+<script>
+  const rows = document.querySelector('tbody'), said = document.querySelector('#said')
+
+  const send = async (name, verb) => {
+    const headers = verb === 'restart' ? { 'Idempotency-Key': crypto.randomUUID() } : {}
+    const answer = await fetch(`/services/${name}/${verb}`, { method: 'POST', headers }).catch(() => undefined)
+    said.textContent = !answer ? 'The system did not answer.' : answer.ok ? '' : (await answer.json()).reason
+  }
+
+  const cell = (row, text) => { const td = row.insertCell(); td.textContent = text; return td }
+
+  const draw = async () => {
+    const { services } = await (await fetch('/services')).json()
+    rows.replaceChildren()
+    services.forEach(({ name, process, condition, needs, restarts }) => {
+      const row = rows.insertRow(), state = process === 'running' ? condition : process
+      cell(row, name)
+      const shown = cell(row, state)
+      shown.className = 'state'
+      shown.dataset.state = state
+      cell(row, needs.join(', ') || 'nothing')
+      cell(row, restarts)
+      const verb = process === 'crashed' ? 'restart' : 'crash', button = document.createElement('button')
+      button.textContent = verb === 'crash' ? 'Crash' : 'Restart'
+      button.setAttribute('aria-label', `${button.textContent} ${name}`)
+      button.disabled = process === 'starting'
+      button.onclick = () => send(name, verb)
+      row.insertCell().append(button)
+    })
+  }
+
+  const events = new EventSource('/events')
+  events.onopen = () => { said.textContent = ''; draw() }
+  events.onmessage = ({ data }) => { if (JSON.parse(data).type !== 'CallObserved') { draw() } }
+  events.onerror = () => { said.textContent = 'The system is not answering; trying again.' }
+</script>
+</body>
+</html>
