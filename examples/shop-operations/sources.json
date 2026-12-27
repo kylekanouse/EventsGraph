@@ -1,0 +1,17 @@
+{
+  "oracles": [
+    {
+      "id": "shop-operations",
+      "adapter": "http-sse",
+      "baseUrl": "http://127.0.0.1:8172",
+      "authTokenEnv": "SHOP_ORACLE_TOKEN",
+      "fieldPolicy": { "node": ["state", "team", "restarts"], "activity": ["ms", "reason"] },
+      "actions": { "allow": ["describe", "cause"], "allowWrite": ["restart-service"] }
+    }
+  ],
+  "featured": [
+    { "oracle": "shop-operations", "context": "services", "label": "A shop's services: find what failed and fix it" },
+    { "oracle": "supplynetwork", "context": "supply-live", "label": "A port closes: watch a supply network react", "params": { "scenario": "port-closure" } },
+    { "oracle": "quakes", "context": "live", "label": "Live earthquakes from two agencies" }
+  ]
+}

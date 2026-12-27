@@ -1,0 +1,15 @@
+{
+  "name": "eventsgraph-example-shop-operations",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A small external system and the oracle that connects it to Events Graph, with one write",
+  "type": "module",
+  "scripts": {
+    "system": "node system/server.mjs",
+    "oracle": "node oracle/server.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "Apache-2.0"
+}
