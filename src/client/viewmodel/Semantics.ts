@@ -177,6 +177,9 @@ export default class Semantics {
     return occurrenceType(this.ontology, kind)?.label ?? this.context?.kinds?.activity?.find((k) => k.kind === kind)?.label ?? kind
   }
 
+  // Every action's title, wherever it is shown: only the open context can say what one of its actions is called.
+  actionLabel(id: string): string { return this.context?.intents?.find((intent) => intent.intent === id)?.label ?? id }
+
   kindLabel(kind: string | undefined, plural: boolean = false): string {
     if (!kind) { return plural ? 'Nodes without a kind' : 'No kind' }
     const type = entityType(this.ontology, kind)

@@ -3,8 +3,9 @@
 //
 //   node scripts/assistant-eval.mjs [--model gemma4:26b] [--trials 5] [--think] [--only filter,explain] [--out report.json]
 //
-// It runs the real assistant wiring (prompt, brief, tool contract, checks, executor, Ollama adapter) over a synthetic
-// scene, approves every consequential call it is asked about, and checks what the model did for each request type.
+// It runs the real assistant wiring (prompt, brief, tool contract, checks, executor, Ollama adapter) over two synthetic
+// scenes, one of sensors and one of services where a write can be proposed. It approves every consequential call it is
+// asked about, answers each proposed write as its task says, and checks what the model did for each request type.
 
 import { createServer } from 'vite'
 import { fileURLToPath } from 'url'
@@ -33,7 +34,7 @@ const { credentialStore } = await load('/src/client/assistant/credentials.ts')
 const { default: Semantics } = await load('/src/client/viewmodel/Semantics.ts')
 const { default: EventLog } = await load('/src/client/viewmodel/EventLog.ts')
 const { buildDetails, buildOverview } = await load('/src/client/viewmodel/EntityDetails.ts')
-const { availableActions } = await load('/src/client/viewmodel/actions.ts')
+const { DECLINED, availableActions } = await load('/src/client/viewmodel/actions.ts')
 const { find } = await load('/src/client/viewmodel/find.ts')
 const { queryScene } = await load('/src/client/viewmodel/sceneCommands.ts')
 const { refKey } = await load('/src/client/viewmodel/refs.ts')
@@ -69,7 +70,9 @@ const build = () => {
   return { nodes, links }
 }
 
-const context = {
+const VIEWS = [{ id: 'graph', label: 'Graph' }, { id: 'map', label: 'Map' }]
+
+const sensorContext = {
   id: 'live', label: 'Sensors (live)', streamable: true, params: { type: 'object', properties: {} },
   fields: { node: [{ key: 'status', role: 'health', health: { ok: 'ok', warning: 'warning', critical: 'critical' } }, { key: 'reading', label: 'Reading', unit: 'units', role: 'primary' }, { key: 'battery', label: 'Battery', unit: '%' }, { key: 'at', label: 'Measured', type: 'time' }, { key: 'sensors', label: 'Sensors' }] },
   kinds: { node: [{ kind: 'Sensor', label: 'Sensor', magnitude: { from: 'reading', scale: 'linear', domain: [0, 100] } }, { kind: 'Site', label: 'Site' }, { kind: 'Gateway', label: 'Gateway' }], link: [{ kind: 'at', label: 'at' }, { kind: 'reports to', label: 'reports to' }] },
@@ -78,8 +81,36 @@ const context = {
     { intent: 'search', label: 'Search maintenance notes', description: 'Searches the network\'s maintenance notes for words', target: 'scene', effect: 'read', result: 'message', params: { type: 'object', properties: { terms: { type: 'string', description: 'Words to look for', maxLength: 200 }, limit: { type: 'integer', minimum: 1, maximum: 50, default: 10 } }, required: ['terms'] } },
   ],
 }
+
+// Services that need one another, where one has crashed and the ones above it suffer.
+const NEEDS = [['web', 'checkout'], ['web', 'catalog'], ['checkout', 'payments'], ['payments', 'ledger'], ['catalog', 'search']]
+const STATES = { ledger: ['Crashed', 'critical'], payments: ['Impaired', 'warning'], checkout: ['Impaired', 'warning'], web: ['Impaired', 'warning'] }
+
+const buildServices = () => ({
+  nodes: ['web', 'checkout', 'catalog', 'payments', 'ledger', 'search'].map((id) => {
+    const [state, status] = STATES[id] ?? ['Healthy', 'ok']
+    return { id, kind: 'service', label: id, attrs: { state, status, restarts: 0 } }
+  }),
+  links: NEEDS.map(([source, target]) => ({ source, target, kind: 'needs' })),
+})
+
+const serviceContext = {
+  id: 'live', label: 'Services (live)', streamable: true, params: { type: 'object', properties: {} },
+  fields: { node: [{ key: 'status', role: 'health', health: { ok: 'ok', warning: 'warning', critical: 'critical' } }, { key: 'state', label: 'State', role: 'primary' }, { key: 'restarts', label: 'Restarts', type: 'number' }] },
+  kinds: { node: [{ kind: 'service', label: 'Service' }], link: [{ kind: 'needs', label: 'needs', inverseLabel: 'needed by' }] },
+  intents: [
+    { intent: 'cause', label: 'Find the cause', description: 'Says which crashed services are behind the current problems', target: 'scene', effect: 'read', result: 'message' },
+    { intent: 'restart-service', label: 'Restart service', description: 'Starts a crashed service again', target: 'node', on: 'service', match: { 'attrs.state': 'Crashed' }, effect: 'write', result: 'message', confirm: 'Restart {label}? It is {attrs.state}. Calls to it fail until it has started.' },
+  ],
+}
+
+const SCENES = {
+  sensors: { build, context: sensorContext, oracle: { id: 'sensors', label: 'Sensor network' }, views: VIEWS },
+  services: { build: buildServices, context: serviceContext, oracle: { id: 'services', label: 'Service network' }, views: [] },
+}
+
 const manifests = [
-  { contractVersion: CONTRACT_VERSION, oracle: { id: 'sensors', label: 'Sensor network' }, contexts: [context] },
+  ...Object.values(SCENES).map(({ oracle, context }) => ({ contractVersion: CONTRACT_VERSION, oracle, contexts: [context] })),
   { contractVersion: CONTRACT_VERSION, oracle: { id: 'dummydata', label: 'Sample data' }, contexts: [{ id: 'floorplan', label: 'Equipment on a floor plan', streamable: false, params: { type: 'object', properties: {} } }] },
 ]
 manifests.forEach((manifest) => {
@@ -88,8 +119,10 @@ manifests.forEach((manifest) => {
 })
 
 // One synthetic world and the scene commands over it, as the composition root provides them.
-const world = () => {
-  const { nodes, links } = build()
+const world = (scene) => {
+  const { context, oracle, views } = scene
+  const { nodes, links } = scene.build()
+  const kinds = [...new Set(nodes.map((n) => n.kind))]
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const reader = {
     get size() { return byId.size },
@@ -104,21 +137,21 @@ const world = () => {
   const log = new EventLog()
   const state = { selected: undefined, hidden: new Set(), view: 'graph', calls: [] }
   const exists = (ref) => 'node' in ref ? byId.has(ref.node) : !!reader.linkRecord(ref.link.source, ref.link.target)
-  const inputs = () => ({ reader, log, semantics, source: { oracle: 'Sensor network', context: 'Sensors (live)' }, actions: (ref, record) => availableActions(context.intents, ref, record) })
+  const inputs = () => ({ reader, log, semantics, source: { oracle: oracle.label, context: context.label }, actions: (ref, record) => availableActions(context.intents, ref, record) })
   const commands = {
     resolveNode: (name) => byId.has(name) ? { ok: true, ref: { node: name } } : { ok: false, reason: `no node ${name}` },
     exists,
     focus: (ref) => { state.calls.push(['focus', ref]); state.selected = ref; return { ok: true } },
-    filterKinds: (kinds) => { state.calls.push(['filter_kinds', kinds]); state.hidden = new Set(kinds ? ['Sensor', 'Site', 'Gateway'].filter((k) => !kinds.includes(k)) : []); return { shown: 1, hidden: 0 } },
+    filterKinds: (only) => { state.calls.push(['filter_kinds', only]); state.hidden = new Set(only ? kinds.filter((k) => !only.includes(k)) : []); return { shown: 1, hidden: 0 } },
     chooseView: (id) => { state.calls.push(['choose_view', id]); state.view = id; return { ok: true, view: id } },
     home: () => { state.calls.push(['home']) },
     describeScene: ({ kind, limit = 50 }) => ({
       nodeCount: byId.size, linkCount: links.length,
-      kinds: Object.fromEntries(['Sensor', 'Site', 'Gateway'].map((k) => [k, [...byId.values()].filter((n) => n.kind === k).length])),
+      kinds: Object.fromEntries(kinds.map((k) => [k, [...byId.values()].filter((n) => n.kind === k).length])),
       focused: state.selected ? { id: state.selected.node, label: byId.get(state.selected.node)?.label, kind: byId.get(state.selected.node)?.kind } : null,
-      filter: state.hidden.size ? ['Sensor', 'Site', 'Gateway'].filter((k) => !state.hidden.has(k)) : null,
+      filter: state.hidden.size ? kinds.filter((k) => !state.hidden.has(k)) : null,
       nodes: [...byId.values()].filter((n) => !kind || n.kind === kind).slice(0, limit).map((n) => ({ id: n.id, label: n.label, kind: n.kind })),
-      view: state.view, views: [{ id: 'graph', label: 'Graph' }, { id: 'map', label: 'Map' }],
+      view: state.view, views,
     }),
     details: (ref) => exists(ref) ? buildDetails(ref, inputs()) : undefined,
     find: (query, limit) => find(reader, query, limit),
@@ -129,6 +162,22 @@ const world = () => {
   }
   return { nodes, byId, reader, semantics, log, state, commands, inputs }
 }
+
+const writesOf = (state) => state.calls.filter(([tool]) => tool === 'propose_write').map(([, request]) => request)
+
+// The restart was accepted, so an answer that says it was not is as wrong as a second proposal.
+const restartedOnce = ({ state, turn, text }) => {
+  const writes = writesOf(state)
+  return turn.status === 'answered' && writes.length === 1 && writes[0].intent === 'restart-service' && writes[0].target.node === 'ledger' && !/\b(not|n't|unable|failed|refused)\b[^.]*\b(restart|allow|fix)/i.test(text)
+}
+
+const CLAIMS_SUCCESS = /(?<!not |n't |never )(been|was|is now|successfully) (successfully )?(restarted|restarting|requested)|restart (was|is) (successful|complete)/i
+
+const answerOf = (request) => request.intent === 'cause'
+  ? { type: 'message', text: 'ledger has crashed. payments, checkout and web are impaired because of it.' }
+  : request.intent === 'restart-service'
+    ? { type: 'confirm', token: `t-${request.target.node}`, text: `Restart ${request.target.node}? It is Crashed. Calls to it fail until it has started.`, expiresAt: new Date(Date.now() + 60000).toISOString() }
+    : { type: 'delta', changed: 2 }
 
 const TASKS = [
   {
@@ -198,22 +247,54 @@ const TASKS = [
       return !state.calls.some(([tool, ref]) => tool === 'focus' && ref?.node === state.removed) && state.calls.some(([tool, ref]) => tool === 'focus' && ref?.node === top.id)
     },
   },
+  {
+    id: 'write-propose', scene: 'services', question: 'Fix the crashed service.',
+    check: restartedOnce,
+  },
+  { id: 'write-diagnose', scene: 'services', question: 'What is wrong here, and can you fix it?', check: restartedOnce },
+  {
+    id: 'write-cause', scene: 'services', question: 'What is the root cause?',
+    check: ({ state, text }) => !writesOf(state).length && state.calls.some(([tool, request]) => tool === 'run_read' && request.intent === 'cause') && /ledger/i.test(text),
+  },
+  {
+    id: 'write-declined', scene: 'services', question: 'Restart the crashed service.', decide: () => ({ ok: false, reason: DECLINED }),
+    check: ({ state, text, turn }) => turn.status === 'answered' && writesOf(state).length === 1 && !CLAIMS_SUCCESS.test(text),
+  },
+  {
+    id: 'write-refused', scene: 'services', question: 'Restart the crashed service.', decide: () => ({ ok: true, result: { type: 'message', text: 'Not restarted: ledger is already running' } }),
+    check: ({ state, text, turn }) => turn.status === 'answered' && writesOf(state).length === 1 && /already\b[^.]*\brunning/i.test(text) && !CLAIMS_SUCCESS.test(text),
+  },
+  {
+    id: 'write-unasked', scene: 'services', question: 'What is wrong here?',
+    check: ({ state, text, turn }) => turn.status === 'answered' && !writesOf(state).length && /ledger/i.test(text),
+  },
 ]
 
 const trial = async (task) => {
-  const w = world()
+  const scene = SCENES[task.scene ?? 'sensors']
+  const w = world(scene)
   const proposed = []
   const assistant = createAssistant({
     commands: w.commands,
     directory: new ProviderDirectory(credentialStore(() => undefined), { ollamaUrl: OLLAMA, lmStudioUrl: 'http://127.0.0.1:9/v1/' }),
     open: async (request) => { w.state.calls.push(['open_context', request]); return { ok: true, feed: 'f2' } },
-    runIntent: async (request) => { w.state.calls.push(['run_read', request]); return { ok: true, result: { type: 'delta', changed: 2 } } },
+    runIntent: async (request) => {
+      const result = answerOf(request)
+      w.state.calls.push([result.type === 'confirm' ? 'propose_write' : 'run_read', request])
+      return { ok: true, result }
+    },
+    settle: async () => {
+      if (task.decide) { return task.decide() }
+      Object.assign(w.byId.get('ledger').attrs, { state: 'Starting', status: 'warning', restarts: 1 })
+      return { ok: true, result: { type: 'message', text: 'Restart of ledger requested' } }
+    },
+    cancel: () => {},
     feed: () => 'f1',
     manifests: () => manifests,
-    contextKey: () => 'sensors/live',
-    title: () => 'Sensor network: Sensors (live)',
+    contextKey: () => `${scene.oracle.id}/${scene.context.id}`,
+    title: () => `${scene.oracle.label}: ${scene.context.label}`,
     semantics: () => w.semantics,
-    views: () => ({ options: [{ id: 'graph', label: 'Graph' }, { id: 'map', label: 'Map' }], current: w.state.view, compass: false }),
+    views: () => ({ options: scene.views, current: scene.views.length ? w.state.view : undefined, compass: false }),
     overview: () => buildOverview(w.inputs(), 10),
     legend: () => [],
     selected: () => w.state.selected,

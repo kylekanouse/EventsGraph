@@ -48,6 +48,37 @@ const collect = async (events: AsyncIterable<ModelEvent>): Promise<ModelEvent[]>
 
 describe('the Ollama adapter', () => {
 
+  const answered = async (...parts: string[]): Promise<ModelEvent[]> => {
+    const lines = [...parts.map((content) => ({ message: { role: 'assistant', content }, done: false })), { message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop' }]
+    const { fetcher } = fakeFetch(() => new Response(body(lines.map((line) => JSON.stringify(line)).join('\n') + '\n')))
+    const events = await collect(new OllamaModel({ model: 'gemma4:26b', fetch: fetcher }).stream(request, new AbortController().signal))
+    return events.filter((event) => event.type === 'text' || event.type === 'thinking')
+  }
+
+  it('keeps a reasoning channel that arrives inside the answer out of it, wherever the stream is cut', async () => {
+    expect(await answered('thought', '\n', '<channel|>', 'It was declined.')).toEqual([{ type: 'text', delta: 'It was declined.' }])
+    expect(await answered('thou', 'ght\nWait, the tool ', 'answered.<chan', 'nel|>It was', ' declined.')).toEqual([
+      { type: 'thinking', delta: 'Wait, the tool answered.' }, { type: 'text', delta: 'It was' }, { type: 'text', delta: ' declined.' },
+    ])
+  })
+
+  it('drops the channel\'s name alone when nothing marks its end, and leaves any other answer as it is', async () => {
+    expect(await answered('thought', '\n', 'It was', ' declined.')).toEqual([{ type: 'text', delta: 'It was declined.' }])
+    expect(await answered('thought', 'ful answer')).toEqual([{ type: 'text', delta: 'thoughtful answer' }])
+    expect(await answered('thought')).toEqual([{ type: 'text', delta: 'thought' }])
+    expect(await answered('I thought\n', 'so')).toEqual([{ type: 'text', delta: 'I thought\n' }, { type: 'text', delta: 'so' }])
+  })
+
+  it('takes the last paragraph of an unmarked channel as the answer, without the stray characters it can leave', async () => {
+    expect(await answered('\nthought', '\nI should report it.\n\nSo now I will.', '\n\nLedger has crashed.')).toEqual([
+      { type: 'thinking', delta: 'I should report it.\n\nSo now I will.' }, { type: 'text', delta: 'Ledger has crashed.' },
+    ])
+    expect(await answered('thought\n坐', 'Ledger has crashed.')).toEqual([{ type: 'text', delta: 'Ledger has crashed.' }])
+    expect(await answered('\nthought\n落地')).toEqual([])
+    expect(await answered('thought\n今日は晴れ')).toEqual([{ type: 'text', delta: '今日は晴れ' }])
+    expect(await answered('\nIt', ' was.')).toEqual([{ type: 'text', delta: '\nIt' }, { type: 'text', delta: ' was.' }])
+  })
+
   it('streams thinking, text and tool calls from NDJSON, and sends the native chat request', async () => {
     const ndjson = [
       { message: { role: 'assistant', content: '', thinking: 'hm' }, done: false },

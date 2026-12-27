@@ -3,6 +3,7 @@ import { Manifest, RunIntentRequest } from '../../../contract'
 import { tools } from '../../../contract/tools'
 import { assistantTools } from '../assistantTools'
 import { DECLINED } from '../../viewmodel/actions'
+import Semantics from '../../viewmodel/Semantics'
 import { SceneCommands } from '../../viewmodel/sceneCommands'
 import { EntityDetails } from '../../viewmodel/EntityDetails'
 import type { ResolvedToolCall } from '../../viewmodel/assistant/ports'
@@ -68,6 +69,7 @@ const setup = (overrides: Partial<Parameters<typeof assistantTools>[0]> = {}) =>
     cancel: () => {},
     feed: () => 'f1',
     manifests: () => [manifest],
+    actionLabel: (id) => id === 'expand' ? 'Expand' : id,
     contextKey: () => key,
     now: () => clock,
     sleep: async (ms) => { sleeps.push(ms); clock += ms },
@@ -161,6 +163,20 @@ describe('the assistant tool executor', () => {
     expect(shown).toEqual([['t1', 'Expand']])
     const declined = setup({ runIntent: async () => confirm, settle: async () => ({ ok: false, reason: DECLINED }) })
     expect(await declined.tools.run(callOf('propose_write', { action: 'expand' }, { node: 'a' }), signal)).toEqual({ ok: true, result: { agreed: false }, summary: 'the viewer declined expand' })
+  })
+
+  it('titles the card with the open context\'s name for the action, though another source declares the same id', async () => {
+    const other: Manifest = { ...manifest, oracle: { id: 'other', label: 'Other' }, contexts: [{ ...manifest.contexts[0], intents: [{ intent: 'restart', label: 'Restart the run', effect: 'read', result: 'message' }] }] }
+    const open: Manifest = { ...manifest, contexts: [{ ...manifest.contexts[0], intents: [{ intent: 'restart', label: 'Restart service', effect: 'write', result: 'message' }] }] }
+    const titles: string[] = []
+    const { tools } = setup({
+      manifests: () => [other, open],
+      actionLabel: (id) => new Semantics(open.contexts[0]).actionLabel(id),
+      runIntent: async () => confirm,
+      settle: async (_c, label) => { titles.push(label); return { ok: true, result: { type: 'message', text: 'requested' } } },
+    })
+    await tools.run(callOf('propose_write', { action: 'restart' }, { node: 'a' }), signal)
+    expect(titles).toEqual(['Restart service'])
   })
 
   it('cancels a read the server asks to confirm, since the operator treats it as a write, and never shows the card', async () => {

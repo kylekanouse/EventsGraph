@@ -110,6 +110,9 @@ class Cancelled extends Error {}
 
 const DECLINED: string = 'The viewer declined. Do not ask again for the same thing in this answer.'
 
+// Sent as a user message, but part of the question before it.
+const CORRECTION: string = 'That was only text, so nothing ran. Call the tool itself.'
+
 const REFUSAL_CHARS: number = 200
 
 // Keys sorted at every level, so the same call is recognised whatever order the model wrote its arguments in.
@@ -277,7 +280,7 @@ export default class Conversation {
 
   // The oldest questions are dropped, whole, once the history is over its budget; the latest always stays.
   private _window(): ChatMessage[] {
-    const starts = this._messages.flatMap((message, at) => message.role === 'user' ? [at] : [])
+    const starts = this._messages.flatMap((message, at) => message.role === 'user' && message.content !== CORRECTION ? [at] : [])
     let from = 0
     for (const start of starts) {
       const size = this._messages.slice(start).reduce((sum, message) => sum + estimateTokens(message.content), 0)
@@ -344,6 +347,9 @@ export default class Conversation {
     const port = this._port as ModelPort
     const results: string[] = []
     const refusals = new Map<string, string>()
+    // One question asks for a change once: a write the viewer has answered is not put to them again.
+    const writes = new Map<string, ToolOutcome>()
+    let corrected = false
     const stop = (why: string): Error => {
       const listed = [...new Set(refusals.values())]
       return new Error(`Stopped: ${why}.${listed.length ? ` Refused: ${listed.join('; ')}.` : ''}`)
@@ -359,6 +365,13 @@ export default class Conversation {
       this._messages.push({ role: 'assistant', content: text, ...(calls.length ? { toolCalls: calls } : {}) })
 
       if (!calls.length) {
+        if (this._isWrittenCall(text)) {
+          if (corrected) { throw stop('the model wrote a tool call as text instead of making it') }
+          corrected = true
+          this._patchTurn(id, () => ({ text: '' }))
+          this._messages.push({ role: 'user', content: CORRECTION })
+          continue
+        }
         if (text.trim()) { return parseAnswer(text.trim(), this._handles, (ref) => this._scene.exists(ref), (ref) => this._scene.title(ref)) }
         const fallback = results.length ? `The model gave no answer. The tools returned: ${results.join(' ')}` : 'The model gave no answer.'
         return [{ type: 'text', text: fallback }]
@@ -370,7 +383,14 @@ export default class Conversation {
           notRun(calls.slice(at), over)
           throw stop(over)
         }
+        const write = this._specs.find((spec) => spec.assistant.name === call.name)?.risk === 'write' ? stableJson(call.arguments) : undefined
+        const answered = write === undefined ? undefined : writes.get(write)
+        if (answered?.ok) {
+          this._messages.push({ role: 'tool', callId: call.callId, name: call.name, content: JSON.stringify({ ok: true, result: answered.result, note: 'This was already proposed and answered; nothing more was asked for. Tell the viewer this result.' }) })
+          continue
+        }
         const outcome = await this._toolCall(id, call, signal)
+        if (write !== undefined && outcome.ok) { writes.set(write, outcome) }
         if (outcome.ok) { results.push(outcome.summary) }
         this._messages.push({ role: 'tool', callId: call.callId, name: call.name, content: resultText(outcome) })
         if (!outcome.ok && outcome.reason !== DECLINED) {
@@ -388,6 +408,10 @@ export default class Conversation {
         return [{ type: 'text', text: ends }]
       }
     }
+  }
+
+  private _isWrittenCall(text: string): boolean {
+    return this._specs.some(({ assistant }) => new RegExp(`(^|\\n)\\W*${assistant.name}\\s*(\\{|\\(|action=)`).test(text))
   }
 
   private async _call(id: number, port: ModelPort, system: string, thinking: boolean, signal: AbortSignal) {

@@ -33,6 +33,62 @@ export const toOllamaMessages = (system: string, messages: ChatMessage[]): Array
   }),
 ]
 
+const CHANNEL_NAME: string = 'thought\n'
+
+const CHANNEL_END: string = '<channel|>'
+
+/**
+ * reasoningChannel
+ *
+ * @description Separates a Gemma model's reasoning from its answer when Ollama does not. With thinking off the model
+ *              may still open its reasoning channel, and the channel's name then arrives as the first line of the
+ *              answer, with or without the mark that ends the channel. Such an answer is held until the mark or the
+ *              end; any other streams as it comes. Without the mark nothing says where reasoning stops, so the last
+ *              paragraph is taken as the answer.
+ */
+
+// An unmarked channel can leave one or two stray Han characters against an answer in another script.
+const STRAY: RegExp = /^\p{Script=Han}{1,2}(?=$|\[|\p{Script=Latin})/u
+
+export const reasoningChannel = () => {
+
+  let held = ''
+  let state: 'start' | 'channel' | 'answer' = 'start'
+
+  const text = (delta: string): ModelEvent[] => delta ? [{ type: 'text', delta }] : []
+
+  const push = (delta: string): ModelEvent[] => {
+    if (state === 'answer') { return text(delta) }
+    held += delta
+    if (state === 'start') {
+      const opening = held
+      held = held.trimStart()
+      if (!held) { held = opening; return [] }
+      if (held.length < CHANNEL_NAME.length && CHANNEL_NAME.startsWith(held)) { return [] }
+      if (!held.startsWith(CHANNEL_NAME)) { state = 'answer'; return text(opening) }
+      state = 'channel'
+      held = held.slice(CHANNEL_NAME.length)
+    }
+    const end = held.indexOf(CHANNEL_END)
+    if (end < 0) { return [] }
+    state = 'answer'
+    const reasoning = held.slice(0, end)
+    return [...(reasoning ? [{ type: 'thinking' as const, delta: reasoning }] : []), ...text(held.slice(end + CHANNEL_END.length))]
+  }
+
+  const finish = (): ModelEvent[] => {
+    const was = state
+    state = 'answer'
+    if (was === 'answer') { return [] }
+    if (was === 'start') { return text(held) }
+    const paragraphs = held.trim().split(/\n\s*\n/)
+    const answer = (paragraphs.pop() ?? '').replace(STRAY, '')
+    return [...(paragraphs.length ? [{ type: 'thinking' as const, delta: paragraphs.join('\n\n') }] : []), ...text(answer)]
+  }
+
+  return { push, finish }
+}
+
 /**
  * OllamaModel
  *
@@ -89,17 +145,19 @@ export default class OllamaModel implements ModelStream {
     if (!response.ok || !response.body) { yield { type: 'error', message: `Ollama refused the request (${await failure(response)})`, retryable: response.status >= 500 }; return }
 
     let calls = 0
+    const channel = reasoningChannel()
     try {
       for await (const raw of ndjson(response.body, signal)) {
         const chunk = raw as OllamaChunk
         if (chunk.error) { yield { type: 'error', message: chunk.error, retryable: false }; return }
         if (chunk.message?.thinking) { yield { type: 'thinking', delta: chunk.message.thinking } }
-        if (chunk.message?.content) { yield { type: 'text', delta: chunk.message.content } }
+        if (chunk.message?.content) { yield* channel.push(chunk.message.content) }
         for (const call of chunk.message?.tool_calls ?? []) {
           calls++
           yield { type: 'tool_call', callId: call.id || `call-${++this._calls}`, name: call.function?.name ?? '', arguments: call.function?.arguments ?? {} }
         }
         if (chunk.done) {
+          yield* channel.finish()
           yield { type: 'usage', inputTokens: chunk.prompt_eval_count, outputTokens: chunk.eval_count }
           yield { type: 'done', reason: calls ? 'tool_calls' : chunk.done_reason === 'length' ? 'length' : 'stop' }
         }

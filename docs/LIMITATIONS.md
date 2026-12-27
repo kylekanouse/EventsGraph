@@ -11,6 +11,9 @@ What Events Graph does not do, and what has not been tested. "Spec" is the [conn
 
 ## Scene, sources and data
 
+- The panels are laid out for a desktop window. On a phone or another small screen they cover the scene.
+- Events Graph has no login, and tells a source nothing about who agreed to a write. The source's own log names the
+  account the oracle uses.
 - A page shows one scene. Two scenes side by side need two windows.
 - Data a viewer adds in the browser is not remembered across reloads or shared with a room, and the server cannot
   answer questions about it.
@@ -35,8 +38,14 @@ What Events Graph does not do, and what has not been tested. "Spec" is the [conn
 
 - It has no headset panel.
 - OpenRouter is the only cloud provider. Its sign-in and calls have not been tried with a real account.
-- It has been evaluated with one model, `gemma4:26b` on Ollama, which passed 110 of 110 runs over a synthetic scene.
-  That says nothing about other models.
+- It has been evaluated with one model, `gemma4:26b` on Ollama, which passed 288 of 290 runs of 22 requests over
+  synthetic scenes, among them proposing a change and reporting that it was declined or refused. In one failed run it
+  said it had moved the camera when it had not; in the other it gave no answer. That says nothing about other models.
+- Asked in passing whether it can fix something, it sometimes asks in words whether to go ahead instead of proposing
+  the change. Say yes, or ask for the change directly.
+- That model sometimes writes its reasoning into an answer without marking where it ends. The last paragraph is then
+  taken as the answer, so part of the answer can be missing or a sentence of reasoning can remain. The trace shows what
+  was run.
 - Undoing a view change restores the selection, layers and view, but not the camera.
 - When LM Studio is not running, looking for it logs a refused connection in the browser console.
 
@@ -46,6 +55,8 @@ What Events Graph does not do, and what has not been tested. "Spec" is the [conn
 - **By ear:** sound has been checked only by automated tests and headless in Chromium, so loudness, intervals and
   voices may change.
 - **In other browsers:** everything has been checked in Chromium only.
+- **On Windows:** nothing has been, including `npm run demo`. On Linux the test suite runs in CI, and the demo has been
+  started without a browser.
 - **On other hardware:** frame rates are recorded for one desktop, where graphs up to 20,000 nodes held 60 fps. The
   supply network's and the mathematics demos' frame rates have not been measured. See the
   [benchmark results](../src/client/bench/README.md#results).

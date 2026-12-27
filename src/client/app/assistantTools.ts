@@ -14,6 +14,8 @@ export interface AssistantToolDeps {
   cancel(token: string): void
   feed(): string | undefined
   manifests(): Manifest[]
+  // The open context's own name for an action it declares.
+  actionLabel(id: string): string
   contextKey(): string | undefined
   now?: () => number
   sleep?: (ms: number) => Promise<void>
@@ -91,7 +93,7 @@ export const assistantTools = (deps: AssistantToolDeps): ToolExecutor => {
         deps.cancel(asked.result.token)
         return refuse(`${action} is a write here: propose it with propose_write, and the viewer decides`)
       }
-      const label = clean(deps.manifests().flatMap((m) => m.contexts).flatMap((c) => c.intents ?? []).find((i) => i.intent === action)?.label ?? action, 100)
+      const label = clean(deps.actionLabel(action), 100)
       const answer = asked.ok && asked.result.type === 'confirm' ? await deps.settle(asked.result, label) : asked
       if (!answer.ok && answer.reason === DECLINED) { return ok({ agreed: false }, `the viewer declined ${action}`) }
       if (!answer.ok) { return refuse(answer.reason) }

@@ -118,11 +118,11 @@ const rankedOf = (deps: AssistantDeps, overview: Overview): SceneFacts['ranked']
 const describeCall = (deps: AssistantDeps): Describe => (spec, args, ref) => {
   const details: Array<{ label: string, value: string }> = []
   if (spec.id === 'run_read') {
-    const action = deps.semantics().context?.intents?.find((candidate) => candidate.intent === args.action)
+    const label = deps.semantics().actionLabel(String(args.action))
     const target = ref ? deps.entityTitle(ref) : 'the whole scene'
-    details.push({ label: 'Read', value: action?.label ?? String(args.action) }, { label: 'On', value: clean(target, 200) }, { label: 'Source', value: deps.title() })
+    details.push({ label: 'Read', value: label }, { label: 'On', value: clean(target, 200) }, { label: 'Source', value: deps.title() })
     Object.entries((args.params as Record<string, unknown>) ?? {}).forEach(([key, value]) => details.push({ label: key, value: clean(typeof value === 'string' ? value : JSON.stringify(value), 300) }))
-    return { summary: `Run ${action?.label ?? String(args.action)} on ${clean(target, 200)}. The source is asked, and what it finds joins your view; only you see it.`, details }
+    return { summary: `Run ${label} on ${clean(target, 200)}. The source is asked, and what it finds joins your view; only you see it.`, details }
   }
   if (spec.id === 'open_context') {
     const listed = catalogueOf(deps).sources.find((source) => source.oracle === args.oracle && source.context === args.context)
@@ -166,7 +166,7 @@ export const createAssistant = (deps: AssistantDeps): AssistantControls & { disp
 
   const conversation = new Conversation({
     scene,
-    tools: assistantTools({ commands: deps.commands, open: deps.open, runIntent: deps.runIntent, settle: deps.settle, cancel: deps.cancel, feed: deps.feed, manifests: deps.manifests, contextKey: deps.contextKey }),
+    tools: assistantTools({ commands: deps.commands, open: deps.open, runIntent: deps.runIntent, settle: deps.settle, cancel: deps.cancel, feed: deps.feed, manifests: deps.manifests, actionLabel: (id) => deps.semantics().actionLabel(id), contextKey: deps.contextKey }),
   })
   conversation.describe = describeCall(deps)
 

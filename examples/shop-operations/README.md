@@ -25,8 +25,8 @@ It prints two addresses: Events Graph, and the shop's own page.
 About 45 seconds after everything has recovered it breaks again, in a harder way: two services at once, where restarting
 `payments` alone leaves it impaired. You can also crash services yourself on the shop's page.
 
-With the [assistant](../../README.md#the-in-app-assistant) set up, ask it *What is wrong here, and can you fix it?* It
-can find the cause and propose the restart; only you can agree to it.
+With the [assistant](../../README.md#the-in-app-assistant) set up, ask it *Find what
+crashed and restart it.* It can find the cause and propose the restart; only you can agree to it.
 
 Ctrl+C stops all of it. If port 8050 is taken, use `npm run demo -- --port 8060`. The demo does not change your
 `sources.json` or `.env`, and it listens on this computer only.

@@ -281,3 +281,50 @@ describe('Conversation refusals', () => {
     expect(last(conversation)?.status).toBe('answered')
   })
 })
+
+describe('Conversation writes', () => {
+
+  const withWrite = () => ({ ...catalogue(), actions: [...catalogue().actions, { id: 'restart', label: 'Restart', effect: 'write' as const, target: 'scene' as const }] })
+  const propose = (id: string) => call('propose_write', { action: 'restart' }, id)
+  const written = 'propose_write{action:<|"|>restart<|"|>}'
+
+  it.each([
+    ['agreed to', { agreed: true, message: 'Restart requested' }],
+    ['declined', { agreed: false }],
+  ])('puts a change to the viewer once per question: one %s is answered again from the first answer', async (_name, result) => {
+    const { conversation, runs, requests } = setup([propose('w1'), propose('w2'), text('Done.'), propose('w3'), text('Again.')], () => ({ ok: true, result, summary: 'answered' }), { catalogue: withWrite })
+    await conversation.ask('Restart it')
+    expect(runs).toHaveLength(1)
+    expect(JSON.parse(requests[2].messages.at(-1)?.content as string)).toMatchObject({ ok: true, result, note: expect.stringContaining('already proposed') })
+    expect(last(conversation)).toMatchObject({ status: 'answered', toolCalls: [{ status: 'done' }] })
+    await conversation.ask('Restart it once more')
+    expect(runs).toHaveLength(2)
+  })
+
+  it('never shows or runs a call written as text: it says nothing ran, once, then stops', async () => {
+    const retried = setup([text(written), propose('w1'), text('Requested.')], undefined, { catalogue: withWrite })
+    await retried.conversation.ask('Restart it')
+    expect(retried.requests[1].messages.at(-1)).toEqual({ role: 'user', content: 'That was only text, so nothing ran. Call the tool itself.' })
+    expect(retried.runs).toHaveLength(1)
+    expect(last(retried.conversation)?.parts).toEqual([{ type: 'text', text: 'Requested.' }])
+
+    const stuck = setup([text(written), text(`I will.\n\n${written}`)], undefined, { catalogue: withWrite })
+    await stuck.conversation.ask('Restart it')
+    expect(stuck.runs).toEqual([])
+    expect(last(stuck.conversation)).toMatchObject({ status: 'failed', reason: 'Stopped: the model wrote a tool call as text instead of making it.' })
+  })
+
+  it('keeps the question with its correction when the history is over its budget', async () => {
+    const model = scriptedModel([text(written), text('Ok.')])
+    const conversation = new Conversation({ scene: fakeScene({ catalogue: withWrite }), tools: fakeTools().tools, historyTokens: 1 })
+    conversation.connect(model.port, connection)
+    await conversation.ask('Restart it')
+    expect(model.requests[1].messages[0].content).toMatch(/^Restart it/)
+  })
+
+  it('leaves an answer that only mentions a tool\'s name alone', async () => {
+    const { conversation } = setup([text('I can find it, or focus (if you like) on [n1].')])
+    await conversation.ask('What can you do?')
+    expect(last(conversation)?.status).toBe('answered')
+  })
+})

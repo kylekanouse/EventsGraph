@@ -5,7 +5,7 @@
 
 Events Graph is a live 3D interface to complex systems, such as supply chains, networks and services. Move through a
 system as it changes, go to what needs attention, see what it affects, and act on it, on a desktop or in a VR headset,
-alone or with others in a shared room. Activity travels as particles and pulses with positional sound, so you can see
+alone or with others in a shared room. VR support is experimental. Activity travels as particles and pulses with positional sound, so you can see
 and hear where things are happening. Anything that can describe itself as nodes, links and events can feed it: a service
 over HTTP, an MCP server, or plain configuration.
 
@@ -39,23 +39,40 @@ Adding a source means describing it to an oracle, not changing the viewer: see [
 
 ## What's in it
 
+- **[A system you can fix](examples/shop-operations/README.md)** from the scene: a service crashes, you find the cause,
+  agree to a restart, and watch the rest recover.
+- **[An assistant](#the-assistant-and-other-agents)** that explains the scene and proposes changes for you to agree to,
+  on a model you bring. Outside agents can look and explain too.
 - **Live sources:** earthquakes from two agencies matched into one map or globe and, if you turn it on, the Internet's
   routing around one network.
 - **Generated demos** that need no network: a global supply chain with disruptions, a cloud of integers and their prime
   factors, and mathematical structures that build as you watch.
 - **[Lessons](#lessons)** that walk through a scene step by step and ask for a prediction before showing the answer.
-- **Shared rooms and VR:** several people in one scene, on desktops or in headsets.
-- **[Your own source](#sources):** a process speaking HTTP, an MCP server, configuration alone, or several merged into
-  one world.
-- **[An optional assistant](#the-in-app-assistant)** that explains the scene, runs on a model you bring, and asks before
-  it reads or writes.
+- **Shared rooms:** several people in one scene.
+- **VR (experimental):** the same scene in a headset, not yet tried on one.
+- **[Your own system](#connect-your-own-system):** a process speaking HTTP, an MCP server, configuration alone, or
+  several merged into one world.
 
 ## Run it
 
 Requires Node 22.13 or later in the 22 line, or 24 or later. CI runs Node 24, the version in `.nvmrc`.
 
+To see a system break and fix it yourself, with nothing to set up:
+
 ```sh
 npm install
+npm run demo
+```
+
+It prints the address to open and what to do there ([more](examples/shop-operations/README.md)).
+
+![A service called ledger crashes and three services that need it turn amber; the cause is asked for, a card asks whether to restart ledger, and after Agree all eight are healthy](assets/video/shop-fix.gif)
+
+*The demo: a service crashes, the scene shows what suffers, and a restart runs only after someone agrees to it.*
+
+To work on Events Graph, or run it with your own sources:
+
+```sh
 cp src/server/.env.example src/server/.env   # adjust as needed
 npm run dev                                   # server on :8050, client on :3000 with hot reload
 ```
@@ -101,12 +118,22 @@ panels.
 - `?bench=` runs the renderer benchmark, and `?perf=<seconds>` records frame times while a context runs (both in
   `src/client/bench/README.md`).
 
+## The assistant and other agents
+
+A model can look at a scene, explain it and move your view. It cannot change the system behind the scene: it can only
+propose a change, on a card that you agree to or decline.
+
+| | Look and explain | Move your view | Ask the source | Propose a change | Agree to it |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| You | Yes | Yes | Yes | Yes | **Yes** |
+| The in-app assistant | Yes | Yes | After you approve | Yes | No |
+| An outside agent, over MCP | Yes | Yes | Reads the operator permits | No | No |
+
 ### The in-app assistant
 
-With `ENABLE_ASSISTANT=true` in `src/server/.env` (read at build time), the HUD's left rail has an assistant that
-explains what the scene shows, including what the live stream brought (the last 500 entries of the event log), and
-moves around it: focus, filter, switch views, and, after asking you, run a read or open another context. It can
-propose a write, which runs only if you agree on the write's card. It runs on a model you bring:
+The left rail's assistant explains what the scene shows, including what the live stream brought (the last 500 entries
+of the event log), and moves around it: focus, filter, switch views. After asking you, it can run a read or open another
+context. It contacts no model until you first open its panel, and it runs on one you bring:
 
 - **Ollama or LM Studio on your computer.** The page finds them at `127.0.0.1:11434` and `127.0.0.1:1234`; nothing
   leaves the computer. `ollama pull gemma4:26b` gives the model the assistant was measured with. A page served from
@@ -119,10 +146,28 @@ propose a write, which runs only if you agree on the write's card. It runs on a 
   closes if you ask. Questions and scene text, including data you added yourself, go to OpenRouter and the model's
   provider.
 
-View changes can be undone from their chips; reads and opening a context wait for your approval, and a read missing
-a parameter it needs is turned back before it reaches you. An answer stops early if the model repeats a call that was
-turned back, and says what was. Each answer has a trace of its model and tool calls. `npm run eval:assistant` runs the live evaluation against a local Ollama; it is
-not part of CI, and its options are at the top of `scripts/assistant-eval.mjs`.
+View changes can be undone from their chips. A read missing a parameter it needs is turned back before it reaches you. An
+answer stops early if the model repeats a call that was turned back, and says what was. Each answer has a trace of its
+model and tool calls. `ENABLE_ASSISTANT=false` in `src/server/.env`, read at build time, leaves the assistant out.
+
+A model can be wrong. [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md#assistant) gives the results it was measured at;
+`npm run eval:assistant` and `npm run eval:assistant-math` measure it again against a local Ollama. They are not part of
+CI, and their options are at the top of each script.
+
+### Outside agents
+
+Events Graph can be an MCP server, so that an agent you already use can drive your scene. Set a port and a token in
+`src/server/.env` and restart:
+
+```sh
+EVENTSGRAPH_CONTROL_PORT=8051
+EVENTSGRAPH_CONTROL_TOKEN=<a long random string>
+```
+
+Point the agent's MCP client at `http://127.0.0.1:8051/mcp` (streamable HTTP) with the header
+`Authorization: Bearer <the token>`, and open Events Graph with `?agent` in the address. The page says *Agent control
+on*; an agent cannot reach a page without it. Then ask the agent, for example, to open a context, say what needs
+attention and take you there. Its tools are listed in the spec, §8.
 
 ## Sources
 
@@ -192,7 +237,7 @@ Others are configured, not compiled:
   health and attributed details (`examples/composite/`).
 
 List them in `src/server/sources.json` (template: `src/server/sources.example.json`). Working examples are in
-`examples/remote-source/`, `examples/mcp-source/` and `examples/translated/`. To run the earthquake world from
+`examples/shop-operations/`, `examples/remote-source/`, `examples/mcp-source/` and `examples/translated/`. To run the earthquake world from
 configuration beside the built-in one, start the server with
 `EVENTSGRAPH_SOURCES_FILE=examples/translated/quakes.sources.json`, and append lines to
 `examples/translated/felt-reports.jsonl` to attach felt reports to quakes.
@@ -212,6 +257,17 @@ labels, merge rules and retention per type, which win over each source's own.
 
 To build a source, read [`docs/CONNECTOR_SPEC.md`](docs/CONNECTOR_SPEC.md):
 the graph contract (version 9), the source protocols, how data becomes the scene, the viewer protocol, agent control and rooms.
+
+### Connect your own system
+
+[`examples/shop-operations/`](examples/shop-operations/README.md#connect-your-own-system) is the place to start: a system
+with its own API, and a small program beside it, the oracle, that translates between the two. Copy it, delete the
+system, and change what the oracle says your things are called, what their states mean, what may be asked and what may
+be done. `npm run check-source` then reports anything Events Graph would refuse.
+
+Events Graph has no login and sends a source no identity, so a write is made with the oracle's own account. Permit
+writes only where everyone who can reach the server may make them, and read
+[the checklist](examples/shop-operations/README.md#before-it-can-change-something-real) first.
 
 ### Lessons
 
@@ -304,6 +360,21 @@ ducking. `src/__tests__/scenario.test.ts` holds the acceptance scenario,
 clause by clause, all five passing. `src/server/sources/__tests__/legacy.test.ts` checks that the translator for older
 manifests knows every channel a profile could set, so none is dropped unreported, and the fixtures in
 `src/contract/__tests__/fixtures/` hold one manifest or message for each version the server accepts.
+
+## Versioning
+
+Versions follow [semantic versioning](https://semver.org/). From 1.0 until 2.0, these keep working, or change only by
+adding to them:
+
+- **The contract for sources:** a source written for a contract version the server accepts goes on being accepted (spec,
+  §4).
+- **Configuration files:** `sources.json`, the ontology file and `lessons.json`, and the settings in
+  `src/server/.env.example`.
+- **The [URL options](#url-options)** listed above, except `?bench=` and `?perf=`.
+- **The HTTP addresses** this README and the spec describe.
+
+Not covered: the code inside `src/`, how the scene looks and sounds, the content of the demos and lessons, the wording
+and results of the assistant, and anything marked experimental.
 
 ## Status
 

@@ -252,7 +252,7 @@ export const compose = ({ element, socket, search = window.location.search, onSh
   const swatch = (node: Parameters<SceneEncoding['node']>[0]): Rgb => encoding.node(node).color
   // A read's text stays in the event log after its note has gone, whoever asked, unless the feed changed meanwhile.
   const intentOf = (id: string) => semantics.get().context?.intents?.find((intent) => intent.intent === id)
-  const labelOf = (id: string): string => intentOf(id)?.label ?? id
+  const labelOf = (id: string): string => semantics.get().actionLabel(id)
   const logAnswer = (request: RunIntentRequest, answer: RunIntentAnswer, by: MessageBy): void => {
     if (answer.ok && answer.result.type === 'message' && feeds.current === request.feed) {
       const { target: on } = request

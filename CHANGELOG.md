@@ -11,6 +11,9 @@ earlier version relies on.
 
 ### Added
 
+- **`npm run demo`:** a small shop's services, running as their own system, break; you find the cause in the scene,
+  agree to a restart, and watch the rest recover. `examples/shop-operations/` holds the system, the oracle that connects
+  it, and how to put your own system in its place.
 - **Start here.** Before anything is open, the Overview offers the first featured context on a card with one button.
 - **A line says what the mouse acts on,** the scene or the panels, how to change it, and how to move.
 - **`SECURITY.md` and `CONTRIBUTING.md`:** how to report a vulnerability, how to run the server safely, and how to
@@ -384,6 +387,9 @@ earlier version relies on.
 
 ### Changed
 
+- **The assistant is in the HUD unless `ENABLE_ASSISTANT=false`.** It contacts no model until its panel is first opened.
+- **The assistant proposes a change when asked for one,** on the write's card, rather than asking in words first, and
+  reports only what the source answered.
 - *Breaking.* **The Internet routing source is off unless `EVENTSGRAPH_ROUTING=on`.** It calls public services whose
   terms the operator should read first.
 - **The page opens on the panels,** so the first click on one works; clicking the scene gives it the mouse. Choosing a
@@ -652,6 +658,16 @@ earlier version relies on.
 
 ### Fixed
 
+- **The Selection panel and Details name activity in the source's words** (*Health worsened*, not `healthWorsened`).
+- **An assistant's proposal is titled by the open source's own action,** also when two sources use the same id for
+  different ones.
+- **A model's reasoning could appear at the start of an answer.** Gemma can open its reasoning after a tool result even
+  with thinking off; it is kept out of the answer up to its mark or, without one, up to the last paragraph.
+- **The assistant could propose the same change twice for one question,** and report the second refusal as the outcome.
+  A change is put to the viewer once per question, whether they agree or decline.
+- **A tool call the model writes as text is not shown as an answer.** It is told that nothing ran, once, and never has
+  the text run for it.
+- **The assistant runs the read that answers an exact question** instead of only offering to.
 - **A hover card stayed up after Escape.** Leaving the scene for the panels while pointing at a node or link left its
   card on screen, following the pointer. The hover now ends with scene mode.
 - **A GET for an unknown path is answered with a 404.** The server logged it and never replied, so the request hung
