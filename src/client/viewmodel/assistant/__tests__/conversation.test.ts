@@ -322,6 +322,32 @@ describe('Conversation writes', () => {
     expect(model.requests[1].messages[0].content).toMatch(/^Restart it/)
   })
 
+  it('knows the same change however its arguments are written, and another target as another change', async () => {
+    const onNode = () => ({ ...catalogue(), actions: [...catalogue().actions, { id: 'restart', label: 'Restart', effect: 'write' as const, target: 'scene' as const, params: { type: 'object' as const, properties: { force: { type: 'boolean' as const, default: false } } } }] })
+    const { conversation, runs } = setup([
+      propose('w1'), call('propose_write', { params: {}, action: 'restart' }, 'w2'), call('propose_write', { action: 'restart', node: null, params: { force: false } }, 'w3'),
+      call('propose_write', { action: 'restart', params: { force: true } }, 'w4'), text('Done.'),
+    ], () => ({ ok: true, result: { agreed: false }, summary: 'declined' }), { catalogue: onNode })
+    await conversation.ask('Restart it')
+    expect(runs.map((run) => run.args.params)).toEqual([{ force: false }, { force: true }])
+  })
+
+  it.each([
+    '<propose_write action="restart" />', 'propose_write(action=\'restart\')', 'I will.\n\n```\npropose_write {"action": "restart"}\n```',
+  ])('recognises the call in %s', async (answer) => {
+    const { conversation, requests } = setup([text(answer), text('Ok.')], undefined, { catalogue: withWrite })
+    await conversation.ask('Restart it')
+    expect(requests).toHaveLength(2)
+  })
+
+  it('leaves an answer that lists what the tools do alone', async () => {
+    const answer = 'I can:\n- find (look up a node by name)\n- focus (move the camera to a node)\n- home(): go back\nfind (note: names only)'
+    const { conversation, requests } = setup([text(answer)])
+    await conversation.ask('What can you do?')
+    expect(requests).toHaveLength(1)
+    expect(last(conversation)).toMatchObject({ status: 'answered', parts: [{ type: 'text', text: expect.stringContaining('look up a node by name') }] })
+  })
+
   it('leaves an answer that only mentions a tool\'s name alone', async () => {
     const { conversation } = setup([text('I can find it, or focus (if you like) on [n1].')])
     await conversation.ask('What can you do?')

@@ -10,7 +10,7 @@ import Policy, { Approval } from './policy'
 import type { ChatMessage, Connection, ModelEvent, ModelPort, ModelTool, ModelToolCall, ScenePort, ToolExecutor, ToolOutcome } from './ports'
 import { Preset, presetsFor } from './presets'
 import { SHORT_ANSWER, systemPrompt } from './prompt'
-import { checkToolCall } from './validate'
+import { checkToolCall, proposalOf } from './validate'
 
 export type TurnStatus = 'thinking' | 'awaiting approval' | 'running tool' | 'answered' | 'failed' | 'cancelled'
 
@@ -383,7 +383,9 @@ export default class Conversation {
           notRun(calls.slice(at), over)
           throw stop(over)
         }
-        const write = this._specs.find((spec) => spec.assistant.name === call.name)?.risk === 'write' ? stableJson(call.arguments) : undefined
+        const spec = this._specs.find((candidate) => candidate.assistant.name === call.name)
+        const proposal = spec?.risk === 'write' ? proposalOf(spec, call.arguments, this._scene.catalogue()) : undefined
+        const write = proposal && stableJson(proposal)
         const answered = write === undefined ? undefined : writes.get(write)
         if (answered?.ok) {
           this._messages.push({ role: 'tool', callId: call.callId, name: call.name, content: JSON.stringify({ ok: true, result: answered.result, note: 'This was already proposed and answered; nothing more was asked for. Tell the viewer this result.' }) })
@@ -410,8 +412,13 @@ export default class Conversation {
     }
   }
 
+  // A line that opens with a tool's name and one of its own arguments being given a value. An answer that lists what the
+  // tools do has names and brackets too, but no values.
   private _isWrittenCall(text: string): boolean {
-    return this._specs.some(({ assistant }) => new RegExp(`(^|\\n)\\W*${assistant.name}\\s*(\\{|\\(|action=)`).test(text))
+    return this._specs.some(({ assistant }) => {
+      const args = Object.keys(assistant.input.shape).join('|')
+      return !!args && new RegExp(`(^|\\n)[<\`\\s]*(call:)?${assistant.name}\\s*[{(]?\\s*["']?(${args})["']?\\s*[:=]`).test(text)
+    })
   }
 
   private async _call(id: number, port: ModelPort, system: string, thinking: boolean, signal: AbortSignal) {

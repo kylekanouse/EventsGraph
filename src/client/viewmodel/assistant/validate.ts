@@ -28,6 +28,17 @@ const tidy = (raw: unknown): unknown => {
 
 const kindsOf = (scene: CheckScene): string[] => [...new Set([...scene.facts.overview.kinds.map((k) => k.kind), ...scene.catalogue.kinds.map((k) => k.kind)].filter(Boolean))]
 
+// What a proposed write would change, however its arguments were written: the same action, target and effective params
+// give the same key. It asks nothing of the scene, which may already have moved on.
+export const proposalOf = (spec: ToolSpec, raw: unknown, catalogue: ContextCatalogue): Record<string, unknown> | undefined => {
+  const parsed = spec.assistant?.input.safeParse(tidy(raw))
+  if (!parsed?.success) { return undefined }
+  const { action, node, link, params } = parsed.data as Record<string, unknown>
+  const given = (params as Record<string, unknown> | undefined) ?? {}
+  const checked = checkParams(catalogue.actions.find((candidate) => candidate.id === action)?.params ?? EMPTY_PARAMS_SCHEMA, given)
+  return { action, node, link, params: checked.ok ? checked.params : given }
+}
+
 /**
  * checkToolCall
  *
