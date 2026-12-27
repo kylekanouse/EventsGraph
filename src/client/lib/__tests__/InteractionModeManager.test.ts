@@ -255,6 +255,20 @@ describe('InteractionModeManager', () => {
   // ---- VR Bypass Tests ----
 
   describe('VR Bypass', () => {
+    it('gives the controllers the scene when a headset is entered from the panels, though it is presenting by then', () => {
+      const scene = document.createElement('a-scene') as any
+      scene.renderer = { xr: { isPresenting: false } }
+      document.body.appendChild(scene)
+      InteractionModeManager.init(root)
+      expect(InteractionModeManager.mode).toBe('hud')
+      scene.renderer.xr.isPresenting = true
+      scene.dispatchEvent(new Event('enter-vr'))
+      expect(InteractionModeManager.mode).toBe('scene-focus')
+      InteractionModeManager.enterHudMode()
+      expect(InteractionModeManager.mode).toBe('scene-focus')
+      scene.remove()
+    })
+
     function mockVRActive(active: boolean): void {
       const scene = document.createElement('a-scene') as any
       scene.renderer = { xr: { isPresenting: active } }

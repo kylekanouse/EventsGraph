@@ -22,9 +22,12 @@ export default class InteractionModeManager {
     InteractionModeManager._bindCanvasMouseDown()
     InteractionModeManager._bindPointerLockChange()
 
-    // Reset to Scene Focus when exiting VR
     const scene = document.querySelector('a-scene')
     if (scene) {
+      // A headset has no page panels to act on, and the mode is locked once it presents.
+      scene.addEventListener('enter-vr', () => {
+        InteractionModeManager._setMode('scene-focus')
+      })
       scene.addEventListener('exit-vr', () => {
         InteractionModeManager.enterSceneFocus()
       })
@@ -33,16 +36,12 @@ export default class InteractionModeManager {
 
   static enterSceneFocus(): void {
     if (InteractionModeManager._isVRActive()) { return }
-    if (InteractionModeManager._mode === 'scene-focus') return
-    InteractionModeManager._mode = 'scene-focus'
-    InteractionModeManager._applyMode()
+    InteractionModeManager._setMode('scene-focus')
   }
 
   static enterHudMode(): void {
     if (InteractionModeManager._isVRActive()) { return }
-    if (InteractionModeManager._mode === 'hud') return
-    InteractionModeManager._mode = 'hud'
-    InteractionModeManager._applyMode()
+    InteractionModeManager._setMode('hud')
   }
 
   static toggle(): void {
@@ -60,6 +59,12 @@ export default class InteractionModeManager {
 
   static offModeChange(cb: (mode: InteractionMode) => void): void {
     InteractionModeManager._listeners.delete(cb)
+  }
+
+  private static _setMode(mode: InteractionMode): void {
+    if (InteractionModeManager._mode === mode) { return }
+    InteractionModeManager._mode = mode
+    InteractionModeManager._applyMode()
   }
 
   private static _applyMode(): void {
