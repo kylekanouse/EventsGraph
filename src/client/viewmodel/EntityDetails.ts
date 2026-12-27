@@ -44,7 +44,7 @@ export interface EntityDetails {
   description?: string
   connections: Connection[]
   // errorKinds: the kinds among counts whose outcome is an error.
-  activity: { counts: Record<string, number>, errorKinds: string[], errors60s: number, means: Record<string, number>, fields: ResolvedField[], recent: LogEntry[] }
+  activity: { counts: Record<string, number>, labels?: Record<string, string>, errorKinds: string[], errors60s: number, means: Record<string, number>, fields: ResolvedField[], recent: LogEntry[] }
   record: Record<string, unknown>
   actions: AvailableAction[]
   removed?: true
@@ -89,7 +89,8 @@ const activityOf = (inputs: DetailsInputs, key: string): EntityDetails['activity
   const { fieldMeans, ...activity } = inputs.log.entity(key)
   const fields = Object.keys(fieldMeans).length ? inputs.semantics.fields('activity', fieldMeans).filter((field) => field.value !== undefined && field.role !== 'hidden') : []
   const errorKinds = Object.keys(activity.counts).filter((kind) => inputs.semantics.outcomeOf({ kind }) === 'error')
-  return { ...activity, errorKinds, fields, recent: inputs.log.recent(key, 10) }
+  const labels = Object.fromEntries(Object.keys(activity.counts).map((kind) => [kind, inputs.semantics.activityLabel(kind)]))
+  return { ...activity, labels, errorKinds, fields, recent: inputs.log.recent(key, 10) }
 }
 
 const sumCounts = (counts: Record<string, number>): number => Object.values(counts).reduce((a, b) => a + b, 0)

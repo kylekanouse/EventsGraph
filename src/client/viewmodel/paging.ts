@@ -73,7 +73,7 @@ export const pagesOf = (details: EntityDetails | undefined, extra: DetailsDocume
     { label: 'Errors, last 60 s', value: String(details.activity.errors60s) },
   ]
   const activity: PanelRow[] = [
-    ...Object.entries(details.activity.counts).map(([kind, count]) => ({ label: kind, value: plural(count, 'in the last minute', 'in the last minute') })),
+    ...Object.entries(details.activity.counts).map(([kind, count]) => ({ label: details.activity.labels?.[kind] ?? kind, value: plural(count, 'in the last minute', 'in the last minute') })),
     ...details.activity.fields.map((field) => ({ label: `Mean ${field.label}${field.unit ? `, ${field.unit}` : ''}`, value: field.display })),
   ]
   return {

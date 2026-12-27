@@ -46,6 +46,12 @@ describe('Semantics (inferred)', () => {
 
 describe('EntityDetails', () => {
 
+  it('names the kinds of activity in words, the viewer\'s own included', () => {
+    const { log, ...rest } = inputs()
+    log.activity({ id: 'w', at: '2026-11-28T00:00:00Z', kind: 'healthWorsened', node: 'svc-7' })
+    expect(buildNodeDetails('svc-7', { ...rest, log }).activity.labels).toMatchObject({ healthWorsened: 'Health worsened' })
+  })
+
   it('builds a node inspector: key fields with what they set, connections with direction, and recent activity', () => {
     const details = buildNodeDetails('svc-7', inputs())
     expect(details.header).toMatchObject({ title: 'Service 7', kind: 'service', kindLabel: 'Service', id: 'svc-7', updated: { at: 5_000_000, basis: 'received' } })

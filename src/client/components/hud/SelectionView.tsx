@@ -19,7 +19,7 @@ export const ActivitySummary = ({ details }: { details: EntityDetails }) => {
     <Box>
       {kinds.map(([kind, count]) => (
         <Typography key={kind} variant="body2" sx={{ color: failing.has(kind) ? 'error.main' : undefined }}>
-          {plural(count, kind, kind)}{details.activity.means[kind] !== undefined ? ` · mean magnitude ${formatValue(details.activity.means[kind])}` : ''}
+          {details.activity.labels?.[kind] ?? kind}: {count}{details.activity.means[kind] !== undefined ? ` · mean magnitude ${formatValue(details.activity.means[kind])}` : ''}
         </Typography>
       ))}
       {details.activity.fields.map((field) => (
