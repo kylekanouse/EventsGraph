@@ -39,8 +39,8 @@ Adding a source means describing it to an oracle, not changing the viewer: see [
 
 ## What's in it
 
-- **Live sources:** earthquakes from two agencies matched into one map or globe, and the Internet's routing around one
-  network.
+- **Live sources:** earthquakes from two agencies matched into one map or globe and, if you turn it on, the Internet's
+  routing around one network.
 - **Generated demos** that need no network: a global supply chain with disruptions, a cloud of integers and their prime
   factors, and mathematical structures that build as you watch.
 - **[Lessons](#lessons)** that walk through a scene step by step and ask for a prediction before showing the answer.
@@ -126,12 +126,13 @@ not part of CI, and its options are at the top of `scripts/assistant-eval.mjs`.
 
 ## Sources
 
-Seven sources are built in:
+Six sources are built in, and a seventh, `routing`, can be turned on:
 
 - `dummydata`: fixed graphs, and equipment on a sample floor plan.
 - `basicnetwork`: a mock network that changes while it streams.
 - `routing`: the Internet's routing around one network (`EVENTSGRAPH_ROUTING_FOCUS`, an AS number; GÉANT, AS20965,
-  by default), from CAIDA AS Rank, RIPEstat and RIS Live, which it calls while a viewer has it open. Networks sit on
+  by default). It is there only with `EVENTSGRAPH_ROUTING=on`, because it calls CAIDA AS Rank, RIPEstat and RIS Live
+  while a viewer has it open: read their terms of use first. Networks sit on
   tier floors by customer-cone size, or on rings by hops from the focus, with country hulls and live route trails
   (spec, §5.3).
 - `quakes`: live earthquakes from the USGS and the EMSC, matched into one quake per event and placed at their depth

@@ -707,8 +707,8 @@ Register it in `src/server/sources/inprocess/index.ts`. The examples:
 - `dummydata`: fixed graphs, one snapshot per variant, and equipment pinned in metres on a sample floor plan (a
   cartesian view with an `image` foundation and room hulls).
 - `basicnetwork`: a mock network that changes while it streams.
-- `routing`: the Internet's routing around one focus network, set by the operator with `EVENTSGRAPH_ROUTING_FOCUS`
-  (an AS number; AS20965, GÉANT, by default). While a viewer watches, it asks CAIDA AS Rank for the focus network's
+- `routing`: the Internet's routing around one focus network, served only when the operator sets `EVENTSGRAPH_ROUTING=on`.
+  `EVENTSGRAPH_ROUTING_FOCUS` names the network (an AS number; AS20965, GÉANT, by default). While a viewer watches, it asks CAIDA AS Rank for the focus network's
   relationships and customer cones and RIPEstat for its neighbours every 15 minutes, and subscribes to RIS Live for
   route announcements whose path includes the focus. One world serves every viewer. Networks are placed by tier,
   Events Graph's own bands over customer-cone size (1000 or more, 100, 10, fewer), in a *Tiers* view, and by hops

@@ -384,6 +384,8 @@ earlier version relies on.
 
 ### Changed
 
+- *Breaking.* **The Internet routing source is off unless `EVENTSGRAPH_ROUTING=on`.** It calls public services whose
+  terms the operator should read first.
 - **The page opens on the panels,** so the first click on one works; clicking the scene gives it the mouse. Choosing a
   result in *Find* leaves the mouse on the panels, and leaving *Find* without a choice gives it back to whatever had it.
 - **Featured leads with live systems:** the supply network's port closure, live earthquakes and the basic network, then

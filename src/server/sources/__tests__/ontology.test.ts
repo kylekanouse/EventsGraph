@@ -29,7 +29,7 @@ describe('loadOperatorOntology', () => {
 describe('implicit ontologies of the built-in sources', () => {
 
   it('names a type for every kind each in-process context declares or encodes', () => {
-    inProcessOracles().forEach((adapter) => {
+    inProcessOracles({ EVENTSGRAPH_ROUTING: 'on' }).forEach((adapter) => {
       const manifest = ManifestSchema.parse(adapter.manifest())
       manifest.contexts.forEach((context) => {
         const ontology = implicitOntology(context)

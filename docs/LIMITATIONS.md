@@ -27,7 +27,7 @@ What Events Graph does not do, and what has not been tested. "Spec" is the [conn
 - Routing trails travel from provider to customer, which is not always the way the announcement spread.
 - At the supply network's largest size, a supplier failure barely reaches the stores; the stories are tuned for
   `small` and `medium`.
-- **Data terms.** Settle the routing source's terms before showing it publicly: RIPEstat asks that research use be
+- **Data terms.** The routing source is off unless `EVENTSGRAPH_ROUTING=on`. Settle its terms before showing it publicly: RIPEstat asks that research use be
   notified to the RIPE NCC, and which CAIDA agreement covers AS Rank has not been confirmed. The earthquake credits
   (USGS public domain, EMSC CC BY 4.0) have not been checked against the agencies' published terms.
 
