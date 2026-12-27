@@ -7,6 +7,8 @@ earlier version relies on.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-27
+
 ### Added
 
 - **`SECURITY.md` and `CONTRIBUTING.md`:** how to report a vulnerability, how to run the server safely, and how to

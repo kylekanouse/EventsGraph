@@ -3,10 +3,11 @@
 [![CI](https://github.com/kylekanouse/EventsGraph/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/kylekanouse/EventsGraph/actions/workflows/ci.yml)
 [![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache_2.0-blue.svg)](LICENSE)
 
-Events Graph shows graph data that changes while you watch (supply chains, earthquakes, number theory) as a 3D world
-you can move through on a desktop or in a VR headset, alone or with others in a shared room. Activity travels as
-particles and pulses with positional sound, so you can see and hear where things are happening. Anything that can
-describe itself as nodes, links and events can feed it: a service over HTTP, an MCP server, or plain configuration.
+Events Graph is a live 3D interface to complex systems, such as supply chains, networks and services. Move through a
+system as it changes, go to what needs attention, see what it affects, and act on it, on a desktop or in a VR headset,
+alone or with others in a shared room. Activity travels as particles and pulses with positional sound, so you can see
+and hear where things are happening. Anything that can describe itself as nodes, links and events can feed it: a service
+over HTTP, an MCP server, or plain configuration.
 
 ![A tour in five scenes: clicking a failing service in a small network to fly in and read its details, flying through a supply network, zooming in on a port closure in East Asia, turning a globe of live earthquakes, and a times table drawing a cardioid](assets/video/events-graph-tour.gif)
 
