@@ -8,6 +8,22 @@ you can move through on a desktop or in a VR headset, alone or with others in a 
 particles and pulses with positional sound, so you can see and hear where things are happening. Anything that can
 describe itself as nodes, links and events can feed it: a service over HTTP, an MCP server, or plain configuration.
 
+![A tour in five scenes: clicking a failing service in a small network to fly in and read its details, flying through a supply network, zooming in on a port closure in East Asia, turning a globe of live earthquakes, and a times table drawing a cardioid](assets/video/events-graph-tour.gif)
+
+*Clicking a failing service to fly in and read its details, flying through a supply network, a port closure spreading in
+East Asia, live earthquakes on a globe, and a times table drawing its cardioid.*
+
+## What it looks like
+
+| ![Map of East Asia with supply routes; Seoul and Shanghai distribution centres are ringed red and Beijing amber](assets/images/supply-network-port-closure.png) | ![Inside a 3D network of coloured nodes with one store ringed in pink and its details in a side panel](assets/images/supply-network-one-store.png) |
+| :-- | :-- |
+| **See trouble spread.** Within a minute of a port closing, two distribution centres are critical and a third is at warning. | **Go in and stop at any node.** One store among 10,011 sites, with its stock, revenue and suppliers beside it. |
+| ![Globe centred on the west Pacific with earthquakes as blue spheres and plate boundaries as dashed lines](assets/images/earthquakes-globe.png) | ![Inside a dense cloud of blue nodes and fine links, with bright clusters receding into the distance](assets/images/number-cloud.png) |
+| **Watch live data in place.** Earthquakes from two agencies, matched and drawn at their depth against the plate boundaries. | **Fly through a large graph.** The integers up to 20,000, each linked to what it gives when divided by its prime factors: 47,864 links. |
+
+The supply network is generated and its companies are invented. Earthquake data: USGS (public domain) and EMSC-CSEM
+(CC BY 4.0). Map credits are under [Licence](#licence).
+
 ## The idea
 
 People make sense of a busy world through where things are. Sight and sound arrive from all around, and place tells us
@@ -189,6 +205,10 @@ Overview's *Graph* section runs a breadth-first search, a shortest path or a spa
 shown. An operator adds or replaces lessons in `src/server/lessons.json`
 (template: `src/server/lessons.example.json`; spec, §7). Changing the view, from the panel or a lesson, moves bodies
 to their new places instead of jumping, and the camera then turns to the selected node.
+
+![A Galton board: balls have fallen through twelve rows of pegs into stacks that follow the expected bell curve](assets/images/galton-board.png)
+
+*The Galton board, the scene behind the bell curve lesson: each stack grows towards its expected count.*
 
 ## Code
 
