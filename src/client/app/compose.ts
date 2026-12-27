@@ -3,7 +3,7 @@ import { Raycaster, Vector2 } from 'three'
 import { Activity, Asset, Manifest, ManifestContext, Message, Ontology, OpenFeedAnswer, OpenFeedRequest, RunIntentAnswer, RunIntentRequest, entityType, relationType } from '../../contract'
 import EventsGraphRenderer from '../lib/EventsGraph'
 import FeedClient from '../feed/FeedClient'
-import { ContractMismatch, Withheld } from '../lib/manifests'
+import { ContractMismatch, Withheld, startupManifests } from '../lib/manifests'
 import AgentControl, { agentControlFromQuery } from '../lib/AgentControl'
 import { openFromQuery } from './openLink'
 import RoomClient from '../room/RoomClient'
@@ -69,6 +69,8 @@ import { proxyProvider } from '../assistant/proxy'
 import { typeLayer } from '../viewmodel/Layers'
 import LessonRunner from '../viewmodel/Lesson'
 import { fetchLessons } from '../lib/lessons'
+import { fetchFeatured } from '../lib/featured'
+import { StartHere, startHere } from '../viewmodel/startHere'
 import { AlgorithmState, Inspector, Presence, SceneCounts, Viewer, ViewerActions } from './Viewer'
 
 export interface ComposedViewer extends Viewer {
@@ -887,6 +889,17 @@ export const compose = ({ element, socket, search = window.location.search, onSh
   })
   void fetchLessons().then((offered) => lessons.offer(offered))
 
+  const starting = createStore<StartHere | undefined>(undefined)
+  void Promise.all([fetchFeatured(), startupManifests()])
+    .then(([featured, served]) => starting.set(startHere(featured, served)))
+    .catch((err) => console.warn('EventsGraph | could not read what the server features', err))
+
+  const mode = createStore<InteractionMode>(InteractionModeManager.mode)
+  const onMode = (next: InteractionMode): void => mode.set(next)
+  InteractionModeManager.onModeChange(onMode)
+  const movement = createStore(scene.movement)
+  const offMovement = scene.onMovement((text) => movement.set(text))
+
   // A prediction is the viewer's own mark: drawn as reference geometry in the focus colour, never data, and checked as
   // the viewer's own occurrence, through the same path as the viewer's derived changes of health.
   let predictionMark: ReferenceItem[] = []
@@ -986,6 +999,13 @@ export const compose = ({ element, socket, search = window.location.search, onSh
     find: (query) => find(renderer, query),
     useHud: (): void => { InteractionModeManager.enterHudMode() },
     hudActive: (): boolean => InteractionModeManager.mode === 'hud',
+    mode,
+    movement,
+    startHere: starting,
+    start: (): void => {
+      const first = starting.get()
+      if (first) { void openFor(first.request) }
+    },
     useScene: (): void => {
       InteractionModeManager.enterSceneFocus()
       FocusManager.restoreSceneFocus()
@@ -996,6 +1016,8 @@ export const compose = ({ element, socket, search = window.location.search, onSh
       if (followTimer !== undefined) { clearTimeout(followTimer) }
       element.removeEventListener('click', onPredictClick)
       stopAlgorithm()
+      InteractionModeManager.offModeChange(onMode)
+      offMovement()
       window.removeEventListener('pointerdown', startAudio)
       window.removeEventListener('keydown', startAudio)
       socket.off('disconnect', onDisconnect)

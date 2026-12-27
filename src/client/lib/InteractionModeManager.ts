@@ -1,7 +1,7 @@
 import { debounce } from './Utils'
 
 export default class InteractionModeManager {
-  private static _mode: InteractionMode = 'scene-focus'
+  private static _mode: InteractionMode = 'hud'
   private static _rootElement: HTMLElement | null = null
   private static _listeners: Set<(mode: InteractionMode) => void> = new Set()
   private static _debouncedToggle: Function = debounce(() => {
@@ -13,10 +13,11 @@ export default class InteractionModeManager {
   }
 
   static init(rootElement: HTMLElement): void {
-    InteractionModeManager._mode = 'scene-focus'
+    InteractionModeManager._mode = 'hud'
     InteractionModeManager._rootElement = rootElement
     InteractionModeManager._listeners = new Set()
     InteractionModeManager._setDataAttribute()
+    InteractionModeManager._toggleForceGraphCursor(true)
     InteractionModeManager._bindEscapeKey()
     InteractionModeManager._bindCanvasMouseDown()
     InteractionModeManager._bindPointerLockChange()
@@ -100,7 +101,7 @@ export default class InteractionModeManager {
    * _bindEscapeKey
    *
    * @description Handles Escape when in scene-focus without pointer lock
-   *   (e.g. initial page load before the user clicks the canvas).
+   *   (e.g. while orbiting, which never takes it).
    *   When pointer lock IS active, the browser itself exits pointer lock on
    *   Escape and the pointerlockchange handler transitions to HUD.
    *   Guards against: open MUI modals, active form fields.
@@ -174,8 +175,12 @@ export default class InteractionModeManager {
    */
   private static _toggleForceGraphCursor(visible: boolean): void {
     // The gaze reticle and every connected laser hand carry the cursor component too.
+    // Until A-Frame has loaded the component, only its attribute says which one it is.
     const mouseCursor = Array.from(document.querySelectorAll<HTMLElement>('a-scene [cursor]'))
-      .find((element) => (element as HTMLElement & { components?: { cursor?: { data?: { rayOrigin?: string } } } }).components?.cursor?.data?.rayOrigin === 'mouse')
+      .find((element) => {
+        const loaded = (element as HTMLElement & { components?: { cursor?: { data?: { rayOrigin?: string } } } }).components?.cursor?.data
+        return loaded ? loaded.rayOrigin === 'mouse' : /rayOrigin:\s*mouse/.test(String(element.getAttribute('cursor')))
+      })
     mouseCursor?.setAttribute('visible', String(visible))
   }
 }

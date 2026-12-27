@@ -9,6 +9,7 @@ import HoverCard from '../hud/HoverCard'
 import EventDock from '../hud/EventDock'
 import LeftRail, { RailPanel } from '../hud/LeftRail'
 import SceneKeys from '../hud/SceneKeys'
+import ModeHint from '../hud/ModeHint'
 import { typing } from '../hud/hudKeys'
 import { useStore } from '../hooks/useStore'
 import { createStore } from '../../viewmodel/store'
@@ -19,7 +20,7 @@ const NO_ASSISTANT = createStore({ openRequests: 0 })
  * HUD
  *
  * @description The desktop renderer: status bar, sources, added data, room and assistant on the left, the context panel on the right,
- *              keys to the view over the scene, the event dock along the bottom, the hover card and failure toasts.
+ *              keys to the view over the scene, a line saying what the mouse acts on, the event dock along the bottom, the hover card and failure toasts.
  *              <kbd>`</kbd> hides and shows the panels, Enter opens details for the selection, and Esc in the HUD
  *              closes details, then the selection.
  */
@@ -30,6 +31,7 @@ const HUD = ({ onRequestControlsUpdate, room, selectedRequest, viewer }: IHUDPro
   const [rail, setRail] = useState<RailPanel>('sources')
   const [dock, setDock] = useState(false)
   const [errorsOnly, setErrorsOnly] = useState(false)
+  const [uncovered, setUncovered] = useState({ left: 0, right: 0 })
   const leftRef = useRef<HTMLDivElement>(null)
   const rightRef = useRef<HTMLDivElement>(null)
 
@@ -37,7 +39,9 @@ const HUD = ({ onRequestControlsUpdate, room, selectedRequest, viewer }: IHUDPro
   useEffect(() => {
     if (!viewer) { return }
     const measure = (): void => {
-      viewer.setUncovered(leftRef.current?.getBoundingClientRect().right ?? -Infinity, rightRef.current?.getBoundingClientRect().left ?? Infinity)
+      const from = leftRef.current?.getBoundingClientRect().right, to = rightRef.current?.getBoundingClientRect().left
+      viewer.setUncovered(from ?? -Infinity, to ?? Infinity)
+      setUncovered({ left: from ?? 0, right: to === undefined ? 0 : window.innerWidth - to })
     }
     const observer = new ResizeObserver(measure)
     ;[leftRef.current, rightRef.current].forEach((element) => { if (element) { observer.observe(element) } })
@@ -89,6 +93,7 @@ const HUD = ({ onRequestControlsUpdate, room, selectedRequest, viewer }: IHUDPro
       {viewer && <div className='hud-keys'><SceneKeys viewer={viewer} /></div>}
       {viewer && (
         <Box className='hud-bottom'>
+          <Box className='hud-hint' style={uncovered}><ModeHint viewer={viewer} /></Box>
           <EventDock viewer={viewer} open={dock} onOpen={setDock} errorsOnly={errorsOnly} onErrorsOnly={setErrorsOnly} />
         </Box>
       )}

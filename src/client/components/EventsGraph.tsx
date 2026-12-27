@@ -32,7 +32,7 @@ const EventsGraph = ({ socket }: { socket: Socket }) => {
   return (
     <ThemeProvider theme={theme}>
       <ViewerProvider viewer={viewer}>
-        <div className='events-graph-app' data-mode='scene-focus'>
+        <div className='events-graph-app' data-mode='hud'>
           <div className="eventsgraph-graph-wrapper" >
             <HudPaused.Provider value={viewer?.immersive ?? NEVER_PAUSED}>
               <HUD onRequestControlsUpdate={open} room={viewer?.room} selectedRequest={shownRequest} viewer={viewer ?? undefined}></HUD>

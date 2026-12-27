@@ -14,7 +14,7 @@ const GRAPHS: Record<Variant, { nodes: Node[], links: Link[] }> = { basic, reque
 // Fixed graphs: one snapshot of the chosen variant, then complete; and equipment placed on a sample floor plan.
 export const dummyData = defineOracle({
   id: 'dummydata',
-  label: 'Dummy data',
+  label: 'Sample layouts',
   contexts: [{
     id: 'dummydata-basic',
     label: 'Fixed graph',

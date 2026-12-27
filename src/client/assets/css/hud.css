@@ -51,6 +51,15 @@
   bottom: 0;
 }
 
+.hud-hint {
+  position: absolute;
+  bottom: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 0 12px 12px;
+  pointer-events: none;
+}
+
 .display-window {
   position: relative;
   box-sizing: border-box;

@@ -11,6 +11,8 @@ earlier version relies on.
 
 ### Added
 
+- **Start here.** Before anything is open, the Overview offers the first featured context on a card with one button.
+- **A line says what the mouse acts on,** the scene or the panels, how to change it, and how to move.
 - **`SECURITY.md` and `CONTRIBUTING.md`:** how to report a vulnerability, how to run the server safely, and how to
   contribute.
 - **Reload the configuration without a restart.** The operator menu's *Reload configuration*, or
@@ -95,10 +97,8 @@ earlier version relies on.
   line, and the context's relations hidden until shown. The number cloud's value is such a coordinate, so its
   number lines are earned rather than declared and fit each size.
 - **Featured contexts.** `GET /api/featured` lists the contexts the request menu offers first, as the *Featured* source;
-  choosing one selects its context with its params filled in. Events Graph features the times tables (m = 2), the
-  growth race and the Galton board; `featured` in `sources.json` replaces the list. Entries naming a context that is not served are
+  `featured` in `sources.json` replaces the list. Entries naming a context that is not served are
   left out with a log line, and a viewer that gets 404 from an older server shows no featured group.
-
 - **Sound from meaning.** Every activity's cue is chosen by what it means: two notes for notable and three for major,
   their interval by outcome (consonant, open, or dissonant and rough), falling for an onset and rising for its
   recovery, louder with magnitude, in the voice of its node's type. Routine activity is a quiet background of grains,
@@ -384,6 +384,10 @@ earlier version relies on.
 
 ### Changed
 
+- **The page opens on the panels,** so the first click on one works; clicking the scene gives it the mouse. Choosing a
+  result in *Find* leaves the mouse on the panels, and leaving *Find* without a choice gives it back to whatever had it.
+- **Featured leads with live systems:** the supply network's port closure, live earthquakes and the basic network, then
+  the times tables. *Dummy data* is labelled *Sample layouts*; its id is still `dummydata`.
 - **Node 20 is no longer supported.** It reached its end of life in April 2026. Events Graph needs Node 22.13 or later
   in the 22 line, or 24 or later, and CI runs 24.
 - **The README opens with what Events Graph is and the idea behind it.** Its known gaps are

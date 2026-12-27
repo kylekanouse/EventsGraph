@@ -22,6 +22,7 @@ describe('InteractionModeManager', () => {
     })
 
     InteractionModeManager.init(root)
+    InteractionModeManager.enterSceneFocus()
   })
 
   afterEach(() => {
@@ -34,12 +35,19 @@ describe('InteractionModeManager', () => {
   // ---- State Transition Tests ----
 
   describe('State Transitions', () => {
-    it('default mode is scene-focus', () => {
-      expect(InteractionModeManager.mode).toBe('scene-focus')
+    it('starts on the panels, so the first click on one works', () => {
+      InteractionModeManager.init(root)
+      expect(InteractionModeManager.mode).toBe('hud')
+      expect(root.dataset.mode).toBe('hud')
     })
 
-    it('init sets data-mode attribute', () => {
-      expect(root.dataset.mode).toBe('scene-focus')
+    it('starts with the scene\'s mouse cursor shown, before A-Frame has loaded its component', () => {
+      const scene = document.createElement('a-scene')
+      scene.innerHTML = '<a-cursor cursor="fuse: false"></a-cursor><a-entity cursor="rayOrigin: mouse; mouseCursorStylesEnabled: false"></a-entity>'
+      document.body.appendChild(scene)
+      InteractionModeManager.init(root)
+      expect(Array.from(scene.children).map((element) => element.getAttribute('visible'))).toEqual([null, 'true'])
+      scene.remove()
     })
 
     it('enterHudMode switches to hud', () => {

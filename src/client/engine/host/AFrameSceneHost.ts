@@ -46,7 +46,7 @@ export default class AFrameSceneHost {
 
   private _rig            : HTMLElement & { object3D?: Group }
 
-  private _parts          : { camera: HTMLElement, hands: HTMLElement[], hint: HTMLElement }
+  private _parts          : { camera: HTMLElement, hands: HTMLElement[] }
 
   private _navigation     : Navigation | undefined
 
@@ -55,18 +55,12 @@ export default class AFrameSceneHost {
     element.innerHTML = ''
 
     const container = el('div'),
-          navInfo = el('div', { class: 'graph-nav-info' }),
           scene = el('a-scene', { embedded: '' }),
           rig = el('a-entity', { position: '0 0 300', 'movement-controls': 'controls: gamepad, touch; fly: true; speed: 7' }),
           camera = el('a-entity', { camera: '', position: '0 0 0', 'look-controls': 'pointerLockEnabled: false', 'wasd-controls': 'fly: true; acceleration: 700' }),
           engine = el('a-entity') as HostedElement
 
     Object.assign(container.style, { position: 'relative', width: `${window.innerWidth}px`, height: `${window.innerHeight}px` })
-    Object.assign(navInfo.style, {
-      position: 'absolute', bottom: '5px', width: '100%', textAlign: 'center', color: 'slategrey', opacity: '0.7',
-      fontSize: '10px', fontFamily: 'Sans-serif', zIndex: '1000',
-    })
-    navInfo.textContent = 'Mouse drag: look, gamepad/arrow/wasd keys: move'
 
     scene.appendChild(el('a-sky', { radius: '3000', color: '#000022' }))
 
@@ -88,21 +82,20 @@ export default class AFrameSceneHost {
     engine.setAttribute(COMPONENT, '')
     scene.appendChild(engine)
 
-    container.appendChild(navInfo)
     container.appendChild(scene)
     element.appendChild(container)
 
     this._container = container
     this.sceneElement = scene
     this._rig = rig
-    this._parts = { camera, hands, hint: navInfo }
+    this._parts = { camera, hands }
   }
 
   // Built on first use, once the engine that owns the world transform is attached.
   navigation(world: { set(transform: WorldTransform): void, get(): WorldTransform }): Navigation {
     if (!this._navigation) {
       this._navigation = new Navigation({
-        scene: this.sceneElement, rig: this._rig as never, camera: this._parts.camera as never, hands: this._parts.hands as never, hint: this._parts.hint,
+        scene: this.sceneElement, rig: this._rig as never, camera: this._parts.camera as never, hands: this._parts.hands as never,
         setWorld: world.set, world: world.get,
       })
     }

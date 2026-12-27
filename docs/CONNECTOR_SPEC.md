@@ -1374,10 +1374,11 @@ another version, or does not say.
 `GET /api/featured` answers `{ featured: Array<{ oracle, context, label?, params? }> }`, at most 20 entries
 (`FeaturedListSchema` in `src/contract/featured.ts`): the contexts the request menu offers first, as the *Featured* source,
 each choosing its context and filling in its params as an agent's request does. The list is Events Graph's own
-(`src/server/sources/builtin/featured.json`: the times tables with m = 2, the growth race, then the Galton board) unless `sources.json`
-gives `featured`, which replaces it; an empty list features nothing. An entry naming a context that is not served,
+(`src/server/sources/builtin/featured.json`: the supply network's port closure, live earthquakes, the basic network,
+then the times tables with m = 2) unless `sources.json` gives `featured`, which replaces it; an empty list features nothing. An entry naming a context that is not served,
 or params its schema refuses, is left out, with one log line. The route is viewer protocol, not part of the
-contract: a viewer that gets 404 from an older server shows no featured group. The viewer never tells a demo from
+contract: a viewer that gets 404 from an older server shows no featured group. Before anything is open, the viewer offers the first entry on a *Start here* card with one
+button; nothing opens by itself. The viewer never tells a demo from
 its label.
 
 `GET /api/lessons` answers `{ lessons: Lesson[] }` (`LessonsFileSchema` in `src/contract/lesson.ts`): at most 100

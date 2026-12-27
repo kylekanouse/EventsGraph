@@ -1,5 +1,5 @@
 import React from 'react'
-import { Box, Link, Typography } from '@mui/material'
+import { Box, Button, Link, Typography } from '@mui/material'
 import { Viewer } from '../../app/Viewer'
 import { useStore } from '../hooks/useStore'
 import { plural } from '../../viewmodel/format'
@@ -13,8 +13,27 @@ import { healthSwatch } from '../../viewmodel/legend'
  * OverviewView
  *
  * @description The feed, error rate, the context's scene actions, the worst entities, and the legend, whose kind rows
- *              show and hide kinds.
+ *              show and hide kinds. Before anything is open, the context the server features first.
  */
+
+const StartCard = ({ viewer }: { viewer: Viewer }) => {
+
+  const first = useStore(viewer.startHere)
+
+  if (!first) { return <Typography variant="body2" sx={{ color: 'text.secondary' }}>Pick a source and context in the panel on the left to load a graph.</Typography> }
+
+  return (
+    <Box className="eg-start-here">
+      <Box sx={{ p: 2, border: 1, borderColor: 'divider', borderRadius: 1 }}>
+        <Typography variant="overline" component="h2" sx={{ display: 'block', color: 'text.secondary', lineHeight: 1.6 }}>Start here</Typography>
+        <Typography variant="subtitle1" component="p" sx={{ fontWeight: 600, lineHeight: 1.3 }}>{first.title}</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1.5 }}>{first.source}</Typography>
+        <Button variant="contained" size="small" onClick={() => viewer.start()}>Open</Button>
+      </Box>
+      <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1.5 }}>Or pick a source and context in the panel on the left.</Typography>
+    </Box>
+  )
+}
 
 const OverviewView = ({ viewer }: { viewer: Viewer }) => {
 
@@ -25,9 +44,7 @@ const OverviewView = ({ viewer }: { viewer: Viewer }) => {
   const status = useStore(viewer.status.store)
   const overview = viewer.inspector.overview()
 
-  if (status.phase === 'idle') {
-    return <Typography variant="body2" sx={{ color: 'text.secondary' }}>Pick a source and context in the panel on the left to load a graph.</Typography>
-  }
+  if (status.phase === 'idle') { return <StartCard viewer={viewer} /> }
 
   return (
     <Box>

@@ -502,6 +502,10 @@ export default class EventsGraph implements IEventsGraphControls<EventsGraph> {
   // False in a headset.
   travelTo(pose: HomePose, ms: number): boolean { return this._navigation().travel(pose, ms) }
 
+  get movement(): string { return this._navigation().movement }
+
+  onMovement(listener: (movement: string) => void): () => void { return this._navigation().onMovement(listener) }
+
   onCameraInput(listener: () => void): () => void { return this._navigation().onInput(listener) }
 
   setUncovered(from: number, to: number): EventsGraph {

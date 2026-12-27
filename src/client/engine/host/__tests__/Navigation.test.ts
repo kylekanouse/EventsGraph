@@ -12,13 +12,29 @@ const build = () => {
   cameraGroup.add(lens)
   const scene = Object.assign(document.createElement('div'), { canvas: document.createElement('canvas') })
   const navigation = new Navigation({
-    scene, rig: entity(rigGroup), camera: entity(cameraGroup, lens), hands: [], hint: document.createElement('div'),
+    scene, rig: entity(rigGroup), camera: entity(cameraGroup, lens), hands: [],
     setWorld: () => undefined, world: () => IDENTITY_TRANSFORM,
   })
   const inputs = vi.fn()
   navigation.onInput(inputs)
   return { navigation, scene, rig: rigGroup, lens, inputs }
 }
+
+describe('Navigation movement', () => {
+
+  it('says how to move as the desktop mode changes, once per change', () => {
+    const { navigation } = build()
+    const said = vi.fn()
+    navigation.onMovement(said)
+    expect(navigation.movement).toContain('WASD')
+    navigation.setDesktop('orbit', undefined)
+    navigation.setDesktop('orbit', undefined)
+    expect(said.mock.calls).toEqual([[navigation.movement]])
+    expect(navigation.movement).toContain('orbit')
+    navigation.switchDesktop('fly')
+    expect(said).toHaveBeenCalledTimes(2)
+  })
+})
 
 let now = 0
 

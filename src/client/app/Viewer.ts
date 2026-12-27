@@ -22,6 +22,7 @@ import type AudioControls from '../viewmodel/AudioControls'
 import type Acknowledgement from '../viewmodel/Acknowledgement'
 import type { Occurrence } from '../viewmodel/expression/lexicon'
 import type LessonRunner from '../viewmodel/Lesson'
+import type { StartHere } from '../viewmodel/startHere'
 
 export type AlgorithmKind = 'breadthFirst' | 'shortestPath' | 'spanningTree'
 
@@ -124,6 +125,12 @@ export interface Viewer {
   useHud(): void
   useScene(): void
   hudActive(): boolean
+  // Whether the mouse acts on the scene or the panels, and how to move while it acts on the scene.
+  mode: Store<InteractionMode>
+  movement: Store<string>
+  // The context the server features first, for an empty screen to offer.
+  startHere: Store<StartHere | undefined>
+  start(): void
   // Plays a cue's meaning in a neutral voice, as the legend's example; starts audio, since it comes from a gesture.
   playCue(cue: Occurrence): void
   resumeAudio(): void

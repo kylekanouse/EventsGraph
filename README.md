@@ -60,8 +60,9 @@ cp src/server/.env.example src/server/.env   # adjust as needed
 npm run dev                                   # server on :8050, client on :3000 with hot reload
 ```
 
-Open <http://localhost:3000> and pick a source, then one of its contexts, from the request menu. *Featured*, the
-contexts the server features, is the first source and is shown before any choice.
+Open <http://localhost:3000> and choose *Open* on the *Start here* card: a port closes and a supply network reacts. Or
+pick a source, then one of its contexts, from the request menu, where *Featured*, the contexts the server features,
+comes first.
 `npm start` builds the client and serves everything from the server instead.
 
 `GET /healthz` answers whether the server is up and how many sources it can read, outside the API's rate limit, for
@@ -74,7 +75,22 @@ The server listens on `127.0.0.1` only. To reach it from a headset or another de
 `EVENTSGRAPH_HOST=0.0.0.0` (or the machine's LAN address) in `src/server/.env` and use `npm start`; the server then
 warns at startup that it is reachable from the network.
 
-URL options:
+### Controls
+
+The mouse acts either on the panels or on the scene, and a line above the events bar says which. The page opens on the
+panels.
+
+| To | Do this |
+| :-- | :-- |
+| Use the scene | Click it |
+| Use the panels again | <kbd>Esc</kbd> |
+| Fly | Move the mouse to look; <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or the arrow keys to move |
+| Orbit, where a view locks the camera | Drag; right-drag to pan; wheel to zoom |
+| Select something | Click it in the scene, or its name in a panel; double-click or <kbd>Enter</kbd> for its details |
+| Find by name | <kbd>/</kbd>, type, then <kbd>Enter</kbd> |
+| Hide or show the panels | <kbd>`</kbd> |
+
+### URL options
 
 - `?open=<source>/<context>&p=<JSON>` shows a context in the request menu with its form filled in; you still choose
   *Get Graph* ([connector spec](docs/CONNECTOR_SPEC.md), §4.7; "spec" below is the same document).
@@ -161,7 +177,7 @@ counts the primes below ten million in intervals each viewer expands and collaps
 fraction over a log number line; *Pascal's triangle mod m* holds every entry exactly and colours it by remainder (m = 2
 draws Sierpinski's triangle); *Collatz tree* joins the starts' trajectories into one tree falling to 1, and says the
 conjecture is unproved. The request menu
-  features the times tables, the growth race and the Galton board.
+  features the times tables.
 
 Others are configured, not compiled:
 

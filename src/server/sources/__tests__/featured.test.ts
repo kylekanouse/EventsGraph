@@ -21,10 +21,10 @@ describe('the featured contexts', () => {
 
   const manifests = buildRegistry().listManifests()
 
-  it('are Events Graph\'s own when the operator names none: the times tables first, with params that draw a cardioid', () => {
+  it('are Events Graph\'s own when the operator names none: a port closing first, and one maths scene last', () => {
     const served = featuredFor({}).served(manifests)
-    expect(served.map((entry) => `${entry.oracle}/${entry.context}`)).toEqual(['mathematics/times-tables', 'mathematics/growth-race', 'mathematics/galton-board'])
-    expect(served[0].params).toMatchObject({ m: 2 })
+    expect(served.map((entry) => `${entry.oracle}/${entry.context}`)).toEqual(['supplynetwork/supply-live', 'quakes/live', 'basicnetwork/basicnetwork-live', 'mathematics/times-tables'])
+    expect(served[0].params).toMatchObject({ scenario: 'port-closure' })
     expect(builtinFeatured()).toEqual(served)
   })
 
@@ -59,6 +59,6 @@ describe('the featured contexts', () => {
     server = app.listen(0)
     await new Promise((resolve) => server?.once('listening', resolve))
     const body = await (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/featured`)).json()
-    expect(FeaturedListSchema.parse(body).featured.map((entry) => entry.context)).toEqual(['times-tables', 'growth-race', 'galton-board'])
+    expect(FeaturedListSchema.parse(body).featured.map((entry) => entry.context)).toEqual(['supply-live', 'live', 'basicnetwork-live', 'times-tables'])
   })
 })

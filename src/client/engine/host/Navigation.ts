@@ -21,14 +21,13 @@ export interface NavigationParts {
   rig: Entity
   camera: Entity
   hands: Entity[]
-  hint: HTMLElement
   setWorld(transform: WorldTransform): void
   world(): WorldTransform
 }
 
-const HINTS: Record<DesktopMode, string> = {
-  orbit: 'Drag: orbit · right-drag: pan · wheel: zoom',
-  fly: 'Mouse drag: look, gamepad/arrow/wasd keys: move',
+const MOVEMENT: Record<DesktopMode, string> = {
+  orbit: 'drag to orbit · right-drag to pan · wheel to zoom',
+  fly: 'mouse to look · WASD or arrows to move',
 }
 
 // Smaller changes between frames are rounding, not a person moving the camera.
@@ -74,6 +73,8 @@ export default class Navigation {
 
   private _inputListeners : Set<() => void>           = new Set()
 
+  private _movementListeners : Set<(movement: string) => void> = new Set()
+
   private _uncovered      : { from: number, to: number } = { from: -Infinity, to: Infinity }
 
   private _lensKey        : string                    = ''
@@ -95,13 +96,27 @@ export default class Navigation {
 
   get orbiting(): boolean { return !!this._orbit }
 
+  // How to move on a desktop as things are, in words for the person.
+  get movement(): string { return MOVEMENT[this._desktop] }
+
+  onMovement(listener: (movement: string) => void): () => void {
+    this._movementListeners.add(listener)
+    return (): void => { this._movementListeners.delete(listener) }
+  }
+
+  private _useDesktop(mode: DesktopMode): void {
+    if (mode === this._desktop) { return }
+    this._desktop = mode
+    this._movementListeners.forEach((listener) => listener(this.movement))
+  }
+
   // The three.js camera inside the camera entity. Orbiting moves it, not the entity: lookAt turns a camera's -z
   // towards the target but any other object's +z.
   private get _lens(): Object3D | undefined { return this._parts.camera.getObject3D?.('camera') }
 
   setDesktop(mode: DesktopMode, home: HomePose | undefined): void {
     this._travel = undefined
-    this._desktop = mode
+    this._useDesktop(mode)
     this._home = home
     if (!this._inHeadset) { this._applyDesktop() }
   }
@@ -111,11 +126,10 @@ export default class Navigation {
     if (mode === this._desktop) { return }
     this._travel = undefined
     this._selfMoved = true
-    this._desktop = mode
+    this._useDesktop(mode)
     if (this._inHeadset) { return }
     const rig = this._parts.rig.object3D, entity = this._parts.camera.object3D, camera = this._lens, canvas = this._parts.scene.canvas
     if (!rig || !entity || !camera || !canvas || (mode === 'orbit' && !this._home)) { this._applyDesktop(); return }
-    this._parts.hint.textContent = HINTS[mode]
     const from = camera.getWorldPosition(new Vector3())
 
     if (mode === 'orbit') {
@@ -224,6 +238,7 @@ export default class Navigation {
   dispose(): void {
     this._stopOrbit()
     this._inputListeners.clear()
+    this._movementListeners.clear()
   }
 
   // Compares the camera with where the last tick left it; Navigation's own moves since then set _selfMoved.
@@ -314,7 +329,6 @@ export default class Navigation {
     const rig = this._parts.rig.object3D as Group | undefined, entity = this._parts.camera.object3D, camera = this._lens
     if (!rig || !entity || !camera) { return }
     this._selfMoved = true
-    this._parts.hint.textContent = HINTS[this._desktop]
 
     if (this._desktop === 'orbit' && pose) {
       const canvas = this._parts.scene.canvas

@@ -9,12 +9,14 @@ import { typing } from './hudKeys'
  * FindBox
  *
  * @description Finds a node by label or id. "/" opens it from anywhere; Enter selects the highlighted result, which
- *              also moves the camera to it.
+ *              also moves the camera to it and leaves the mouse on the panels, where its details are. Leaving without
+ *              a choice gives the mouse back to whatever had it.
  */
 
 const FindBox = ({ viewer }: { viewer: Viewer }) => {
 
   const input = useRef<HTMLInputElement | null>(null)
+  const fromScene = useRef(false)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<FindResult[]>([])
   const [highlight, setHighlight] = useState(0)
@@ -23,6 +25,7 @@ const FindBox = ({ viewer }: { viewer: Viewer }) => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key !== '/' || typing()) { return }
       event.preventDefault()
+      fromScene.current = !viewer.hudActive()
       viewer.useHud()
       input.current?.focus()
     }
@@ -40,7 +43,12 @@ const FindBox = ({ viewer }: { viewer: Viewer }) => {
     setQuery('')
     setResults([])
     input.current?.blur()
-    viewer.useScene()
+  }
+
+  const leave = (): void => {
+    const back = fromScene.current
+    close()
+    if (back) { viewer.useScene() }
   }
 
   const choose = (result: FindResult | undefined): void => {
@@ -53,7 +61,7 @@ const FindBox = ({ viewer }: { viewer: Viewer }) => {
     if (event.key === 'ArrowDown') { event.preventDefault(); setHighlight((h) => Math.min(results.length - 1, h + 1)) }
     if (event.key === 'ArrowUp') { event.preventDefault(); setHighlight((h) => Math.max(0, h - 1)) }
     if (event.key === 'Enter') { choose(results[highlight]) }
-    if (event.key === 'Escape') { event.stopPropagation(); close() }
+    if (event.key === 'Escape') { event.stopPropagation(); leave() }
   }
 
   return (
@@ -66,6 +74,7 @@ const FindBox = ({ viewer }: { viewer: Viewer }) => {
           placeholder="Find  /"
           onChange={(e) => search(e.target.value)}
           onKeyDown={onKeyDown}
+          onBlur={() => { fromScene.current = false }}
           inputProps={{ 'aria-label': 'Find a node by label or id' }}
           sx={{ fontSize: 13, width: 160 }}
         />
