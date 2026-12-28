@@ -378,9 +378,9 @@ and results of the assistant, and anything marked experimental.
 
 ## Status
 
-Events Graph is tested by its automated suite, headless in Chromium, and on one desktop. The headset paths have not yet
-been tried on a headset, and the sound has not yet been checked by ear. [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md)
-lists what it does not do and what has not been tested.
+Events Graph is tested by its automated suite, headless in Chromium, and on one desktop. The shop demo has also been
+tried by hand, sound included, in Brave, Safari and Firefox on macOS. The headset paths have not yet been tried on a
+headset. [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) lists what it does not do and what has not been tested.
 
 To report a problem or contribute, see [`CONTRIBUTING.md`](CONTRIBUTING.md); for a security problem,
 [`SECURITY.md`](SECURITY.md).

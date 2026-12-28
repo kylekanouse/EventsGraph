@@ -52,9 +52,9 @@ What Events Graph does not do, and what has not been tested. "Spec" is the [conn
 ## Not yet tested
 
 - **On a headset:** nothing has been, including the panels, menus, hand poses, grabbing, teleporting and frame rates.
-- **By ear:** sound has been checked only by automated tests and headless in Chromium, so loudness, intervals and
-  voices may change.
-- **In other browsers:** everything has been checked in Chromium only.
+- **By ear:** sound has been listened to in the shop demo only, so loudness, intervals and voices may still change.
+- **In other browsers:** the shop demo has been tried by hand in Brave, Safari and Firefox on macOS. Everything else has
+  been checked in Chromium only.
 - **On Windows:** nothing has been, including `npm run demo`. On Linux the test suite runs in CI, and the demo has been
   started without a browser.
 - **On other hardware:** frame rates are recorded for one desktop, where graphs up to 20,000 nodes held 60 fps. The
