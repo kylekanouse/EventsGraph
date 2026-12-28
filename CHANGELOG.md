@@ -7,6 +7,11 @@ earlier version relies on.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The scene follows the browser window's size.** Resizing the window left the scene at the size it had when the page
+  loaded.
+
 ## [1.0.0] - 2026-12-27
 
 ### Added

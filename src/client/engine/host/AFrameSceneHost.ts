@@ -60,7 +60,7 @@ export default class AFrameSceneHost {
           camera = el('a-entity', { camera: '', position: '0 0 0', 'look-controls': 'pointerLockEnabled: false', 'wasd-controls': 'fly: true; acceleration: 700' }),
           engine = el('a-entity') as HostedElement
 
-    Object.assign(container.style, { position: 'relative', width: `${window.innerWidth}px`, height: `${window.innerHeight}px` })
+    Object.assign(container.style, { position: 'relative', width: '100%', height: '100%' })
 
     scene.appendChild(el('a-sky', { radius: '3000', color: '#000022' }))
 
