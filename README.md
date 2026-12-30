@@ -397,3 +397,6 @@ CAIDA AS Rank and to the RIPE NCC (RIPEstat, RIS Live) while shown. `npm run bui
 The supply network demo's places, ports and airports (`src/server/sources/inprocess/supplynetwork/data/places.json`)
 are from Natural Earth (public domain), rebuilt by `npm run build:demo-places`; the demo's data is synthetic and
 says so in its credits and details.
+
+The licence covers the code, not the name (section 6). If you publish a modified version, please give it a name of its
+own; saying that it is based on Events Graph is fine.

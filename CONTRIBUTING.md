@@ -18,3 +18,6 @@ npm run build
   remote source with `npm run check-source -- <url>`.
 - **Commit subjects** start with `ADDED:`, `CHANGED:`, `REMOVED:`, `FIXED:` or `UPDATED:`.
 - **Changes a user would notice** get an entry under `[Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md).
+- **Licence and sign-off.** Contributions are accepted under the project's [Apache License 2.0](LICENSE). Sign off each
+  commit with `git commit -s`, which certifies the [Developer Certificate of Origin](https://developercertificate.org/):
+  that you have the right to submit the work under that licence.
