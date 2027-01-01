@@ -13,6 +13,11 @@ earlier version relies on.
   page runs its own shop, supply network, number cloud, mathematics and lessons in a web worker, through the same
   sessions, boundary and confirmation as the server's.
 
+### Security
+
+- **`ws` 8.23.4 in the lockfile,** past two advisories (GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525) about crafted messages that
+  could tie up the server. It carries the server's live connections.
+
 ## [1.0.0] - 2027-01-01
 
 ### Added
