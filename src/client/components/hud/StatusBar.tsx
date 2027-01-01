@@ -1,5 +1,5 @@
 import React from 'react'
-import { Box, Chip, Tooltip, Typography } from '@mui/material'
+import { Box, Chip, Link, Tooltip, Typography } from '@mui/material'
 import WarningAmberIcon from '@mui/icons-material/WarningAmber'
 import SmartToyIcon from '@mui/icons-material/SmartToy'
 import GroupsIcon from '@mui/icons-material/Groups'
@@ -117,6 +117,7 @@ const StatusBar = ({ viewer, onShowErrors }: { viewer: Viewer, onShowErrors?: ()
       <Box sx={{ flex: 1 }} />
       <AudioMenu viewer={viewer} />
       <OperatorMenu operator={viewer.operator} />
+      {viewer.about && <Link href={viewer.about.source} target="_blank" rel="noreferrer" variant="body2">View the code on GitHub</Link>}
       <FindBox viewer={viewer} />
       {presence.room && (
         <Tooltip title={`Room ${presence.room}: ${plural(presence.people, 'person', 'people')}`}>

@@ -31,6 +31,7 @@ const StartCard = ({ viewer }: { viewer: Viewer }) => {
         <Button variant="contained" size="small" onClick={() => viewer.start()}>Open</Button>
       </Box>
       <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1.5 }}>Or pick a source and context in the panel on the left.</Typography>
+      {viewer.about && <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1.5 }}>{viewer.about.text}</Typography>}
     </Box>
   )
 }

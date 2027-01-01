@@ -12,6 +12,7 @@ import http from 'node:http'
 import { readFileSync } from 'node:fs'
 import { Fleet } from './fleet.mjs'
 import { Incidents } from './incidents.mjs'
+import { SERVICES } from './services.mjs'
 
 const argPort = process.argv.indexOf('--port')
 const PORT = Number(argPort > 0 ? process.argv[argPort + 1] : 8171)
@@ -23,16 +24,7 @@ const HEARTBEAT_MS = 15000
 
 const ms = (name) => process.env[name] ? Number(process.env[name]) : undefined
 
-const fleet = new Fleet([
-  { name: 'web', team: 'shop', build: 41, needs: ['checkout', 'catalog'] },
-  { name: 'checkout', team: 'shop', build: 18, needs: ['payments', 'stock'] },
-  { name: 'catalog', team: 'shop', build: 77, needs: ['search', 'stock'] },
-  { name: 'payments', team: 'money', build: 9, needs: ['ledger'] },
-  { name: 'stock', team: 'supply', build: 30, needs: ['warehouse'] },
-  { name: 'search', team: 'shop', build: 12, needs: [] },
-  { name: 'ledger', team: 'money', build: 5, needs: [] },
-  { name: 'warehouse', team: 'supply', build: 22, needs: [] },
-], { startMs: ms('SHOP_START_MS') })
+const fleet = new Fleet(SERVICES, { startMs: ms('SHOP_START_MS') })
 const incidents = process.env.SHOP_INCIDENTS === 'off' ? undefined : new Incidents({ firstMs: ms('SHOP_FIRST_MS'), nextMs: ms('SHOP_NEXT_MS') })
 const page = readFileSync(new URL('./page.html', import.meta.url))
 

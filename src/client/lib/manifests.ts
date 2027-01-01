@@ -1,5 +1,6 @@
 import { Asset, AssetSchema, CONTRACT_VERSION, Manifest, ManifestSchema, Ontology, OntologySchema } from '../../contract'
 import { startupBody } from './bootstrap'
+import { getJson } from './server'
 
 // Declared fields the server withholds, per oracle, context and entity.
 export type Withheld = Record<string, Record<string, Partial<Record<'node' | 'link' | 'activity', number>>>>
@@ -35,11 +36,7 @@ const readOracles = (raw: unknown): Oracles => {
 }
 
 // A fresh read, for when a source may have come up since the page started.
-export const fetchOracles = async (): Promise<Oracles> => {
-  const response = await fetch('/api/oracles')
-  if (!response.ok) { throw new Error(`GET /api/oracles: ${response.status}`) }
-  return readOracles(await response.json())
-}
+export const fetchOracles = async (): Promise<Oracles> => readOracles(await getJson('/api/oracles'))
 
 export const fetchManifests = async (): Promise<Manifest[]> => (await fetchOracles()).manifests
 

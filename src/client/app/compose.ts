@@ -42,6 +42,7 @@ import { Catalogue, foundationControl, foundationLayers } from './foundation/fou
 import { derivedGeometry, followsLayout } from './derived'
 import { browserMemory } from './remember'
 import { operatorHttp, sessionTokens } from './operatorHttp'
+import { about, offers } from '../lib/server'
 import { axisKeyOf, northBearing } from './space/keys'
 import { TRAVEL_MS, spaceControl } from './space/spaceControl'
 import { cameraBounds, clampCamera, desktopHome, fitPose, flatPlane, headsetTransform, pinnedToExtent, unplace } from './space/systems'
@@ -122,7 +123,7 @@ export const compose = ({ element, socket, search = window.location.search, onSh
   const views = createStore<ViewsState>(NO_VIEWS)
   const bearing = createStore<number | undefined>(undefined)
   const memory = browserMemory()
-  const operator = new OperatorConsole(operatorHttp, sessionTokens(), new URLSearchParams(search).has('operator'))
+  const operator = new OperatorConsole(operatorHttp, sessionTokens(), offers.operator && new URLSearchParams(search).has('operator'))
   const audio = new AudioControls(memory.loadAudio(), (settings) => scene.setAudio(settings), (preferences) => memory.saveAudio(preferences))
   const acknowledgement = new Acknowledgement()
   // A cue's meaning, played without a position: Events Graph's own cues in the system voice, examples in the first.
@@ -147,7 +148,7 @@ export const compose = ({ element, socket, search = window.location.search, onSh
   const semantics = createStore<Semantics>(Semantics.empty)
   const counts = createStore<SceneCounts>({ nodes: 0, links: 0, version: 0 })
   const presence = createStore<Presence>({ people: 0 })
-  const agentAllowed = agentControlFromQuery(search)
+  const agentAllowed = offers.agents && agentControlFromQuery(search)
   let manifests: Manifest[] = []
   let withheld: Withheld = {}
   let ontology: Ontology | undefined
@@ -968,7 +969,7 @@ export const compose = ({ element, socket, search = window.location.search, onSh
   // ?room=<name>&name=<display name> joins a room once the scene exists.
   const query = new URLSearchParams(search)
   const roomName = query.get('room')
-  if (roomName) { void room.join(roomName, query.get('name') || undefined) }
+  if (roomName && offers.rooms) { void room.join(roomName, query.get('name') || undefined) }
 
   const linked = openFromQuery(search)
   if (linked) { onShowRequest?.(linked) }
@@ -982,7 +983,7 @@ export const compose = ({ element, socket, search = window.location.search, onSh
   const unobservePerf = perf ? scene.observeFeed({ onMessage: (message) => { if (message.type === 'snapshot') { perf.snapshot() } } }) : undefined
 
   return {
-    scene, feeds, composition, room, selection, filter, layers, views, bearing, operator, semantics, inspector, actions, status, log, counts, presence, credits, immersive, agentAllowed, open, assistant, lessons,
+    scene, feeds, composition, room, selection, filter, layers, views, bearing, operator, semantics, inspector, actions, status, log, counts, presence, credits, immersive, agentAllowed, about, open, assistant, lessons,
     audio, acknowledgement,
     playCue: (cue): void => {
       renderer.resumeAudio()

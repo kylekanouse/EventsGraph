@@ -13,6 +13,7 @@ import ModeHint from '../hud/ModeHint'
 import { typing } from '../hud/hudKeys'
 import { useStore } from '../hooks/useStore'
 import { createStore } from '../../viewmodel/store'
+import { offers } from '../../lib/server'
 
 const NO_ASSISTANT = createStore({ openRequests: 0 })
 
@@ -86,7 +87,7 @@ const HUD = ({ onRequestControlsUpdate, room, selectedRequest, viewer }: IHUDPro
       {viewer && <div className='hud-status'><StatusBar viewer={viewer} onShowErrors={showErrors} /></div>}
       {panels && (
         <div className='hud-left' ref={leftRef}>
-          <LeftRail panel={rail} onPanel={setRail} onOpen={onRequestControlsUpdate} selectedRequest={selectedRequest} room={room} composition={viewer?.composition} assistant={viewer?.assistant} lessons={viewer?.lessons} />
+          <LeftRail panel={rail} onPanel={setRail} onOpen={onRequestControlsUpdate} selectedRequest={selectedRequest} room={offers.rooms ? room : undefined} composition={offers.addData ? viewer?.composition : undefined} assistant={viewer?.assistant} lessons={viewer?.lessons} />
         </div>
       )}
       {viewer && panels && <div className='hud-right' ref={rightRef}><ContextPanel viewer={viewer} /></div>}

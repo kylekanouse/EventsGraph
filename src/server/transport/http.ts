@@ -6,8 +6,9 @@ import type { Reloaded } from '../sources'
 import { Lessons } from '../lessons/repository'
 import { logger } from '../platform/logger'
 import requestLogger from '../platform/requestLogger'
-import { CONTRACT_VERSION, Gap, Manifest } from '../../contract'
+import { CONTRACT_VERSION, Gap } from '../../contract'
 import { curationGaps, gapsOf } from '../../compose/gaps'
+import { bootstrapBody, oraclesBody } from './bodies'
 
 const digest = (text: string): Buffer => createHash('sha256').update(text).digest()
 
@@ -46,17 +47,15 @@ export const unknownRoute = (req: Request, _res: Response, next: NextFunction): 
 export const createApiRouter = (registry: OracleRegistry, operatorToken?: string, featured: FeaturedContexts = new FeaturedContexts([]), lessons: Lessons = new Lessons([]), reload?: () => Reloaded): Router => {
   const router = express.Router()
   router.use(requestLogger)
-  const oraclesBody = (oracles: Manifest[]) => ({ contractVersion: CONTRACT_VERSION, oracles, withheld: registry.withheld(), ontology: registry.ontology(), assets: registry.assets() })
   const gaps = async (): Promise<Gap[]> => {
     const manifests = await registry.manifests()
     return [...gapsOf(manifests), ...registry.droppedGaps(), ...curationGaps(manifests, registry.ontology())]
   }
   router.get('/oracles', async (_req: Request, res: Response) => {
-    res.json(oraclesBody(await registry.manifests()))
+    res.json(await oraclesBody(registry))
   })
   router.get('/bootstrap', async (_req: Request, res: Response) => {
-    const oracles = await registry.manifests()
-    res.json({ ...oraclesBody(oracles), featured: featured.served(oracles), lessons: lessons.served(oracles) })
+    res.json(await bootstrapBody(registry, featured, lessons))
   })
   router.get('/featured', async (_req: Request, res: Response) => {
     res.json({ featured: featured.served(await registry.manifests()) })
