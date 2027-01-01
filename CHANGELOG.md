@@ -7,6 +7,12 @@ earlier version relies on.
 
 ## [Unreleased]
 
+### Added
+
+- **`npm run build:demo`** builds a demo that needs no server, into `dist-demo/`, for any host that serves files. Each
+  page runs its own shop, supply network, number cloud, mathematics and lessons in a web worker, through the same
+  sessions, boundary and confirmation as the server's.
+
 ## [1.0.0] - 2027-01-01
 
 ### Added

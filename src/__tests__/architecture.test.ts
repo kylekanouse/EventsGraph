@@ -8,7 +8,8 @@ import { DEFAULT_THEME } from '../client/theme'
 const root = path.resolve(__dirname, '../..')
 const graph = buildImportGraph(root)
 
-const ENTRIES = ['src/client/index.tsx', 'src/server/index.ts']
+// The demo's build swaps its server and node files in by path, so no import names them.
+const ENTRIES = ['src/client/index.tsx', 'src/server/index.ts', 'src/demo/server.ts', 'src/demo/worker.ts', 'src/demo/node/crypto.ts', 'src/demo/node/fs.ts', 'src/demo/node/pino.ts']
 
 // Packages no source file imports but the app still needs.
 const IMPLICIT_DEPENDENCIES: Record<string, string> = {
@@ -155,7 +156,7 @@ describe('architecture: dependency rules', () => {
     const server = graph.files.filter((file) => file.startsWith('src/server/') && !isTestFile(file))
     const naming = (pattern: RegExp): string[] => server.filter((file) => pattern.test(fs.readFileSync(path.join(root, file), 'utf8')))
     expect(naming(/\bPendingWrite\b/)).toEqual(['src/server/session/Session.ts'])
-    expect(naming(/\bconfirmIntent\b|\bcancelIntent\b/).sort()).toEqual(['src/server/session/Session.ts', 'src/server/transport/socket.ts'])
+    expect(naming(/\bconfirmIntent\b|\bcancelIntent\b/).sort()).toEqual(['src/server/session/Session.ts', 'src/server/transport/viewer.ts'])
   })
 
   it('agent control has no path to confirming a write', () => {

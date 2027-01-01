@@ -1,8 +1,8 @@
 import * as React from 'react'
-import io from "socket.io-client"
+import { connect } from '../lib/server'
 import EventsGraph from './EventsGraph'
 
-const socket = io(__WS_SERVICE_URL__)
+const socket = connect()
 
 const App = (): React.ReactElement => <EventsGraph socket={socket} />
 

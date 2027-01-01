@@ -9,6 +9,8 @@ alone or with others in a shared room. VR support is experimental. Activity trav
 and hear where things are happening. Anything that can describe itself as nodes, links and events can feed it: a service
 over HTTP, an MCP server, or plain configuration.
 
+**[Try the live demo](https://eventsgraph.balancetheory.com)** in a desktop browser: a small shop breaks, and you find the cause and fix it.
+
 ![A tour in five scenes: clicking a failing service in a small network to fly in and read its details, flying through a supply network, zooming in on a port closure in East Asia, turning a globe of live earthquakes, and a times table drawing a cardioid](assets/video/events-graph-tour.gif)
 
 *Clicking a failing service to fly in and read its details, flying through a supply network, a port closure spreading in
@@ -69,6 +71,10 @@ It prints the address to open and what to do there ([more](examples/shop-operati
 ![A service called ledger crashes and three services that need it turn amber; the cause is asked for, a card asks whether to restart ledger, and after Agree all eight are healthy](assets/video/shop-fix.gif)
 
 *The demo: a service crashes, the scene shows what suffers, and a restart runs only after someone agrees to it.*
+
+`npm run build:demo` puts that demo and three more in `dist-demo/` as plain files, for a host that runs no code. Everything
+runs in the visitor's browser, each with a shop of their own. It leaves out the sources that call other services, the
+assistant, rooms, added data, and agent and operator control.
 
 To work on Events Graph, or run it with your own sources:
 
@@ -295,6 +301,7 @@ to their new places instead of jumping, and the camera then turns to the selecte
 | `src/server/lessons/` | The lessons repository: Events Graph's own lessons and the operator's file, merged by id and served at `/api/lessons` |
 | `src/server/session/` | One session per viewer: feeds, seqs, the graph each feed has sent, domain events |
 | `src/server/transport/` | The Socket.IO viewer protocol and the HTTP API |
+| `src/demo/` | The demo that needs no server: the same sessions and sources in a web worker, and what stands in for the page's connection and for Node |
 | `src/server/agent/`, `src/server/room/` | Agent control over MCP, its tools registered from the tool contract; rooms and presence |
 | `src/server/assistant/` | The model proxy: carries viewers' model calls to the model the operator configured |
 | `src/server/check/` | `check-source`: a remote source checked through the registry, boundary, session graph rules and intent broker |

@@ -115,6 +115,7 @@ export default [
   {
     ignores: [
       'dist/**',
+      'dist-demo/**',
       'server/**',
       'coverage/**',
       'node_modules/**',

@@ -2,10 +2,11 @@
   "name": "eventsgraph",
   "version": "1.0.0",
   "private": true,
-  "description": "Live 3D and VR interface for graph data that changes while you watch.",
+  "description": "Live 3D interface to complex systems: see what failed, what it affects, and fix it from the scene.",
   "main": "server/server/index.js",
   "scripts": {
     "build": "vite build",
+    "build:demo": "vite build --config vite.demo.config.mts",
     "start": "npm run build && npm run server",
     "client": "vite",
     "server": "tsc -p tsconfig.server.json && node server/server/",

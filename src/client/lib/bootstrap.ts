@@ -1,3 +1,5 @@
+import { getJson } from './server'
+
 let started: Promise<Record<string, unknown>> | undefined
 
 /**
@@ -8,10 +10,7 @@ let started: Promise<Record<string, unknown>> | undefined
  */
 
 export const startupBody = (): Promise<Record<string, unknown>> => {
-  started ??= fetch('/api/bootstrap').then(async (response) => {
-    if (!response.ok) { throw new Error(`GET /api/bootstrap: ${response.status}`) }
-    return await response.json() as Record<string, unknown>
-  })
+  started ??= getJson('/api/bootstrap') as Promise<Record<string, unknown>>
   return started
 }
 

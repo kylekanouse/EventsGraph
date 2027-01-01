@@ -108,6 +108,8 @@ export interface Viewer {
   assistant?: AssistantControls
   lessons: LessonRunner
   agentAllowed: boolean
+  // What the page says about itself, where it is not a server's own.
+  about?: { text: string, source: string }
   open(request: OpenFeedRequest): Promise<OpenFeedAnswer>
   // Opens a node or link url in a new tab; anything but http(s) is refused.
   navigate(url: string): void
