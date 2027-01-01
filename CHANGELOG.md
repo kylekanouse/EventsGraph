@@ -7,12 +7,7 @@ earlier version relies on.
 
 ## [Unreleased]
 
-### Fixed
-
-- **The scene follows the browser window's size.** Resizing the window left the scene at the size it had when the page
-  loaded.
-
-## [1.0.0] - 2026-12-27
+## [1.0.0] - 2027-01-01
 
 ### Added
 
@@ -663,6 +658,8 @@ earlier version relies on.
 
 ### Fixed
 
+- **The scene follows the browser window's size.** Resizing the window left the scene at the size it had when the page
+  loaded.
 - **The Selection panel and Details name activity in the source's words** (*Health worsened*, not `healthWorsened`).
 - **An assistant's proposal is titled by the open source's own action,** also when two sources use the same id for
   different ones.
